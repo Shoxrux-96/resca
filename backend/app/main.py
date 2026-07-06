@@ -4088,21 +4088,36 @@ async def update_inventory_item(
                 note=f"Tahrirlash: miqdor {old_qty:.0f} → {new_qty:.0f} {item.unit}",
                 created_by=current_user.id,
             ))
+            # Boshlang'ich kirim tranzaksiyasini (xarajat hisobi uchun) yangi miqdorga moslaymiz
+            if float(item.cost_price) > 0 and pack_size > 0:
+                init_tx = db.scalar(
+                    select(models.InventoryTransaction).where(
+                        models.InventoryTransaction.item_id == item.id,
+                        models.InventoryTransaction.type == "in",
+                        models.InventoryTransaction.note.like("Boshlang'ich kirim:%"),
+                    ).order_by(models.InventoryTransaction.id).limit(1)
+                )
+                if init_tx:
+                    init_tx.quantity = float(item.quantity) / pack_size
     # Direct mahsulot bo'lsa, Product yozuvini ham yangilaymiz
     if item.item_type == "direct":
+        # Product ni eski nom bilan topamiz (agar nom o'zgargan bo'lsa ham)
+        old_name = patch.get("name", item.name)
         existing_product = db.scalar(
             select(models.Product).where(
                 models.Product.venue_id == venueId,
-                models.Product.name == item.name,
+                models.Product.name == old_name,
             )
         )
         if existing_product:
+            if "name" in patch:
+                existing_product.name = item.name
             if "category" in patch:
                 existing_product.category = item.category or "Tayyor mahsulot"
             if "sellPrice" in patch:
                 existing_product.price = float(item.sell_price)
             if "quantity" in patch:
-                existing_product.stock = int(new_qty) if new_qty > 0 else None
+                existing_product.stock = int(float(item.quantity)) if float(item.quantity) > 0 else None
             if "imageUrl" in patch:
                 existing_product.image_url = item.image_url
         elif float(item.sell_price) > 0:
@@ -4137,7 +4152,34 @@ async def delete_inventory_item(
     item = db.get(models.InventoryItem, itemId)
     if not item or item.venue_id != venueId:
         return Response(status_code=status.HTTP_204_NO_CONTENT)
+    # Bog'liq tranzaksiyalarni o'chirish
+    txs = db.scalars(
+        select(models.InventoryTransaction).where(
+            models.InventoryTransaction.item_id == itemId
+        )
+    ).all()
+    for tx in txs:
+        db.delete(tx)
+    # Bog'liq retseptlarni o'chirish
+    recipes = db.scalars(
+        select(models.ProductRecipe).where(
+            models.ProductRecipe.inventory_item_id == itemId
+        )
+    ).all()
+    for r in recipes:
+        db.delete(r)
+    # Direct mahsulot bo'lsa, Product ni ham o'chirish
+    if item.item_type == "direct":
+        product = db.scalar(
+            select(models.Product).where(
+                models.Product.venue_id == venueId,
+                models.Product.name == item.name,
+            )
+        )
+        if product:
+            db.delete(product)
     db.delete(item)
+    db.flush()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -4597,32 +4639,36 @@ async def get_product_expenses(
     else:
         start = datetime(now.year, now.month, 1, tzinfo=now.tzinfo)
 
-    # Kirim tranzaksiyalari (type='in') — har biri uchun quantity * item.cost_price
-    query = select(models.InventoryTransaction).where(
+    # Kirim tranzaksiyalari (type='in') — mahsulot bo'yicha guruhlab yig'amiz
+    query = select(
+        models.InventoryTransaction.item_id,
+        models.InventoryTransaction.item_id,
+        func.sum(models.InventoryTransaction.quantity),
+    ).where(
         models.InventoryTransaction.venue_id == venueId,
         models.InventoryTransaction.type == "in",
     )
     if start:
         query = query.where(models.InventoryTransaction.created_at >= start)
-    query = query.order_by(models.InventoryTransaction.created_at.desc())
-    txs = db.scalars(query).all()
+    query = query.group_by(models.InventoryTransaction.item_id)
+    rows = db.execute(query).all()
     total = 0.0
     details = []
-    for tx in txs:
-        item = db.get(models.InventoryItem, tx.item_id)
+    for row in rows:
+        item_id = row[0]
+        sum_qty_pack = float(row[2])  # tranzaksiyalar yig'indisi (paket birligida)
+        item = db.get(models.InventoryItem, item_id)
         if item:
             pack_size = float(item.pack_size) if item.pack_size and float(item.pack_size) > 0 else 1
-            qty_in_sales_units = float(tx.quantity) * pack_size
+            qty_in_sales_units = sum_qty_pack * pack_size
             cost = qty_in_sales_units * float(item.cost_price)
             total += cost
             details.append({
-                "id": tx.id,
                 "itemName": item.name,
                 "quantity": qty_in_sales_units,
                 "unit": item.unit,
                 "costPrice": float(item.cost_price),
                 "totalCost": cost,
-                "date": tx.created_at.isoformat(),
             })
     return {"total": total, "details": details}
 
