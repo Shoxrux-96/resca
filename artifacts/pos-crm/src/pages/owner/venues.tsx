@@ -18,7 +18,8 @@ import { Plus, Store, Trash2, Search, ChevronLeft, ChevronRight, MapPin, LocateF
 import { useToast } from "@/hooks/use-toast";
 import { useRef, useCallback } from "react";
 
-type GeoRegion = { id: number; name: string; districts: { id: number; name: string }[] };
+type GeoDistrict = { id: number; name: string; mahallas: string[] };
+type GeoRegion = { id: number; name: string; districts: GeoDistrict[] };
 
 function VenueMap({ lat, lng, onChange }: { lat: number | null; lng: number | null; onChange: (lat: number, lng: number) => void }) {
   const mapRef = useRef<HTMLDivElement>(null);
@@ -164,6 +165,8 @@ export default function OwnerVenues() {
 
   const selectedRegion = geoData.find((r) => r.name === form.region);
   const districts = selectedRegion?.districts ?? [];
+  const selectedDistrict = districts.find((d) => d.name === form.district);
+  const mahallas = selectedDistrict?.mahallas ?? [];
 
   const handleCreate = () => {
     createVenue.mutate(
@@ -600,7 +603,15 @@ export default function OwnerVenues() {
                   </div>
                   <div>
                     <Label>Mahalla</Label>
-                    <Input value={form.mahalla} onChange={(e) => setForm({ ...form, mahalla: e.target.value })} placeholder="Mahalla nomi" className="bg-input border-border mt-1" disabled={!form.district} />
+                    <Select value={form.mahalla || "_none"} onValueChange={(v) => setForm({ ...form, mahalla: v === "_none" ? "" : v })} disabled={!form.district}>
+                      <SelectTrigger className="bg-input border-border mt-1"><SelectValue placeholder="Tanlang" /></SelectTrigger>
+                      <SelectContent className="bg-input border-border max-h-60">
+                        <SelectItem value="_none">Tanlang...</SelectItem>
+                        {mahallas.map((m, i) => (
+                          <SelectItem key={i} value={m}>{m}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
 
                   <div>
