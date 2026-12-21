@@ -104,16 +104,16 @@ export default function OnlineOrdersPage() {
         actions.push({ label: "Yetkazishga olish", status: "delivering", color: "bg-purple-600 hover:bg-purple-700" });
       }
       if (o.status === "delivering") {
-        actions.push({ label: "Yetkazildi", status: "delivered", color: "bg-emerald-600 hover:bg-emerald-700" });
+        actions.push({ label: "Yetkazildi", status: "delivered", color: "bg-success text-success-foreground" });
       }
       if (o.status === "ready" && o.deliveryType === "pickup") {
-        actions.push({ label: "Berildi", status: "delivered", color: "bg-emerald-600 hover:bg-emerald-700" });
+        actions.push({ label: "Berildi", status: "delivered", color: "bg-success text-success-foreground" });
       }
     }
 
     if (role === "oshpaz" || role === "admin" || role === "owner") {
       if (o.status === "preparing") {
-        actions.push({ label: "Tayyor", status: "ready", color: "bg-green-600 hover:bg-green-700" });
+        actions.push({ label: "Tayyor", status: "ready", color: "bg-success text-success-foreground" });
       }
     }
 

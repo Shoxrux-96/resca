@@ -778,7 +778,7 @@ export default function AdminInventory() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setTxModal(false)}>Bekor</Button>
-            <Button onClick={handleCreateTx} disabled={createTx.isPending} className={tab === "in" ? "bg-green-600 hover:bg-green-700" : "bg-red-600 hover:bg-red-700"}>
+            <Button onClick={handleCreateTx} disabled={createTx.isPending} variant={tab === "in" ? "success" : "destructive"}>
               {createTx.isPending ? "..." : tab === "in" ? "Kirim" : "Chiqim"}
             </Button>
           </DialogFooter>

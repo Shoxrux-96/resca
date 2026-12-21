@@ -209,7 +209,7 @@ export default function ScanProduct() {
               <div className="relative">
                 <video ref={videoRef} className="w-full rounded-lg border border-border" autoPlay muted playsInline />
                 <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-2">
-                  <Button onClick={capturePhoto} className="bg-emerald-600 hover:bg-emerald-700 shadow-lg">
+                  <Button variant="success" onClick={capturePhoto} className="shadow-lg">
                     <Camera className="h-4 w-4 mr-2" /> Suratga olish
                   </Button>
                   <Button variant="outline" onClick={stopCamera} className="shadow-lg bg-card">
@@ -295,7 +295,7 @@ export default function ScanProduct() {
             </div>
 
             <div className="flex gap-2 pt-2">
-              <Button className="flex-1 bg-emerald-600 hover:bg-emerald-700" onClick={handleSave} disabled={saving || !form.name || !form.price || !form.category}>
+              <Button variant="success" className="flex-1" onClick={handleSave} disabled={saving || !form.name || !form.price || !form.category}>
                 <Save className="h-4 w-4 mr-2" /> {saving ? "Saqlanmoqda..." : "Saqlash"}
               </Button>
               <Button variant="outline" onClick={resetForm}>

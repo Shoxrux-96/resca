@@ -450,7 +450,8 @@ export default function RetailPos() {
                 <span className="text-2xl font-bold">{fmt(total)}</span>
               </div>
               <Button
-                className="w-full h-12 text-lg bg-emerald-600 hover:bg-emerald-700"
+                variant="success"
+                className="w-full h-12 text-lg"
                 disabled={cart.length === 0 || submitting || (paymentType === "cash" && paid > 0 && paid < total)}
                 onClick={handleCheckout}
               >

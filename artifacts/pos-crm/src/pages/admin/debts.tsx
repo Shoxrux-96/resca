@@ -236,7 +236,8 @@ export default function AdminDebts() {
                             setPayingDebt(d);
                             setPayAmount(String(Math.round(remaining)));
                           }}
-                          className="mt-2 bg-green-600 hover:bg-green-700 text-foreground text-xs h-8"
+                          variant="success"
+                          className="mt-2 text-xs h-8"
                         >
                           <CheckCircle className="h-3 w-3 mr-1" />
                           To'lash
@@ -319,7 +320,7 @@ export default function AdminDebts() {
             <Button
               onClick={handlePay}
               disabled={!payAmount || Number(payAmount) <= 0 || payDebt.isPending}
-              className="bg-green-600 hover:bg-green-700"
+              variant="success"
             >
               {payDebt.isPending ? "Saqlanmoqda..." : "✓ To'lovni Qabul Qilish"}
             </Button>

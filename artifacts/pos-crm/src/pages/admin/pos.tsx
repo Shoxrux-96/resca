@@ -1231,7 +1231,7 @@ export default function AdminPos() {
             <button
               onClick={() => { if (!cart.length) return; placeOrder({ payType: "naxt", apiPayType: "cash" }); }}
               disabled={!cart.length || isPaying}
-              className={`w-full py-3 rounded-xl font-bold text-base transition-all ${cart.length ? "bg-green-600 hover:bg-green-500 text-foreground" : "bg-muted text-muted-foreground cursor-not-allowed"}`}
+              className={`w-full py-3 rounded-xl font-bold text-base transition-all ${cart.length ? "bg-success text-success-foreground hover:opacity-90" : "bg-muted text-muted-foreground cursor-not-allowed"}`}
             >
               💵 Naqd Pul
             </button>
