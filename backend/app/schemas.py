@@ -67,6 +67,7 @@ class VenueBase(BaseModel):
     inn: Optional[str] = None
     region: Optional[str] = None
     district: Optional[str] = None
+    mahalla: Optional[str] = None
     instagram: Optional[str] = None
     telegram: Optional[str] = None
     facebook: Optional[str] = None
@@ -90,6 +91,7 @@ class VenueUpdate(BaseModel):
     inn: Optional[str] = None
     region: Optional[str] = None
     district: Optional[str] = None
+    mahalla: Optional[str] = None
     instagram: Optional[str] = None
     telegram: Optional[str] = None
     facebook: Optional[str] = None

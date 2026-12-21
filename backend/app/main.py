@@ -70,6 +70,9 @@ def _ensure_schema_migrations() -> None:
     if "district" not in venue_columns:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE venues ADD COLUMN district VARCHAR"))
+    if "mahalla" not in venue_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE venues ADD COLUMN mahalla VARCHAR"))
     # Products: barcode
     prod_columns = {col["name"] for col in inspector.get_columns("products")}
     if "barcode" not in prod_columns:
@@ -645,6 +648,7 @@ def _venue_to_schema(db: Session, v: models.Venue) -> schemas.Venue:
         inn=getattr(v, "inn", None),
         region=getattr(v, "region", None),
         district=getattr(v, "district", None),
+        mahalla=getattr(v, "mahalla", None),
         instagram=v.instagram,
         telegram=v.telegram,
         facebook=v.facebook,
@@ -2031,6 +2035,7 @@ async def create_venue(
         inn=payload.inn,
         region=payload.region,
         district=payload.district,
+        mahalla=getattr(payload, "mahalla", None),
         instagram=payload.instagram,
         telegram=payload.telegram,
         facebook=payload.facebook,

@@ -157,6 +157,7 @@ export default function OwnerVenues() {
     inn: "",
     region: "",
     district: "",
+    mahalla: "",
     latitude: null as number | null,
     longitude: null as number | null,
   });
@@ -177,6 +178,7 @@ export default function OwnerVenues() {
           inn: form.inn || undefined,
           region: form.region || undefined,
           district: form.district || undefined,
+          mahalla: form.mahalla || undefined,
           latitude: form.latitude ?? undefined,
           longitude: form.longitude ?? undefined,
         } as any,
@@ -185,7 +187,7 @@ export default function OwnerVenues() {
         onSuccess: () => {
           qc.invalidateQueries({ queryKey: getListVenuesQueryKey() });
           setOpen(false);
-          setForm({ name: "", type: "cafe", vertical: "horeca", logoUrl: "", address: "", phone: "", inn: "", region: "", district: "", latitude: null, longitude: null });
+          setForm({ name: "", type: "cafe", vertical: "horeca", logoUrl: "", address: "", phone: "", inn: "", region: "", district: "", mahalla: "", latitude: null, longitude: null });
           toast({ title: "Korxona qo'shildi" });
         },
         onError: () => toast({ title: "Xatolik", variant: "destructive" }),
@@ -573,7 +575,7 @@ export default function OwnerVenues() {
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <Label>Viloyat</Label>
-                      <Select value={form.region || "_none"} onValueChange={(v) => setForm({ ...form, region: v === "_none" ? "" : v, district: "" })}>
+                      <Select value={form.region || "_none"} onValueChange={(v) => setForm({ ...form, region: v === "_none" ? "" : v, district: "", mahalla: "" })}>
                         <SelectTrigger className="bg-input border-border mt-1"><SelectValue placeholder="Tanlang" /></SelectTrigger>
                         <SelectContent className="bg-input border-border max-h-60">
                           <SelectItem value="_none">Tanlang...</SelectItem>
@@ -585,7 +587,7 @@ export default function OwnerVenues() {
                     </div>
                     <div>
                       <Label>Tuman</Label>
-                      <Select value={form.district || "_none"} onValueChange={(v) => setForm({ ...form, district: v === "_none" ? "" : v })} disabled={!form.region}>
+                      <Select value={form.district || "_none"} onValueChange={(v) => setForm({ ...form, district: v === "_none" ? "" : v, mahalla: "" })} disabled={!form.region}>
                         <SelectTrigger className="bg-input border-border mt-1"><SelectValue placeholder="Tanlang" /></SelectTrigger>
                         <SelectContent className="bg-input border-border max-h-60">
                           <SelectItem value="_none">Tanlang...</SelectItem>
@@ -595,6 +597,10 @@ export default function OwnerVenues() {
                         </SelectContent>
                       </Select>
                     </div>
+                  </div>
+                  <div>
+                    <Label>Mahalla</Label>
+                    <Input value={form.mahalla} onChange={(e) => setForm({ ...form, mahalla: e.target.value })} placeholder="Mahalla nomi" className="bg-input border-border mt-1" disabled={!form.district} />
                   </div>
 
                   <div>

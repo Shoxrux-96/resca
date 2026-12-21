@@ -71,6 +71,7 @@ class Venue(Base):
     inn: Mapped[str | None] = mapped_column("inn", String, nullable=True)
     region: Mapped[str | None] = mapped_column("region", String, nullable=True)
     district: Mapped[str | None] = mapped_column("district", String, nullable=True)
+    mahalla: Mapped[str | None] = mapped_column("mahalla", String, nullable=True)
     latitude: Mapped[float | None] = mapped_column("latitude", Numeric(10, 7), nullable=True)
     longitude: Mapped[float | None] = mapped_column("longitude", Numeric(10, 7), nullable=True)
     admin_id: Mapped[int | None] = mapped_column("admin_id", Integer, nullable=True)
