@@ -11,7 +11,7 @@ import {
   Receipt, LogOut, DoorOpen, BarChart3, Table2, Menu, X,
   ChefHat, Truck, Wallet, Warehouse, Settings2,
   TrendingDown, TrendingUp, UtensilsCrossed, Globe, ClipboardList,
-  CreditCard, Building2, FileBarChart,
+  CreditCard, Building2, FileBarChart, Camera, BookOpen, User,
 } from "lucide-react";
 
 export function Layout({ children }: { children: React.ReactNode }) {
@@ -24,7 +24,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   const ownerLinks = [
     { href: "/owner/dashboard", label: "Ko'rinish", icon: LayoutDashboard, setting: undefined as string | undefined },
-    { href: "/owner/venues", label: "Cafe va restoranlar", icon: Store, setting: undefined },
+    { href: "/owner/venues", label: "Korxonalar", icon: Store, setting: undefined },
     { href: "/owner/users", label: "Foydalanuvchilar", icon: Users, setting: undefined },
     { href: "/owner/tariff", label: "Tarif reja", icon: Building2, setting: undefined },
     { href: "/owner/payments", label: "To'lovlar", icon: CreditCard, setting: undefined },
@@ -43,6 +43,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       kassir: "Kassir paneli",
       oshpaz: "Oshpaz paneli",
       dastavkachi: "Dastavkachi paneli",
+      retail: "Do'kon paneli",
     };
     document.title = `${roleLabel[path] ?? "Panel"} — resca.uz`;
   }, [location]);
@@ -102,12 +103,46 @@ export function Layout({ children }: { children: React.ReactNode }) {
     { href: "/dastavkachi/online-orders", label: "Onlayn buyurtmalar", icon: Globe, setting: "onlineOrdersEnabled" },
   ];
 
+  const shopAdminLinks = [
+    { href: "/retail/dashboard", label: "Boshqaruv", icon: LayoutDashboard, setting: undefined as string | undefined },
+    { href: "/retail/pos", label: "Kassa POS", icon: MonitorSmartphone, setting: undefined },
+    { href: "/retail/products", label: "Mahsulotlar", icon: Package, setting: undefined },
+    { href: "/retail/inventory", label: "Omborxona", icon: Warehouse, setting: undefined },
+    { href: "/retail/suppliers", label: "Ta'minotchilar", icon: Truck, setting: undefined },
+    { href: "/retail/supplier-orders", label: "Buyurtmalar", icon: ClipboardList, setting: undefined },
+    { href: "/retail/customers", label: "Mijozlar", icon: User, setting: undefined },
+    { href: "/retail/debts", label: "Qarz daftar", icon: BookOpen, setting: undefined },
+    { href: "/retail/expenses", label: "Xarajatlar", icon: TrendingDown, setting: undefined },
+    { href: "/retail/price-history", label: "Narx tarixi", icon: TrendingUp, setting: undefined },
+    { href: "/retail/scan-product", label: "Rasm orqali", icon: Camera, setting: undefined },
+    { href: "/retail/reports", label: "Hisobotlar", icon: BarChart3, setting: undefined },
+    { href: "/retail/staff", label: "Hodimlar", icon: Users, setting: undefined },
+    { href: "/retail/settings", label: "Sozlamalar", icon: Settings2, setting: undefined },
+  ];
+
+  const shopKassirLinks = [
+    { href: "/retail/pos", label: "Kassa POS", icon: MonitorSmartphone, setting: undefined as string | undefined },
+    { href: "/retail/products", label: "Mahsulotlar", icon: Package, setting: undefined },
+    { href: "/retail/customers", label: "Mijozlar", icon: User, setting: undefined },
+    { href: "/retail/dashboard", label: "Boshqaruv", icon: LayoutDashboard, setting: undefined },
+  ];
+
+  const warehouseLinks = [
+    { href: "/retail/inventory", label: "Omborxona", icon: Warehouse, setting: undefined as string | undefined },
+    { href: "/retail/suppliers", label: "Ta'minotchilar", icon: Truck, setting: undefined },
+    { href: "/retail/supplier-orders", label: "Buyurtmalar", icon: ClipboardList, setting: undefined },
+    { href: "/retail/dashboard", label: "Boshqaruv", icon: LayoutDashboard, setting: undefined },
+  ];
+
   const links =
     (userRole === "owner" ? ownerLinks :
     userRole === "waiter" ? waiterLinks :
     userRole === "kassir" ? kassirLinks :
     userRole === "oshpaz" ? oshpazLinks :
     userRole === "dastavkachi" ? dastavkachiLinks :
+    userRole === "shop_admin" ? shopAdminLinks :
+    userRole === "shop_kassir" || userRole === "shop_worker" ? shopKassirLinks :
+    userRole === "warehouse_manager" ? warehouseLinks :
     adminLinks).filter((l) => {
       if (!l.setting || !settings) return true;
       return settings[l.setting as keyof typeof settings] === true;
@@ -118,7 +153,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
     userRole === "waiter" ? "Afitsiant" :
     userRole === "kassir" ? "Kassir" :
     userRole === "oshpaz" ? "Oshpaz" :
-    userRole === "dastavkachi" ? "Dastavkachi" : "Admin";
+    userRole === "dastavkachi" ? "Dastavkachi" :
+    userRole === "shop_admin" ? "Do'kon Admin" :
+    userRole === "shop_kassir" ? "Do'kon Kassir" :
+    userRole === "warehouse_manager" ? "Ombor Mudiri" :
+    userRole === "shop_worker" ? "Ishchi" : "Admin";
 
   const SidebarContent = () => (
     <>
@@ -233,7 +272,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Desktop top bar — bell on right (admin/kassir/waiter) */}
-        {(userRole === "admin" || userRole === "kassir" || userRole === "waiter") && (
+        {(userRole === "admin" || userRole === "kassir" || userRole === "waiter" || userRole === "shop_admin" || userRole === "shop_kassir") && (
           <header className="hidden md:flex items-center justify-end gap-2 h-12 px-6 border-b border-border bg-card shrink-0">
             <NotificationsBell />
           </header>

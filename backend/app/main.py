@@ -57,6 +57,23 @@ def _ensure_schema_migrations() -> None:
     if "logo_url" not in venue_columns:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE venues ADD COLUMN logo_url TEXT"))
+    if "vertical" not in venue_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE venues ADD COLUMN vertical VARCHAR DEFAULT 'horeca'"))
+    if "inn" not in venue_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE venues ADD COLUMN inn VARCHAR"))
+    if "region" not in venue_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE venues ADD COLUMN region VARCHAR"))
+    if "district" not in venue_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE venues ADD COLUMN district VARCHAR"))
+    # Products: barcode
+    prod_columns = {col["name"] for col in inspector.get_columns("products")}
+    if "barcode" not in prod_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE products ADD COLUMN barcode VARCHAR"))
     user_columns = {col["name"] for col in inspector.get_columns("users")}
     if "phone" not in user_columns:
         with engine.begin() as conn:
@@ -84,6 +101,15 @@ def _ensure_schema_migrations() -> None:
         if "image_url" not in inv_cols:
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE inventory_items ADD COLUMN image_url TEXT"))
+        if "barcode" not in inv_cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE inventory_items ADD COLUMN barcode VARCHAR"))
+        if "expiry_date" not in inv_cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE inventory_items ADD COLUMN expiry_date DATE"))
+        if "supplier_id" not in inv_cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE inventory_items ADD COLUMN supplier_id INTEGER"))
         # order_items jadvaliga batch_number va item_status ustunlarini backfill'dan oldin qo'shamiz
         if "order_items" in existing_tables:
             oi_cols = {col["name"] for col in inspector.get_columns("order_items")}
@@ -149,6 +175,41 @@ def _ensure_schema_migrations() -> None:
         models.VenueSubscription.__table__.create(bind=engine, checkfirst=True)
     if "payments" not in existing_tables:
         models.Payment.__table__.create(bind=engine, checkfirst=True)
+
+    # --- Retail migrations ---
+    # Venue vertical migration moved earlier (before _backfill_initial_transactions)
+
+    # Product barcode migration moved earlier
+
+    # TariffPlan: vertical column
+    if "tariff_plans" in existing_tables:
+        tp_cols2 = {col["name"] for col in inspector.get_columns("tariff_plans")}
+        if "vertical" not in tp_cols2:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE tariff_plans ADD COLUMN vertical VARCHAR DEFAULT 'horeca'"))
+
+    # InventoryItem barcode/expiry/supplier migrations moved earlier (before _backfill_initial_transactions)
+
+    # VenueSettings: retail-specific columns
+    if "venue_settings" in existing_tables:
+        vs_cols = {col["name"] for col in inspector.get_columns("venue_settings")}
+        for col_name in ["barcode_required", "expiry_tracking", "supplier_management", "price_history_enabled"]:
+            if col_name not in vs_cols:
+                with engine.begin() as conn:
+                    conn.execute(text(f"ALTER TABLE venue_settings ADD COLUMN {col_name} BOOLEAN DEFAULT FALSE"))
+
+    # New retail tables
+    if "suppliers" not in existing_tables:
+        models.Supplier.__table__.create(bind=engine, checkfirst=True)
+    if "price_history" not in existing_tables:
+        models.PriceHistory.__table__.create(bind=engine, checkfirst=True)
+    if "supplier_orders" not in existing_tables:
+        models.SupplierOrder.__table__.create(bind=engine, checkfirst=True)
+    if "supplier_order_items" not in existing_tables:
+        models.SupplierOrderItem.__table__.create(bind=engine, checkfirst=True)
+    if "inventory_batches" not in existing_tables:
+        models.InventoryBatch.__table__.create(bind=engine, checkfirst=True)
+
     _seed_tariff_plans()
 
 
@@ -371,6 +432,7 @@ def _seed_tariff_plans() -> None:
             "Premium": "Premium",
         }
         plans_data = [
+            # --- HoReCa tarif rejalari ---
             dict(
                 name="Free",
                 description="10 kunlik bepul sinov muddati bilan barcha funksiyalar ochiq",
@@ -379,6 +441,7 @@ def _seed_tariff_plans() -> None:
                 max_products=0,
                 max_staff=0,
                 features_json='["Barcha funksiyalar ochiq", "10 kun bepul"]',
+                vertical="horeca",
                 trial_days=10,
                 is_active=True,
             ),
@@ -390,6 +453,7 @@ def _seed_tariff_plans() -> None:
                 max_products=100,
                 max_staff=15,
                 features_json='["Barcha funksiyalar ochiq", "15 ta hodim", "100 xil mahsulot", "Telegram bot", "Ombor hisobi", "To\'liq hisobotlar"]',
+                vertical="horeca",
                 trial_days=None,
                 is_active=True,
             ),
@@ -401,16 +465,61 @@ def _seed_tariff_plans() -> None:
                 max_products=None,
                 max_staff=None,
                 features_json='["Barcha funksiyalar ochiq", "Cheksiz hodimlar", "Cheksiz mahsulotlar", "Telegram bot", "Ombor hisobi", "VIP qo\'llab-quvvatlash", "To\'liq hisobotlar"]',
+                vertical="horeca",
+                trial_days=None,
+                is_active=True,
+            ),
+            # --- Retail tarif rejalari ---
+            dict(
+                name="Retail Free",
+                description="10 kunlik bepul sinov — do'kon uchun barcha funksiyalar ochiq",
+                monthly_price=0,
+                yearly_price=0,
+                max_products=0,
+                max_staff=0,
+                features_json='["Barcha funksiyalar ochiq", "10 kun bepul", "Barcode skanerlash", "Ombor boshqaruvi"]',
+                vertical="retail",
+                trial_days=10,
+                is_active=True,
+            ),
+            dict(
+                name="Retail Standart",
+                description="15 ta hodim va 500 xil mahsulot — do'kon uchun to'liq tizim",
+                monthly_price=299000,
+                yearly_price=2990000,
+                max_products=500,
+                max_staff=15,
+                features_json='["Barcode skanerlash", "15 ta hodim", "500 xil mahsulot", "Ombor boshqaruvi", "Ta\'minotchilar", "Narx tarixi", "To\'liq hisobotlar"]',
+                vertical="retail",
+                trial_days=None,
+                is_active=True,
+            ),
+            dict(
+                name="Retail Premium",
+                description="Cheksiz — do'kon uchun barcha funksiyalar",
+                monthly_price=599000,
+                yearly_price=5990000,
+                max_products=None,
+                max_staff=None,
+                features_json='["Barcode skanerlash", "Cheksiz hodimlar", "Cheksiz mahsulotlar", "Ombor boshqaruvi", "Ta\'minotchilar", "Batch tracking", "Narx tarixi", "VIP qo\'llab-quvvatlash", "To\'liq hisobotlar"]',
+                vertical="retail",
                 trial_days=None,
                 is_active=True,
             ),
         ]
         for pd in plans_data:
-            # Try old name first, then new name
+            vertical = pd.get("vertical", "horeca")
             plan = db.scalar(select(models.TariffPlan).where(
-                (models.TariffPlan.name == pd["name"]) |
-                (models.TariffPlan.name == {v: k for k, v in old_names.items()}.get(pd["name"], ""))
+                (models.TariffPlan.name == pd["name"]) &
+                (models.TariffPlan.vertical == vertical)
             ).limit(1))
+            if not plan:
+                # Try old name mapping for horeca plans
+                old_name = {v: k for k, v in old_names.items()}.get(pd["name"], "")
+                if old_name:
+                    plan = db.scalar(select(models.TariffPlan).where(
+                        models.TariffPlan.name == old_name
+                    ).limit(1))
             if plan:
                 for k, v in pd.items():
                     setattr(plan, k, v)
@@ -495,11 +604,15 @@ def _venue_to_schema(db: Session, v: models.Venue) -> schemas.Venue:
     return schemas.Venue(
         id=v.id,
         name=v.name,
+        vertical=getattr(v, "vertical", "horeca"),
         type=v.type,
         logoUrl=v.logo_url,
         address=v.address,
         phone=v.phone,
         email=v.email,
+        inn=getattr(v, "inn", None),
+        region=getattr(v, "region", None),
+        district=getattr(v, "district", None),
         instagram=v.instagram,
         telegram=v.telegram,
         facebook=v.facebook,
@@ -538,6 +651,7 @@ def _product_to_schema(p: models.Product) -> schemas.Product:
         category=p.category,
         description=p.description,
         imageUrl=p.image_url,
+        barcode=getattr(p, "barcode", None),
         stock=p.stock,
         isAvailable=p.is_available,
         createdAt=p.created_at,
@@ -1797,15 +1911,21 @@ async def create_venue(
 ) -> schemas.Venue:
     v = models.Venue(
         name=payload.name,
+        vertical=payload.vertical,
         type=payload.type,
         logo_url=payload.logoUrl,
         address=payload.address,
         phone=payload.phone,
         email=payload.email,
+        inn=payload.inn,
+        region=payload.region,
+        district=payload.district,
         instagram=payload.instagram,
         telegram=payload.telegram,
         facebook=payload.facebook,
         telegram_bot_token=payload.telegramBotToken,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
         admin_id=None,
     )
     db.add(v)
@@ -1963,6 +2083,7 @@ async def create_product(
         category=payload.category,
         description=payload.description,
         image_url=payload.imageUrl,
+        barcode=payload.barcode,
         stock=payload.stock,
         is_available=bool(payload.isAvailable) if payload.isAvailable is not None else True,
     )
@@ -1993,8 +2114,16 @@ async def update_product(
         patch["image_url"] = patch.pop("imageUrl")
     if "isAvailable" in patch:
         patch["is_available"] = patch.pop("isAvailable")
+    old_price = float(p.price)
     for k, val in patch.items():
         setattr(p, k, val)
+    if "price" in patch and float(patch["price"]) != old_price:
+        db.add(models.PriceHistory(
+            product_id=p.id,
+            old_price=old_price,
+            new_price=float(patch["price"]),
+            changed_by=current_user.id,
+        ))
     db.add(p)
     db.flush()
     db.refresh(p)
@@ -2661,8 +2790,12 @@ async def get_owner_summary(
 async def list_tariff_plans(
     db: Session = Depends(get_db),
     _: schemas.User = Depends(auth.require_role("owner")),
+    vertical: Optional[str] = None,
 ) -> list[schemas.TariffPlan]:
-    plans = db.scalars(select(models.TariffPlan).order_by(models.TariffPlan.monthly_price)).all()
+    q = select(models.TariffPlan).order_by(models.TariffPlan.monthly_price)
+    if vertical:
+        q = q.where(models.TariffPlan.vertical == vertical)
+    plans = db.scalars(q).all()
     return [_plan_to_schema(p) for p in plans]
 
 
@@ -2676,6 +2809,7 @@ def _plan_to_schema(p: models.TariffPlan) -> schemas.TariffPlan:
         maxProducts=p.max_products,
         maxStaff=p.max_staff,
         featuresJson=p.features_json,
+        vertical=getattr(p, "vertical", "horeca"),
         trialDays=p.trial_days,
         isActive=p.is_active,
         createdAt=p.created_at,
@@ -2696,6 +2830,7 @@ async def create_tariff_plan(
         max_products=payload.maxProducts,
         max_staff=payload.maxStaff,
         features_json=payload.featuresJson,
+        vertical=payload.vertical,
         trial_days=payload.trialDays,
         is_active=payload.isActive,
     )
@@ -4319,6 +4454,10 @@ SETTINGS_FIELD_MAP = {
     "waiterGiveDiscount": "waiter_give_discount",
     "kitchenAutoAccept": "kitchen_auto_accept",
     "inventoryLowAlert": "inventory_low_alert",
+    "barcodeRequired": "barcode_required",
+    "expiryTracking": "expiry_tracking",
+    "supplierManagement": "supplier_management",
+    "priceHistoryEnabled": "price_history_enabled",
 }
 
 
@@ -4358,6 +4497,10 @@ def _settings_to_schema(s: models.VenueSettings) -> schemas.VenueSettingsSchema:
         waiterGiveDiscount=s.waiter_give_discount,
         kitchenAutoAccept=s.kitchen_auto_accept,
         inventoryLowAlert=s.inventory_low_alert,
+        barcodeRequired=s.barcode_required,
+        expiryTracking=s.expiry_tracking,
+        supplierManagement=s.supplier_management,
+        priceHistoryEnabled=s.price_history_enabled,
     )
 
 
@@ -5820,4 +5963,331 @@ async def list_telegram_customers(
             createdAt=c.created_at,
         )
         for c in customers
+    ]
+
+
+# ===================================================================
+# RETAIL API ENDPOINTS — Ta'minotchilar, Narx tarixi, Barcode qidirish
+# ===================================================================
+
+RETAIL_ADMIN_ROLES = ("owner", "shop_admin", "admin")
+RETAIL_KASSIR_ROLES = ("owner", "shop_admin", "shop_kassir", "admin", "kassir")
+RETAIL_WAREHOUSE_ROLES = ("owner", "shop_admin", "warehouse_manager", "admin")
+
+
+def _require_retail_role(user: schemas.User, allowed: tuple[str, ...]) -> None:
+    if user.role not in allowed:
+        raise HTTPException(status_code=403, detail="Ruxsat yo'q")
+
+
+# --- Suppliers (Ta'minotchilar) ---
+
+@app.get("/api/retail/suppliers", response_model=list[schemas.SupplierSchema], tags=["retail"])
+async def list_suppliers(
+    db: Session = Depends(get_db),
+    user: schemas.User = Depends(auth.get_current_user),
+) -> list[schemas.SupplierSchema]:
+    _require_retail_role(user, RETAIL_ADMIN_ROLES + RETAIL_WAREHOUSE_ROLES)
+    venue_id = user.venueId
+    if not venue_id:
+        raise HTTPException(400, "Venue topilmadi")
+    suppliers = db.scalars(
+        select(models.Supplier).where(models.Supplier.venue_id == venue_id).order_by(models.Supplier.name)
+    ).all()
+    return [
+        schemas.SupplierSchema(
+            id=s.id, venueId=s.venue_id, name=s.name, companyName=s.company_name,
+            phone=s.phone, address=s.address, notes=s.notes, isActive=s.is_active,
+            createdAt=s.created_at,
+        )
+        for s in suppliers
+    ]
+
+
+@app.post("/api/retail/suppliers", response_model=schemas.SupplierSchema, status_code=201, tags=["retail"])
+async def create_supplier(
+    payload: schemas.SupplierInput,
+    db: Session = Depends(get_db),
+    user: schemas.User = Depends(auth.get_current_user),
+) -> schemas.SupplierSchema:
+    _require_retail_role(user, RETAIL_ADMIN_ROLES)
+    venue_id = user.venueId
+    if not venue_id:
+        raise HTTPException(400, "Venue topilmadi")
+    s = models.Supplier(
+        venue_id=venue_id, name=payload.name, company_name=payload.companyName,
+        phone=payload.phone, address=payload.address, notes=payload.notes,
+    )
+    db.add(s)
+    db.flush()
+    db.refresh(s)
+    return schemas.SupplierSchema(
+        id=s.id, venueId=s.venue_id, name=s.name, companyName=s.company_name,
+        phone=s.phone, address=s.address, notes=s.notes, isActive=s.is_active,
+        createdAt=s.created_at,
+    )
+
+
+@app.patch("/api/retail/suppliers/{supplier_id}", response_model=schemas.SupplierSchema, tags=["retail"])
+async def update_supplier(
+    supplier_id: int,
+    payload: schemas.SupplierUpdate,
+    db: Session = Depends(get_db),
+    user: schemas.User = Depends(auth.get_current_user),
+) -> schemas.SupplierSchema:
+    _require_retail_role(user, RETAIL_ADMIN_ROLES)
+    s = db.get(models.Supplier, supplier_id)
+    if not s:
+        raise HTTPException(404, "Ta'minotchi topilmadi")
+    field_map = {"companyName": "company_name", "isActive": "is_active"}
+    for k, v in payload.model_dump(exclude_unset=True).items():
+        attr = field_map.get(k, k)
+        setattr(s, attr, v)
+    db.flush()
+    db.refresh(s)
+    return schemas.SupplierSchema(
+        id=s.id, venueId=s.venue_id, name=s.name, companyName=s.company_name,
+        phone=s.phone, address=s.address, notes=s.notes, isActive=s.is_active,
+        createdAt=s.created_at,
+    )
+
+
+@app.delete("/api/retail/suppliers/{supplier_id}", status_code=204, tags=["retail"], response_model=None)
+async def delete_supplier(
+    supplier_id: int,
+    db: Session = Depends(get_db),
+    user: schemas.User = Depends(auth.get_current_user),
+) -> Response:
+    _require_retail_role(user, RETAIL_ADMIN_ROLES)
+    s = db.get(models.Supplier, supplier_id)
+    if not s:
+        raise HTTPException(404, "Ta'minotchi topilmadi")
+    db.delete(s)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# --- Price History (Narx tarixi) ---
+
+@app.get("/api/retail/price-history/{product_id}", response_model=list[schemas.PriceHistorySchema], tags=["retail"])
+async def get_price_history(
+    product_id: int,
+    db: Session = Depends(get_db),
+    user: schemas.User = Depends(auth.get_current_user),
+) -> list[schemas.PriceHistorySchema]:
+    _require_retail_role(user, RETAIL_ADMIN_ROLES + RETAIL_KASSIR_ROLES)
+    history = db.scalars(
+        select(models.PriceHistory)
+        .where(models.PriceHistory.product_id == product_id)
+        .order_by(models.PriceHistory.changed_at.desc())
+    ).all()
+    result = []
+    for h in history:
+        changed_by_name = None
+        if h.changed_by:
+            u = db.get(models.User, h.changed_by)
+            changed_by_name = (u.name or u.username) if u else None
+        product = db.get(models.Product, h.product_id)
+        result.append(schemas.PriceHistorySchema(
+            id=h.id, productId=h.product_id,
+            productName=product.name if product else None,
+            oldPrice=float(h.old_price), newPrice=float(h.new_price),
+            changedBy=h.changed_by, changedByName=changed_by_name,
+            changedAt=h.changed_at,
+        ))
+    return result
+
+
+# --- Barcode search ---
+
+@app.get("/api/retail/products/barcode/{barcode}", tags=["retail"])
+async def search_by_barcode(
+    barcode: str,
+    db: Session = Depends(get_db),
+    user: schemas.User = Depends(auth.get_current_user),
+) -> schemas.Product:
+    venue_id = user.venueId
+    if not venue_id:
+        raise HTTPException(400, "Venue topilmadi")
+    product = db.scalar(
+        select(models.Product).where(
+            (models.Product.venue_id == venue_id) &
+            (models.Product.barcode == barcode)
+        )
+    )
+    if not product:
+        raise HTTPException(404, "Mahsulot topilmadi")
+    return schemas.Product(
+        id=product.id, venueId=product.venue_id, name=product.name,
+        price=float(product.price), category=product.category,
+        description=product.description, imageUrl=product.image_url,
+        barcode=product.barcode, stock=product.stock,
+        isAvailable=product.is_available, createdAt=product.created_at,
+    )
+
+
+# --- Supplier Orders (Ta'minotchidan buyurtma) ---
+
+@app.get("/api/retail/supplier-orders", response_model=list[schemas.SupplierOrderSchema], tags=["retail"])
+async def list_supplier_orders(
+    db: Session = Depends(get_db),
+    user: schemas.User = Depends(auth.get_current_user),
+) -> list[schemas.SupplierOrderSchema]:
+    _require_retail_role(user, RETAIL_ADMIN_ROLES + RETAIL_WAREHOUSE_ROLES)
+    venue_id = user.venueId
+    if not venue_id:
+        raise HTTPException(400, "Venue topilmadi")
+    orders = db.scalars(
+        select(models.SupplierOrder)
+        .where(models.SupplierOrder.venue_id == venue_id)
+        .order_by(models.SupplierOrder.created_at.desc())
+    ).all()
+    result = []
+    for o in orders:
+        supplier = db.get(models.Supplier, o.supplier_id)
+        items = db.scalars(
+            select(models.SupplierOrderItem).where(models.SupplierOrderItem.supplier_order_id == o.id)
+        ).all()
+        item_schemas = []
+        for item in items:
+            inv = db.get(models.InventoryItem, item.inventory_item_id)
+            item_schemas.append(schemas.SupplierOrderItemSchema(
+                id=item.id, inventoryItemId=item.inventory_item_id,
+                inventoryItemName=inv.name if inv else None,
+                quantity=float(item.quantity), unitPrice=float(item.unit_price),
+                total=float(item.total),
+            ))
+        result.append(schemas.SupplierOrderSchema(
+            id=o.id, venueId=o.venue_id, supplierId=o.supplier_id,
+            supplierName=supplier.name if supplier else None,
+            status=o.status, totalAmount=float(o.total_amount),
+            notes=o.notes, receivedAt=o.received_at,
+            createdBy=o.created_by, createdAt=o.created_at,
+            items=item_schemas,
+        ))
+    return result
+
+
+@app.post("/api/retail/supplier-orders", response_model=schemas.SupplierOrderSchema, status_code=201, tags=["retail"])
+async def create_supplier_order(
+    payload: schemas.SupplierOrderInput,
+    db: Session = Depends(get_db),
+    user: schemas.User = Depends(auth.get_current_user),
+) -> schemas.SupplierOrderSchema:
+    _require_retail_role(user, RETAIL_ADMIN_ROLES + RETAIL_WAREHOUSE_ROLES)
+    venue_id = user.venueId
+    if not venue_id:
+        raise HTTPException(400, "Venue topilmadi")
+    total = sum(i.quantity * i.unitPrice for i in payload.items)
+    order = models.SupplierOrder(
+        venue_id=venue_id, supplier_id=payload.supplierId,
+        total_amount=total, notes=payload.notes, created_by=user.id,
+    )
+    db.add(order)
+    db.flush()
+    item_schemas = []
+    for item_input in payload.items:
+        item_total = item_input.quantity * item_input.unitPrice
+        oi = models.SupplierOrderItem(
+            supplier_order_id=order.id,
+            inventory_item_id=item_input.inventoryItemId,
+            quantity=item_input.quantity,
+            unit_price=item_input.unitPrice,
+            total=item_total,
+        )
+        db.add(oi)
+        db.flush()
+        inv = db.get(models.InventoryItem, item_input.inventoryItemId)
+        item_schemas.append(schemas.SupplierOrderItemSchema(
+            id=oi.id, inventoryItemId=oi.inventory_item_id,
+            inventoryItemName=inv.name if inv else None,
+            quantity=float(oi.quantity), unitPrice=float(oi.unit_price),
+            total=float(oi.total),
+        ))
+    supplier = db.get(models.Supplier, order.supplier_id)
+    return schemas.SupplierOrderSchema(
+        id=order.id, venueId=order.venue_id, supplierId=order.supplier_id,
+        supplierName=supplier.name if supplier else None,
+        status=order.status, totalAmount=float(order.total_amount),
+        notes=order.notes, receivedAt=order.received_at,
+        createdBy=order.created_by, createdAt=order.created_at,
+        items=item_schemas,
+    )
+
+
+@app.patch("/api/retail/supplier-orders/{order_id}/status", response_model=schemas.SupplierOrderSchema, tags=["retail"])
+async def update_supplier_order_status(
+    order_id: int,
+    payload: schemas.SupplierOrderStatusUpdate,
+    db: Session = Depends(get_db),
+    user: schemas.User = Depends(auth.get_current_user),
+) -> schemas.SupplierOrderSchema:
+    _require_retail_role(user, RETAIL_ADMIN_ROLES + RETAIL_WAREHOUSE_ROLES)
+    order = db.get(models.SupplierOrder, order_id)
+    if not order:
+        raise HTTPException(404, "Buyurtma topilmadi")
+    order.status = payload.status
+    if payload.status == "received":
+        order.received_at = datetime.now(timezone.utc)
+        # Auto-add inventory quantities
+        items = db.scalars(
+            select(models.SupplierOrderItem).where(models.SupplierOrderItem.supplier_order_id == order.id)
+        ).all()
+        for item in items:
+            inv = db.get(models.InventoryItem, item.inventory_item_id)
+            if inv:
+                inv.quantity = float(inv.quantity) + float(item.quantity)
+                inv.cost_price = float(item.unit_price)
+                db.add(models.InventoryTransaction(
+                    venue_id=order.venue_id, item_id=inv.id,
+                    type="in", quantity=float(item.quantity),
+                    note=f"Ta'minotchi buyurtmasi #{order.id}", created_by=user.id,
+                ))
+    db.flush()
+    db.refresh(order)
+    supplier = db.get(models.Supplier, order.supplier_id)
+    items_all = db.scalars(
+        select(models.SupplierOrderItem).where(models.SupplierOrderItem.supplier_order_id == order.id)
+    ).all()
+    item_schemas = []
+    for it in items_all:
+        inv = db.get(models.InventoryItem, it.inventory_item_id)
+        item_schemas.append(schemas.SupplierOrderItemSchema(
+            id=it.id, inventoryItemId=it.inventory_item_id,
+            inventoryItemName=inv.name if inv else None,
+            quantity=float(it.quantity), unitPrice=float(it.unit_price),
+            total=float(it.total),
+        ))
+    return schemas.SupplierOrderSchema(
+        id=order.id, venueId=order.venue_id, supplierId=order.supplier_id,
+        supplierName=supplier.name if supplier else None,
+        status=order.status, totalAmount=float(order.total_amount),
+        notes=order.notes, receivedAt=order.received_at,
+        createdBy=order.created_by, createdAt=order.created_at,
+        items=item_schemas,
+    )
+
+
+# --- Inventory Alerts (Kam qolgan mahsulotlar) ---
+
+@app.get("/api/retail/inventory/alerts", response_model=list[schemas.InventoryAlert], tags=["retail"])
+async def retail_inventory_alerts(
+    db: Session = Depends(get_db),
+    user: schemas.User = Depends(auth.get_current_user),
+) -> list[schemas.InventoryAlert]:
+    venue_id = user.venueId
+    if not venue_id:
+        raise HTTPException(400, "Venue topilmadi")
+    items = db.scalars(
+        select(models.InventoryItem).where(
+            (models.InventoryItem.venue_id == venue_id) &
+            (models.InventoryItem.quantity <= models.InventoryItem.min_quantity) &
+            (models.InventoryItem.min_quantity > 0)
+        )
+    ).all()
+    return [
+        schemas.InventoryAlert(
+            id=i.id, name=i.name, unit=i.unit,
+            quantity=float(i.quantity), minQuantity=float(i.min_quantity),
+        )
+        for i in items
     ]

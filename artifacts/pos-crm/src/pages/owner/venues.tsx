@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useLocation } from "wouter";
 import {
   useListVenues,
@@ -8,15 +8,114 @@ import {
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getListVenuesQueryKey } from "@workspace/api-client-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Store, Trash2, Search, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, Store, Trash2, Search, ChevronLeft, ChevronRight, MapPin, LocateFixed, X, Filter } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useRef, useCallback } from "react";
+
+type GeoRegion = { id: number; name: string; districts: { id: number; name: string }[] };
+
+function VenueMap({ lat, lng, onChange }: { lat: number | null; lng: number | null; onChange: (lat: number, lng: number) => void }) {
+  const mapRef = useRef<HTMLDivElement>(null);
+  const mapInstance = useRef<any>(null);
+  const markerRef = useRef<any>(null);
+
+  const updateMarker = useCallback((L: any, map: any, latlng: { lat: number; lng: number }) => {
+    if (markerRef.current) {
+      markerRef.current.setLatLng(latlng);
+    } else {
+      markerRef.current = L.marker(latlng, { draggable: true }).addTo(map);
+      markerRef.current.on("dragend", () => {
+        const pos = markerRef.current.getLatLng();
+        onChange(pos.lat, pos.lng);
+      });
+    }
+    map.setView(latlng, map.getZoom());
+    onChange(latlng.lat, latlng.lng);
+  }, [onChange]);
+
+  useEffect(() => {
+    if (!mapRef.current || mapInstance.current) return;
+
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+    document.head.appendChild(link);
+
+    const script = document.createElement("script");
+    script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+    script.onload = () => {
+      const L = (window as any).L;
+      const defaultLat = lat ?? 41.2995;
+      const defaultLng = lng ?? 69.2401;
+      const map = L.map(mapRef.current, { attributionControl: false }).setView([defaultLat, defaultLng], 13);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+
+      map.on("click", (e: any) => {
+        updateMarker(L, map, e.latlng);
+      });
+
+      if (lat !== null && lng !== null) {
+        updateMarker(L, map, { lat, lng });
+      }
+
+      mapInstance.current = map;
+      setTimeout(() => map.invalidateSize(), 200);
+    };
+    document.head.appendChild(script);
+
+    return () => {
+      if (mapInstance.current) {
+        mapInstance.current.remove();
+        mapInstance.current = null;
+        markerRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleLocate = () => {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const L = (window as any).L;
+        if (L && mapInstance.current) {
+          updateMarker(L, mapInstance.current, { lat: pos.coords.latitude, lng: pos.coords.longitude });
+          mapInstance.current.setZoom(16);
+        }
+      },
+      () => {},
+      { enableHighAccuracy: true }
+    );
+  };
+
+  return (
+    <div className="mt-1 relative">
+      <div ref={mapRef} className="w-full h-80 rounded-lg border border-border z-0" />
+      <button
+        type="button"
+        onClick={handleLocate}
+        className="absolute top-2 right-2 z-[1000] bg-card border border-border rounded-lg p-1.5 hover:bg-accent transition-colors"
+        title="Joriy lokatsiyam"
+      >
+        <LocateFixed className="h-4 w-4 text-foreground" />
+      </button>
+    </div>
+  );
+}
+
+const VENUE_TYPE_LABELS: Record<string, string> = {
+  cafe: "Kafe",
+  restaurant: "Restoran",
+  fastfood: "Fastfood",
+  supermarket: "Supermarket",
+  grocery: "Do'kon",
+  minimarket: "Minimarket",
+};
 
 export default function OwnerVenues() {
   const [, setLocation] = useLocation();
@@ -27,18 +126,58 @@ export default function OwnerVenues() {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [filterVertical, setFilterVertical] = useState<string>("all");
+  const [filterType, setFilterType] = useState<string>("all");
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(25);
-  const [form, setForm] = useState({ name: "", type: "cafe" as VenueInputType, logoUrl: "", address: "", phone: "" });
+
+  const [geoData, setGeoData] = useState<GeoRegion[]>([]);
+  useEffect(() => {
+    fetch("/data/geo/uzbekistan.json")
+      .then((r) => r.json())
+      .then((d) => setGeoData(d))
+      .catch(() => {});
+  }, []);
+
+  const [form, setForm] = useState({
+    name: "",
+    type: "cafe" as VenueInputType,
+    vertical: "horeca" as "horeca" | "retail",
+    logoUrl: "",
+    address: "",
+    phone: "",
+    inn: "",
+    region: "",
+    district: "",
+    latitude: null as number | null,
+    longitude: null as number | null,
+  });
+
+  const selectedRegion = geoData.find((r) => r.name === form.region);
+  const districts = selectedRegion?.districts ?? [];
 
   const handleCreate = () => {
     createVenue.mutate(
-      { data: { name: form.name, type: form.type, logoUrl: form.logoUrl || undefined, address: form.address || undefined, phone: form.phone || undefined } },
+      {
+        data: {
+          name: form.name,
+          type: form.type,
+          vertical: form.vertical,
+          logoUrl: form.logoUrl || undefined,
+          address: form.address || undefined,
+          phone: form.phone || undefined,
+          inn: form.inn || undefined,
+          region: form.region || undefined,
+          district: form.district || undefined,
+          latitude: form.latitude ?? undefined,
+          longitude: form.longitude ?? undefined,
+        } as any,
+      },
       {
         onSuccess: () => {
           qc.invalidateQueries({ queryKey: getListVenuesQueryKey() });
           setOpen(false);
-          setForm({ name: "", type: "cafe", logoUrl: "", address: "", phone: "" });
+          setForm({ name: "", type: "cafe", vertical: "horeca", logoUrl: "", address: "", phone: "", inn: "", region: "", district: "", latitude: null, longitude: null });
           toast({ title: "Korxona qo'shildi" });
         },
         onError: () => toast({ title: "Xatolik", variant: "destructive" }),
@@ -63,14 +202,19 @@ export default function OwnerVenues() {
   const filtered = useMemo(() => {
     if (!venues) return [];
     const q = search.toLowerCase();
-    return venues.filter(
-      (v) =>
+    return venues.filter((v) => {
+      if (filterVertical !== "all" && (v as any).vertical !== filterVertical) return false;
+      if (filterType !== "all" && v.type !== filterType) return false;
+      if (!q) return true;
+      return (
         v.name.toLowerCase().includes(q) ||
         (v.address?.toLowerCase() || "").includes(q) ||
         (v.phone?.toLowerCase() || "").includes(q) ||
+        ((v as any).inn?.toLowerCase() || "").includes(q) ||
         (v.adminName?.toLowerCase() || "").includes(q)
-    );
-  }, [venues, search]);
+      );
+    });
+  }, [venues, search, filterVertical, filterType]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
   const paginated = filtered.slice((page - 1) * perPage, page * perPage);
@@ -79,14 +223,23 @@ export default function OwnerVenues() {
     if (p >= 1 && p <= totalPages) setPage(p);
   };
 
+  const typeOptions = useMemo(() => {
+    if (filterVertical === "horeca") return [{ value: "cafe", label: "Kafe" }, { value: "restaurant", label: "Restoran" }, { value: "fastfood", label: "Fastfood" }];
+    if (filterVertical === "retail") return [{ value: "supermarket", label: "Supermarket" }, { value: "grocery", label: "Do'kon" }, { value: "minimarket", label: "Minimarket" }];
+    return [
+      { value: "cafe", label: "Kafe" }, { value: "restaurant", label: "Restoran" }, { value: "fastfood", label: "Fastfood" },
+      { value: "supermarket", label: "Supermarket" }, { value: "grocery", label: "Do'kon" }, { value: "minimarket", label: "Minimarket" },
+    ];
+  }, [filterVertical]);
+
   const PER_PAGE_OPTIONS = [10, 25, 50];
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-bold text-foreground">Cafe va restoranlar</h1>
-          <p className="text-muted-foreground mt-1 text-sm">Barcha cafe va restoranlar</p>
+          <h1 className="text-xl sm:text-2xl font-bold text-foreground">Korxonalar</h1>
+          <p className="text-muted-foreground mt-1 text-sm">Barcha korxonalar</p>
         </div>
         <Button onClick={() => setOpen(true)} className="bg-blue-600 hover:bg-blue-700 shrink-0" size="sm">
           <Plus className="h-4 w-4 sm:mr-2" />
@@ -96,28 +249,61 @@ export default function OwnerVenues() {
 
       <Card className="bg-card border-border">
         <CardHeader className="pb-3">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                value={search}
-                onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                placeholder="Qidirish..."
-                className="bg-input border-border pl-9 h-9 text-sm"
-              />
+          <div className="flex flex-col gap-3">
+            {/* Search + per page */}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  value={search}
+                  onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                  placeholder="Nomi yoki INN bo'yicha qidirish..."
+                  className="bg-input border-border pl-9 h-9 text-sm"
+                />
+              </div>
+              <div className="flex items-center gap-2 text-sm text-muted-foreground shrink-0">
+                <span>Satr:</span>
+                <Select value={String(perPage)} onValueChange={(v) => { setPerPage(Number(v)); setPage(1); }}>
+                  <SelectTrigger className="bg-input border-border h-8 w-16">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="bg-input border-border">
+                    {PER_PAGE_OPTIONS.map((n) => (
+                      <SelectItem key={n} value={String(n)}>{n}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-            <div className="flex items-center gap-2 text-sm text-muted-foreground shrink-0">
-              <span>Satr:</span>
-              <Select value={String(perPage)} onValueChange={(v) => { setPerPage(Number(v)); setPage(1); }}>
-                <SelectTrigger className="bg-input border-border h-8 w-16">
-                  <SelectValue />
+            {/* Filters */}
+            <div className="flex flex-wrap items-center gap-2">
+              <Filter className="h-3.5 w-3.5 text-muted-foreground" />
+              <Select value={filterVertical} onValueChange={(v) => { setFilterVertical(v); setFilterType("all"); setPage(1); }}>
+                <SelectTrigger className="bg-input border-border h-8 w-auto min-w-[140px] text-xs">
+                  <SelectValue placeholder="Yo'nalish" />
                 </SelectTrigger>
                 <SelectContent className="bg-input border-border">
-                  {PER_PAGE_OPTIONS.map((n) => (
-                    <SelectItem key={n} value={String(n)}>{n}</SelectItem>
+                  <SelectItem value="all">Barcha yo'nalishlar</SelectItem>
+                  <SelectItem value="horeca">Restoran / Kafe</SelectItem>
+                  <SelectItem value="retail">Supermarket / Do'kon</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={filterType} onValueChange={(v) => { setFilterType(v); setPage(1); }}>
+                <SelectTrigger className="bg-input border-border h-8 w-auto min-w-[120px] text-xs">
+                  <SelectValue placeholder="Turi" />
+                </SelectTrigger>
+                <SelectContent className="bg-input border-border">
+                  <SelectItem value="all">Barcha turlar</SelectItem>
+                  {typeOptions.map((t) => (
+                    <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {(filterVertical !== "all" || filterType !== "all") && (
+                <Button variant="ghost" size="sm" className="h-8 text-xs text-muted-foreground" onClick={() => { setFilterVertical("all"); setFilterType("all"); setPage(1); }}>
+                  <X className="h-3 w-3 mr-1" /> Tozalash
+                </Button>
+              )}
             </div>
           </div>
         </CardHeader>
@@ -127,7 +313,7 @@ export default function OwnerVenues() {
           ) : !paginated.length ? (
             <div className="text-center py-16">
               <Store className="h-12 w-12 text-zinc-700 mx-auto mb-4" />
-              <p className="text-muted-foreground">{search ? "Topilmadi" : "Hali korxona yo'q"}</p>
+              <p className="text-muted-foreground">{search || filterVertical !== "all" || filterType !== "all" ? "Topilmadi" : "Hali korxona yo'q"}</p>
             </div>
           ) : (
             <>
@@ -136,6 +322,7 @@ export default function OwnerVenues() {
                   <thead>
                     <tr className="border-b border-border bg-muted/30">
                       <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">Korxona</th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">Yo'nalish</th>
                       <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">Turi</th>
                       <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground hidden md:table-cell">Manzil</th>
                       <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground hidden lg:table-cell">Telefon</th>
@@ -163,9 +350,12 @@ export default function OwnerVenues() {
                           </div>
                         </td>
                         <td className="px-4 py-3">
-                          <Badge variant="outline" className="text-xs capitalize border-border text-muted-foreground">
-                            {venue.type === "cafe" ? "Kafe" : "Restoran"}
+                          <Badge variant="outline" className={`text-xs border-border ${(venue as any).vertical === "retail" ? "text-emerald-400 border-emerald-500/30" : "text-blue-400 border-blue-500/30"}`}>
+                            {(venue as any).vertical === "retail" ? "Retail" : "HoReCa"}
                           </Badge>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="text-xs text-muted-foreground">{VENUE_TYPE_LABELS[venue.type] || venue.type}</span>
                         </td>
                         <td className="px-4 py-3 text-muted-foreground hidden md:table-cell truncate max-w-[180px]">
                           {venue.address || "—"}
@@ -200,13 +390,7 @@ export default function OwnerVenues() {
                   {(page - 1) * perPage + 1}–{Math.min(page * perPage, filtered.length)} / {filtered.length}
                 </p>
                 <div className="flex items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    disabled={page <= 1}
-                    onClick={() => handlePageChange(page - 1)}
-                  >
+                  <Button variant="ghost" size="icon" className="h-8 w-8" disabled={page <= 1} onClick={() => handlePageChange(page - 1)}>
                     <ChevronLeft className="h-4 w-4" />
                   </Button>
                   {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
@@ -214,24 +398,12 @@ export default function OwnerVenues() {
                     const p = start + i;
                     if (p > totalPages) return null;
                     return (
-                      <Button
-                        key={p}
-                        variant={p === page ? "default" : "ghost"}
-                        size="icon"
-                        className="h-8 w-8 text-xs"
-                        onClick={() => handlePageChange(p)}
-                      >
+                      <Button key={p} variant={p === page ? "default" : "ghost"} size="icon" className="h-8 w-8 text-xs" onClick={() => handlePageChange(p)}>
                         {p}
                       </Button>
                     );
                   })}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    disabled={page >= totalPages}
-                    onClick={() => handlePageChange(page + 1)}
-                  >
+                  <Button variant="ghost" size="icon" className="h-8 w-8" disabled={page >= totalPages} onClick={() => handlePageChange(page + 1)}>
                     <ChevronRight className="h-4 w-4" />
                   </Button>
                 </div>
@@ -241,114 +413,179 @@ export default function OwnerVenues() {
         </CardContent>
       </Card>
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="bg-card border-border text-foreground">
-          <DialogHeader>
-            <DialogTitle>Yangi Korxona Qo'shish</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div>
-              <Label>Logo (ixtiyoriy)</Label>
-              <div className="mt-1 flex items-center gap-3">
-                <div className="w-16 h-16 rounded-lg border border-border bg-input overflow-hidden flex items-center justify-center shrink-0">
-                  {form.logoUrl ? (
-                    <img src={form.logoUrl} alt="logo" className="w-full h-full object-cover" />
-                  ) : (
-                    <Store className="h-6 w-6 text-muted-foreground" />
-                  )}
+      {/* Side panel */}
+      {open && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setOpen(false)} />
+          <div className="relative w-full max-w-3xl bg-card border-l border-border shadow-2xl flex flex-col animate-in slide-in-from-right duration-300">
+            {/* Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
+              <h2 className="text-lg font-semibold text-foreground">Yangi Korxona Qo'shish</h2>
+              <button onClick={() => setOpen(false)} className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Content — 2 column */}
+            <div className="flex-1 overflow-y-auto p-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* Left — Form inputs */}
+                <div className="space-y-4">
+                  <div>
+                    <Label>Logo (ixtiyoriy)</Label>
+                    <div className="mt-1 flex items-center gap-3">
+                      <div className="w-14 h-14 rounded-lg border border-border bg-input overflow-hidden flex items-center justify-center shrink-0">
+                        {form.logoUrl ? (
+                          <img src={form.logoUrl} alt="logo" className="w-full h-full object-cover" />
+                        ) : (
+                          <Store className="h-5 w-5 text-muted-foreground" />
+                        )}
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label className="inline-flex items-center justify-center gap-2 h-8 px-3 border border-dashed border-border rounded-lg cursor-pointer hover:border-blue-500 hover:bg-blue-500/5 transition-colors text-sm text-muted-foreground hover:text-blue-400">
+                          {form.logoUrl ? "Boshqa rasm" : "Logo yuklash"}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="sr-only"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              const canvas = document.createElement("canvas");
+                              const img = new Image();
+                              img.onload = () => {
+                                const MAX = 240;
+                                let w = img.width, h = img.height;
+                                if (w > h) { if (w > MAX) { h = Math.round(h * MAX / w); w = MAX; } }
+                                else { if (h > MAX) { w = Math.round(w * MAX / h); h = MAX; } }
+                                canvas.width = w; canvas.height = h;
+                                canvas.getContext("2d")!.drawImage(img, 0, 0, w, h);
+                                const dataUrl = canvas.toDataURL("image/jpeg", 0.7);
+                                setForm((f) => ({ ...f, logoUrl: dataUrl }));
+                                URL.revokeObjectURL(img.src);
+                              };
+                              img.src = URL.createObjectURL(file);
+                              e.target.value = "";
+                            }}
+                          />
+                        </label>
+                        {form.logoUrl && (
+                          <button type="button" onClick={() => setForm((f) => ({ ...f, logoUrl: "" }))} className="text-xs text-red-500 hover:text-red-400 text-left">O'chirish</button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div>
+                    <Label>Nomi *</Label>
+                    <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Korxona nomi" className="bg-input border-border mt-1" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <Label>Yo'nalish</Label>
+                      <Select value={form.vertical} onValueChange={(v) => setForm({ ...form, vertical: v as "horeca" | "retail", type: v === "retail" ? "supermarket" as VenueInputType : "cafe" as VenueInputType })}>
+                        <SelectTrigger className="bg-input border-border mt-1"><SelectValue /></SelectTrigger>
+                        <SelectContent className="bg-input border-border">
+                          <SelectItem value="horeca">Restoran / Kafe</SelectItem>
+                          <SelectItem value="retail">Supermarket / Do'kon</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label>Turi</Label>
+                      <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v as VenueInputType })}>
+                        <SelectTrigger className="bg-input border-border mt-1"><SelectValue /></SelectTrigger>
+                        <SelectContent className="bg-input border-border">
+                          {form.vertical === "horeca" ? (
+                            <>
+                              <SelectItem value="cafe">Kafe</SelectItem>
+                              <SelectItem value="restaurant">Restoran</SelectItem>
+                              <SelectItem value="fastfood">Fastfood</SelectItem>
+                            </>
+                          ) : (
+                            <>
+                              <SelectItem value="supermarket">Supermarket</SelectItem>
+                              <SelectItem value="grocery">Oziq-ovqat do'koni</SelectItem>
+                              <SelectItem value="minimarket">Minimarket</SelectItem>
+                            </>
+                          )}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  {/* Viloyat / Tuman */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <Label>Viloyat</Label>
+                      <Select value={form.region || "_none"} onValueChange={(v) => setForm({ ...form, region: v === "_none" ? "" : v, district: "" })}>
+                        <SelectTrigger className="bg-input border-border mt-1"><SelectValue placeholder="Tanlang" /></SelectTrigger>
+                        <SelectContent className="bg-input border-border max-h-60">
+                          <SelectItem value="_none">Tanlang...</SelectItem>
+                          {geoData.map((r) => (
+                            <SelectItem key={r.id} value={r.name}>{r.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label>Tuman</Label>
+                      <Select value={form.district || "_none"} onValueChange={(v) => setForm({ ...form, district: v === "_none" ? "" : v })} disabled={!form.region}>
+                        <SelectTrigger className="bg-input border-border mt-1"><SelectValue placeholder="Tanlang" /></SelectTrigger>
+                        <SelectContent className="bg-input border-border max-h-60">
+                          <SelectItem value="_none">Tanlang...</SelectItem>
+                          {districts.map((d) => (
+                            <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <Label>Manzil</Label>
+                    <Input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="Manzil (ixtiyoriy)" className="bg-input border-border mt-1" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <Label>Telefon</Label>
+                      <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+998901234567" className="bg-input border-border mt-1" />
+                    </div>
+                    <div>
+                      <Label>INN (STIR)</Label>
+                      <Input value={form.inn} onChange={(e) => setForm({ ...form, inn: e.target.value })} placeholder="123456789" className="bg-input border-border mt-1" />
+                    </div>
+                  </div>
                 </div>
-                <div className="flex flex-col gap-1.5">
-                  <label className="inline-flex items-center justify-center gap-2 h-9 px-3 border border-dashed border-border rounded-lg cursor-pointer hover:border-blue-500 hover:bg-blue-500/5 transition-colors text-sm text-muted-foreground hover:text-blue-400">
-                    {form.logoUrl ? "Boshqa rasm" : "Logo yuklash"}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="sr-only"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        const canvas = document.createElement("canvas");
-                        const img = new Image();
-                        img.onload = () => {
-                          const MAX = 240;
-                          let w = img.width, h = img.height;
-                          if (w > h) { if (w > MAX) { h = Math.round(h * MAX / w); w = MAX; } }
-                          else { if (h > MAX) { w = Math.round(w * MAX / h); h = MAX; } }
-                          canvas.width = w; canvas.height = h;
-                          canvas.getContext("2d")!.drawImage(img, 0, 0, w, h);
-                          const dataUrl = canvas.toDataURL("image/jpeg", 0.7);
-                          setForm((f) => ({ ...f, logoUrl: dataUrl }));
-                          URL.revokeObjectURL(img.src);
-                        };
-                        img.src = URL.createObjectURL(file);
-                        e.target.value = "";
-                      }}
-                    />
-                  </label>
-                  {form.logoUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setForm((f) => ({ ...f, logoUrl: "" }))}
-                      className="text-xs text-red-500 hover:text-red-400 text-left"
-                    >
-                      O'chirish
-                    </button>
+
+                {/* Right — Map */}
+                <div className="space-y-3">
+                  <Label className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" /> Lokatsiya</Label>
+                  <VenueMap
+                    lat={form.latitude}
+                    lng={form.longitude}
+                    onChange={(lat, lng) => setForm((f) => ({ ...f, latitude: lat, longitude: lng }))}
+                  />
+                  {form.latitude !== null && (
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <MapPin className="h-3 w-3 text-blue-500" />
+                      <span>{form.latitude.toFixed(6)}, {form.longitude?.toFixed(6)}</span>
+                    </div>
                   )}
+                  <p className="text-xs text-muted-foreground">Xaritaga bosib korxona joylashuvini belgilang yoki GPS tugmasini bosing</p>
                 </div>
               </div>
             </div>
-            <div>
-              <Label>Nomi</Label>
-              <Input
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="Korxona nomi"
-                className="bg-input border-border mt-1"
-              />
-            </div>
-            <div>
-              <Label>Turi</Label>
-              <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v as VenueInputType })}>
-                <SelectTrigger className="bg-input border-border mt-1">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="bg-input border-border">
-                  <SelectItem value="cafe">Kafe</SelectItem>
-                  <SelectItem value="restaurant">Restoran</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label>Manzil</Label>
-              <Input
-                value={form.address}
-                onChange={(e) => setForm({ ...form, address: e.target.value })}
-                placeholder="Manzil (ixtiyoriy)"
-                className="bg-input border-border mt-1"
-              />
-            </div>
-            <div>
-              <Label>Telefon</Label>
-              <Input
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                placeholder="+998901234567 (ixtiyoriy)"
-                className="bg-input border-border mt-1"
-              />
+
+            {/* Footer */}
+            <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border shrink-0">
+              <Button variant="ghost" onClick={() => setOpen(false)}>Bekor qilish</Button>
+              <Button onClick={handleCreate} disabled={!form.name || createVenue.isPending} className="bg-blue-600 hover:bg-blue-700">
+                {createVenue.isPending ? "Saqlanmoqda..." : "Saqlash"}
+              </Button>
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setOpen(false)}>Bekor qilish</Button>
-            <Button
-              onClick={handleCreate}
-              disabled={!form.name || createVenue.isPending}
-              className="bg-blue-600 hover:bg-blue-700"
-            >
-              {createVenue.isPending ? "Saqlanmoqda..." : "Saqlash"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        </div>
+      )}
     </div>
   );
 }

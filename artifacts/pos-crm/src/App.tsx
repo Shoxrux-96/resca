@@ -41,6 +41,21 @@ import DastavkachiOrders from "@/pages/dastavkachi/orders";
 import OnlineOrdersPage from "@/pages/online-orders";
 import TelegramMenu from "@/pages/tg-menu";
 
+import RetailDashboard from "@/pages/retail/dashboard";
+import RetailPos from "@/pages/retail/pos";
+import RetailProducts from "@/pages/retail/products";
+import RetailInventory from "@/pages/retail/inventory";
+import RetailSuppliers from "@/pages/retail/suppliers";
+import RetailReports from "@/pages/retail/reports";
+import RetailStaff from "@/pages/retail/staff";
+import RetailSettings from "@/pages/retail/settings";
+import ScanProduct from "@/pages/retail/scan-product";
+import SupplierOrders from "@/pages/retail/supplier-orders";
+import RetailCustomers from "@/pages/retail/customers";
+import RetailDebts from "@/pages/retail/debts";
+import RetailExpenses from "@/pages/retail/expenses";
+import PriceHistory from "@/pages/retail/price-history";
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -52,7 +67,8 @@ const queryClient = new QueryClient({
   },
 });
 
-type AppRole = "owner" | "admin" | "kassir" | "waiter" | "oshpaz" | "dastavkachi";
+type AppRole = "owner" | "admin" | "kassir" | "waiter" | "oshpaz" | "dastavkachi"
+  | "shop_admin" | "shop_kassir" | "warehouse_manager" | "shop_worker";
 
 const ROLE_HOME: Record<AppRole, string> = {
   owner: "/owner/dashboard",
@@ -61,6 +77,10 @@ const ROLE_HOME: Record<AppRole, string> = {
   waiter: "/waiter/orders",
   oshpaz: "/oshpaz/orders",
   dastavkachi: "/dastavkachi/orders",
+  shop_admin: "/retail/dashboard",
+  shop_kassir: "/retail/pos",
+  warehouse_manager: "/retail/inventory",
+  shop_worker: "/retail/pos",
 };
 
 function ProtectedRoute({
@@ -147,6 +167,22 @@ function Router() {
 
       {/* Dastavkachi routes — admin ham kira oladi */}
       <Route path="/dastavkachi/orders" component={() => <ProtectedRoute component={DastavkachiOrders} roles={["dastavkachi", "admin", "kassir"]} />} />
+
+      {/* Retail routes */}
+      <Route path="/retail/dashboard" component={() => <ProtectedRoute component={RetailDashboard} roles={["shop_admin", "shop_kassir", "warehouse_manager"]} />} />
+      <Route path="/retail/pos" component={() => <ProtectedRoute component={RetailPos} roles={["shop_admin", "shop_kassir"]} />} />
+      <Route path="/retail/products" component={() => <ProtectedRoute component={RetailProducts} roles={["shop_admin", "shop_kassir"]} />} />
+      <Route path="/retail/inventory" component={() => <ProtectedRoute component={RetailInventory} roles={["shop_admin", "warehouse_manager"]} />} />
+      <Route path="/retail/suppliers" component={() => <ProtectedRoute component={RetailSuppliers} roles={["shop_admin", "warehouse_manager"]} />} />
+      <Route path="/retail/reports" component={() => <ProtectedRoute component={RetailReports} roles={["shop_admin"]} />} />
+      <Route path="/retail/staff" component={() => <ProtectedRoute component={RetailStaff} roles={["shop_admin"]} />} />
+      <Route path="/retail/settings" component={() => <ProtectedRoute component={RetailSettings} roles={["shop_admin"]} />} />
+      <Route path="/retail/scan-product" component={() => <ProtectedRoute component={ScanProduct} roles={["shop_admin", "shop_kassir", "warehouse_manager"]} />} />
+      <Route path="/retail/supplier-orders" component={() => <ProtectedRoute component={SupplierOrders} roles={["shop_admin", "warehouse_manager"]} />} />
+      <Route path="/retail/customers" component={() => <ProtectedRoute component={RetailCustomers} roles={["shop_admin", "shop_kassir"]} />} />
+      <Route path="/retail/debts" component={() => <ProtectedRoute component={RetailDebts} roles={["shop_admin"]} />} />
+      <Route path="/retail/expenses" component={() => <ProtectedRoute component={RetailExpenses} roles={["shop_admin"]} />} />
+      <Route path="/retail/price-history" component={() => <ProtectedRoute component={PriceHistory} roles={["shop_admin"]} />} />
 
       <Route component={NotFound} />
     </Switch>

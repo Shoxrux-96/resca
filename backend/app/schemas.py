@@ -22,7 +22,7 @@ class LoginInput(BaseModel):
 class User(BaseModel):
     id: int
     username: str
-    role: Literal["owner", "admin", "kassir", "waiter", "oshpaz", "dastavkachi"]
+    role: Literal["owner", "admin", "kassir", "waiter", "oshpaz", "dastavkachi", "shop_admin", "shop_kassir", "warehouse_manager", "shop_worker"]
     name: Optional[str] = None
     phone: Optional[str] = None
     venueId: Optional[int] = None
@@ -30,12 +30,15 @@ class User(BaseModel):
     createdAt: datetime
 
 
+ALL_ROLES = Literal["owner", "admin", "kassir", "waiter", "oshpaz", "dastavkachi", "shop_admin", "shop_kassir", "warehouse_manager", "shop_worker"]
+
+
 class UserInput(BaseModel):
     username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_.@-]+$")
     password: str
     name: Optional[str] = None
     phone: Optional[str] = None
-    role: Literal["owner", "admin", "kassir", "waiter", "oshpaz", "dastavkachi"]
+    role: ALL_ROLES
     venueId: Optional[int] = None
 
 
@@ -44,7 +47,7 @@ class UserUpdate(BaseModel):
     password: Optional[str] = None
     name: Optional[str] = None
     phone: Optional[str] = None
-    role: Optional[Literal["owner", "admin", "kassir", "waiter", "oshpaz", "dastavkachi"]] = None
+    role: Optional[ALL_ROLES] = None
     venueId: Optional[int] = None
 
 
@@ -55,11 +58,15 @@ class AuthResponse(BaseModel):
 
 class VenueBase(BaseModel):
     name: str
-    type: Literal["cafe", "restaurant"]
+    vertical: Literal["horeca", "retail"] = "horeca"
+    type: Literal["cafe", "restaurant", "fastfood", "supermarket", "grocery", "minimarket"] = "cafe"
     logoUrl: Optional[str] = None
     address: Optional[str] = None
     phone: Optional[str] = None
     email: Optional[str] = None
+    inn: Optional[str] = None
+    region: Optional[str] = None
+    district: Optional[str] = None
     instagram: Optional[str] = None
     telegram: Optional[str] = None
     facebook: Optional[str] = None
@@ -74,11 +81,15 @@ class VenueInput(VenueBase):
 
 class VenueUpdate(BaseModel):
     name: Optional[str] = None
-    type: Optional[Literal["cafe", "restaurant"]] = None
+    vertical: Optional[Literal["horeca", "retail"]] = None
+    type: Optional[Literal["cafe", "restaurant", "fastfood", "supermarket", "grocery", "minimarket"]] = None
     logoUrl: Optional[str] = None
     address: Optional[str] = None
     phone: Optional[str] = None
     email: Optional[str] = None
+    inn: Optional[str] = None
+    region: Optional[str] = None
+    district: Optional[str] = None
     instagram: Optional[str] = None
     telegram: Optional[str] = None
     facebook: Optional[str] = None
@@ -112,6 +123,7 @@ class ProductBase(BaseModel):
     category: str
     description: Optional[str] = None
     imageUrl: Optional[str] = None
+    barcode: Optional[str] = None
     stock: Optional[int] = None
     isAvailable: Optional[bool] = True
 
@@ -126,6 +138,7 @@ class ProductUpdate(BaseModel):
     category: Optional[str] = None
     description: Optional[str] = None
     imageUrl: Optional[str] = None
+    barcode: Optional[str] = None
     stock: Optional[int] = None
     isAvailable: Optional[bool] = None
 
@@ -498,6 +511,9 @@ class InventoryItemBase(BaseModel):
     minQuantity: float = 0
     costPrice: float = 0
     sellPrice: float = 0
+    barcode: Optional[str] = None
+    expiryDate: Optional[str] = None
+    supplierId: Optional[int] = None
 
 
 class InventoryItemInput(InventoryItemBase):
@@ -516,6 +532,9 @@ class InventoryItemUpdate(BaseModel):
     minQuantity: Optional[float] = None
     costPrice: Optional[float] = None
     sellPrice: Optional[float] = None
+    barcode: Optional[str] = None
+    expiryDate: Optional[str] = None
+    supplierId: Optional[int] = None
 
 
 class InventoryItem(InventoryItemBase):
@@ -580,6 +599,10 @@ class VenueSettingsSchema(BaseModel):
     waiterGiveDiscount: bool = False
     kitchenAutoAccept: bool = False
     inventoryLowAlert: bool = True
+    barcodeRequired: bool = False
+    expiryTracking: bool = False
+    supplierManagement: bool = False
+    priceHistoryEnabled: bool = False
 
 
 class VenueSettingsUpdate(BaseModel):
@@ -593,6 +616,10 @@ class VenueSettingsUpdate(BaseModel):
     waiterGiveDiscount: Optional[bool] = None
     kitchenAutoAccept: Optional[bool] = None
     inventoryLowAlert: Optional[bool] = None
+    barcodeRequired: Optional[bool] = None
+    expiryTracking: Optional[bool] = None
+    supplierManagement: Optional[bool] = None
+    priceHistoryEnabled: Optional[bool] = None
 
 
 # --- Expenses (Xarajatlar) ---
@@ -724,6 +751,7 @@ class TariffPlan(BaseModel):
     maxProducts: Optional[int] = None
     maxStaff: Optional[int] = None
     featuresJson: Optional[str] = None
+    vertical: str = "horeca"
     trialDays: Optional[int] = None
     isActive: bool
     createdAt: datetime
@@ -737,6 +765,7 @@ class TariffPlanInput(BaseModel):
     maxProducts: Optional[int] = None
     maxStaff: Optional[int] = None
     featuresJson: Optional[str] = None
+    vertical: str = "horeca"
     trialDays: Optional[int] = None
     isActive: bool = True
 
@@ -849,3 +878,97 @@ class OwnerReport(BaseModel):
     yearlyBreakdown: list[RevenueByMonth]
     byVenue: list[RevenueByVenue]
     byTariff: list[RevenueByTariff]
+
+
+# --- Retail-specific schemas ---
+
+class SupplierBase(BaseModel):
+    name: str
+    companyName: Optional[str] = None
+    phone: Optional[str] = None
+    address: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class SupplierInput(SupplierBase):
+    pass
+
+
+class SupplierUpdate(BaseModel):
+    name: Optional[str] = None
+    companyName: Optional[str] = None
+    phone: Optional[str] = None
+    address: Optional[str] = None
+    notes: Optional[str] = None
+    isActive: Optional[bool] = None
+
+
+class SupplierSchema(SupplierBase):
+    id: int
+    venueId: int
+    isActive: bool
+    createdAt: datetime
+
+
+class PriceHistorySchema(BaseModel):
+    id: int
+    productId: int
+    productName: Optional[str] = None
+    oldPrice: float
+    newPrice: float
+    changedBy: Optional[int] = None
+    changedByName: Optional[str] = None
+    changedAt: datetime
+
+
+class SupplierOrderItemInput(BaseModel):
+    inventoryItemId: int
+    quantity: float
+    unitPrice: float
+
+
+class SupplierOrderItemSchema(BaseModel):
+    id: int
+    inventoryItemId: int
+    inventoryItemName: Optional[str] = None
+    quantity: float
+    unitPrice: float
+    total: float
+
+
+class SupplierOrderInput(BaseModel):
+    supplierId: int
+    notes: Optional[str] = None
+    items: List[SupplierOrderItemInput]
+
+
+class SupplierOrderSchema(BaseModel):
+    id: int
+    venueId: int
+    supplierId: int
+    supplierName: Optional[str] = None
+    status: str
+    totalAmount: float
+    notes: Optional[str] = None
+    receivedAt: Optional[datetime] = None
+    createdBy: Optional[int] = None
+    createdAt: datetime
+    items: List[SupplierOrderItemSchema] = []
+
+
+class SupplierOrderStatusUpdate(BaseModel):
+    status: Literal["pending", "received", "cancelled"]
+
+
+class InventoryBatchSchema(BaseModel):
+    id: int
+    venueId: int
+    inventoryItemId: int
+    inventoryItemName: Optional[str] = None
+    batchNumber: Optional[str] = None
+    quantity: float
+    costPrice: float
+    manufactureDate: Optional[str] = None
+    expiryDate: Optional[str] = None
+    supplierOrderId: Optional[int] = None
+    createdAt: datetime

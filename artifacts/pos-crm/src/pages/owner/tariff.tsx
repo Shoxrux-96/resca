@@ -31,6 +31,7 @@ type TariffPlan = {
   featuresJson: string | null;
   trialDays: number | null;
   isActive: boolean;
+  vertical: string;
   createdAt: string;
 };
 
@@ -96,6 +97,7 @@ export default function OwnerTariff() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<TariffPlan | null>(null);
   const [saving, setSaving] = useState(false);
+  const [verticalFilter, setVerticalFilter] = useState<"all" | "horeca" | "retail">("all");
   const { toast } = useToast();
 
   const load = () => Promise.all([
@@ -170,6 +172,20 @@ export default function OwnerTariff() {
         </Button>
       </div>
 
+      {/* Vertical filter */}
+      <div className="flex gap-2">
+        {(["all", "horeca", "retail"] as const).map((v) => (
+          <Button
+            key={v}
+            size="sm"
+            variant={verticalFilter === v ? "default" : "outline"}
+            onClick={() => setVerticalFilter(v)}
+          >
+            {v === "all" ? "Barchasi" : v === "horeca" ? "Restoran / Kafe" : "Supermarket / Do'kon"}
+          </Button>
+        ))}
+      </div>
+
       {/* Active Subscriptions */}
       {subscriptions.filter((s) => s.status === "active").length > 0 && (
         <Card className="bg-card border-border">
@@ -211,7 +227,7 @@ export default function OwnerTariff() {
 
       {/* Tariff Plans Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {plans.map((plan) => {
+        {plans.filter((p) => verticalFilter === "all" || p.vertical === verticalFilter).map((plan) => {
           const features: string[] = parseFeatures(plan.featuresJson);
           return (
             <Card key={plan.id} className={`bg-card border-border relative overflow-hidden ${plan.isActive ? "" : "opacity-50"}`}>
