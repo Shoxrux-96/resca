@@ -54,11 +54,11 @@ export default function RetailDashboard() {
     const venueId = user?.venueId;
     if (!venueId) return;
     Promise.all([
-      apiFetch<DashboardData>(`/api/venues/${venueId}/dashboard`),
-      apiFetch<InventoryAlert[]>("/api/retail/inventory/alerts"),
+      apiFetch<DashboardData>(`/api/venues/${venueId}/dashboard`).catch(() => null),
+      apiFetch<InventoryAlert[]>("/api/retail/inventory/alerts").catch(() => []),
     ]).then(([d, a]) => {
-      setData(d);
-      setAlerts(a);
+      if (d) setData(d);
+      setAlerts(a as InventoryAlert[]);
     }).finally(() => setLoading(false));
   }, [user?.venueId]);
 

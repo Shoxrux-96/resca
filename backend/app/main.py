@@ -592,7 +592,7 @@ def _require_venue_access(user: schemas.User, venue_id: int) -> None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden for this venue")
 
 def _require_admin_or_owner(user: schemas.User) -> None:
-    if user.role not in ("owner", "admin", "kassir"):
+    if user.role not in ("owner", "admin", "kassir", "shop_admin", "shop_kassir", "warehouse_manager"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
 
@@ -722,7 +722,74 @@ async def list_venues(
 
 # --- Staff (admin/owner/kassir) ---
 
-STAFF_ROLES = ("kassir", "waiter", "oshpaz", "dastavkachi")
+STAFF_ROLES = ("kassir", "waiter", "oshpaz", "dastavkachi", "shop_kassir", "warehouse_manager", "shop_worker")
+
+@app.get("/api/venues/{venueId}/users", response_model=list[schemas.WaiterUser], tags=["staff"])
+async def list_venue_users(
+    venueId: int,
+    db: Session = Depends(get_db),
+    current_user: schemas.User = Depends(auth.get_current_user),
+) -> list[schemas.WaiterUser]:
+    _require_venue_access(current_user, venueId)
+    _require_admin_or_owner(current_user)
+    users = db.scalars(
+        select(models.User)
+        .where(models.User.venue_id == venueId, models.User.role != "owner")
+        .order_by(models.User.id.asc())
+    ).all()
+    return [
+        schemas.WaiterUser(
+            id=u.id, username=u.username, name=u.name, phone=u.phone,
+            role=u.role, venueId=u.venue_id, createdAt=u.created_at,
+        )
+        for u in users
+    ]
+
+
+@app.post("/api/venues/{venueId}/users", response_model=schemas.WaiterUser, status_code=status.HTTP_201_CREATED, tags=["staff"])
+async def create_venue_user(
+    venueId: int,
+    payload: schemas.UserInput,
+    db: Session = Depends(get_db),
+    current_user: schemas.User = Depends(auth.get_current_user),
+) -> schemas.WaiterUser:
+    _require_venue_access(current_user, venueId)
+    _require_admin_or_owner(current_user)
+    existing = db.scalar(select(models.User).where(models.User.username == payload.username))
+    if existing:
+        raise HTTPException(status_code=400, detail="Username already taken")
+    hashed = auth.get_password_hash(payload.password)
+    u = models.User(
+        username=payload.username, hashed_password=hashed,
+        role=payload.role, venue_id=venueId,
+        name=payload.name, phone=payload.phone,
+    )
+    db.add(u)
+    db.flush()
+    db.commit()
+    db.refresh(u)
+    return schemas.WaiterUser(
+        id=u.id, username=u.username, name=u.name, phone=u.phone,
+        role=u.role, venueId=u.venue_id, createdAt=u.created_at,
+    )
+
+
+@app.delete("/api/venues/{venueId}/users/{userId}", status_code=status.HTTP_204_NO_CONTENT, tags=["staff"])
+async def delete_venue_user(
+    venueId: int,
+    userId: int,
+    db: Session = Depends(get_db),
+    current_user: schemas.User = Depends(auth.get_current_user),
+):
+    _require_venue_access(current_user, venueId)
+    _require_admin_or_owner(current_user)
+    u = db.get(models.User, userId)
+    if not u or u.venue_id != venueId:
+        raise HTTPException(status_code=404, detail="User not found")
+    db.delete(u)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
 
 @app.get(
     "/api/venues/{venueId}/waiters",
@@ -2634,6 +2701,76 @@ async def get_venue_summary(
         topProducts=[],
         recentOrders=recent_orders,
     )
+
+
+@app.get("/api/venues/{venueId}/dashboard", tags=["venues"])
+async def get_venue_dashboard(
+    venueId: int,
+    db: Session = Depends(get_db),
+    current_user: schemas.User = Depends(auth.get_current_user),
+):
+    _require_venue_access(current_user, venueId)
+    now = _now_utc()
+    today_start = datetime(now.year, now.month, now.day, tzinfo=timezone.utc)
+
+    today_orders = db.scalars(
+        select(models.Order).where(
+            models.Order.venue_id == venueId,
+            models.Order.created_at >= today_start,
+            models.Order.status != "cancelled",
+        )
+    ).all()
+
+    today_revenue = sum(float(o.total_amount) for o in today_orders)
+    today_order_count = len(today_orders)
+
+    total_debt = float(db.scalar(
+        select(func.coalesce(func.sum(models.Debt.amount - models.Debt.paid_amount), 0)).where(
+            models.Debt.venue_id == venueId,
+            models.Debt.status.in_(("unpaid", "partial")),
+        )
+    ) or 0)
+    unpaid_debt_count = db.scalar(
+        select(func.count()).select_from(models.Debt).where(
+            models.Debt.venue_id == venueId,
+            models.Debt.status.in_(("unpaid", "partial")),
+        )
+    ) or 0
+
+    low_stock = db.scalar(
+        select(func.count()).select_from(models.InventoryItem).where(
+            models.InventoryItem.venue_id == venueId,
+            models.InventoryItem.quantity <= models.InventoryItem.min_quantity,
+        )
+    ) or 0
+
+    top_rows = db.execute(
+        text("""
+            SELECT oi.product_id, p.name, SUM(oi.quantity) as total_sold, SUM(oi.quantity * oi.unit_price) as revenue
+            FROM order_items oi
+            JOIN products p ON p.id = oi.product_id
+            JOIN orders o ON o.id = oi.order_id
+            WHERE o.venue_id = :vid AND o.status != 'cancelled'
+            GROUP BY oi.product_id, p.name
+            ORDER BY total_sold DESC
+            LIMIT 5
+        """),
+        {"vid": venueId},
+    ).all()
+    top_products = [
+        {"productId": r[0], "productName": r[1], "totalSold": int(r[2]), "revenue": float(r[3])}
+        for r in top_rows
+    ]
+
+    return {
+        "todayRevenue": today_revenue,
+        "todayOrderCount": today_order_count,
+        "totalDebt": total_debt,
+        "unpaidDebtCount": unpaid_debt_count,
+        "lowStockCount": low_stock,
+        "topProducts": top_products,
+        "recentOrders": [],
+    }
 
 
 @app.get(

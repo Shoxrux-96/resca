@@ -71,7 +71,7 @@ export default function RetailStaff() {
         body: JSON.stringify({
           username: form.username,
           password: form.password,
-          fullName: form.fullName,
+          name: form.fullName,
           role: form.role,
           phone: form.phone || null,
         }),
