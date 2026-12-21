@@ -131,6 +131,9 @@ export default function OwnerVenues() {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(25);
 
+  const [filterRegion, setFilterRegion] = useState<string>("all");
+  const [filterDistrict, setFilterDistrict] = useState<string>("all");
+
   const [geoData, setGeoData] = useState<GeoRegion[]>([]);
   useEffect(() => {
     fetch("/data/geo/uzbekistan.json")
@@ -138,6 +141,11 @@ export default function OwnerVenues() {
       .then((d) => setGeoData(d))
       .catch(() => {});
   }, []);
+
+  const filterDistrictOptions = useMemo(() => {
+    if (filterRegion === "all") return [];
+    return geoData.find((r) => r.name === filterRegion)?.districts ?? [];
+  }, [filterRegion, geoData]);
 
   const [form, setForm] = useState({
     name: "",
@@ -205,6 +213,8 @@ export default function OwnerVenues() {
     return venues.filter((v) => {
       if (filterVertical !== "all" && (v as any).vertical !== filterVertical) return false;
       if (filterType !== "all" && v.type !== filterType) return false;
+      if (filterRegion !== "all" && (v as any).region !== filterRegion) return false;
+      if (filterDistrict !== "all" && (v as any).district !== filterDistrict) return false;
       if (!q) return true;
       return (
         v.name.toLowerCase().includes(q) ||
@@ -214,7 +224,17 @@ export default function OwnerVenues() {
         (v.adminName?.toLowerCase() || "").includes(q)
       );
     });
-  }, [venues, search, filterVertical, filterType]);
+  }, [venues, search, filterVertical, filterType, filterRegion, filterDistrict]);
+
+  const hasActiveFilters = filterVertical !== "all" || filterType !== "all" || filterRegion !== "all" || filterDistrict !== "all";
+
+  const clearAllFilters = () => {
+    setFilterVertical("all");
+    setFilterType("all");
+    setFilterRegion("all");
+    setFilterDistrict("all");
+    setPage(1);
+  };
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
   const paginated = filtered.slice((page - 1) * perPage, page * perPage);
@@ -235,11 +255,12 @@ export default function OwnerVenues() {
   const PER_PAGE_OPTIONS = [10, 25, 50];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5 p-1">
+      {/* Page header */}
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-bold text-foreground">Korxonalar</h1>
-          <p className="text-muted-foreground mt-1 text-sm">Barcha korxonalar</p>
+          <p className="text-muted-foreground mt-0.5 text-sm">{filtered.length} ta korxona</p>
         </div>
         <Button onClick={() => setOpen(true)} className="bg-blue-600 hover:bg-blue-700 shrink-0" size="sm">
           <Plus className="h-4 w-4 sm:mr-2" />
@@ -247,168 +268,203 @@ export default function OwnerVenues() {
         </Button>
       </div>
 
-      <Card className="bg-card border-border">
-        <CardHeader className="pb-3">
-          <div className="flex flex-col gap-3">
-            {/* Search + per page */}
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  value={search}
-                  onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                  placeholder="Nomi yoki INN bo'yicha qidirish..."
-                  className="bg-input border-border pl-9 h-9 text-sm"
-                />
+      {/* Search + Filters bar */}
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="relative w-full sm:w-72">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+              placeholder="Qidirish..."
+              className="bg-input border-border pl-9 h-9 text-sm"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={filterVertical} onValueChange={(v) => { setFilterVertical(v); setFilterType("all"); setPage(1); }}>
+              <SelectTrigger className="bg-input border-border h-9 w-auto min-w-[130px] text-xs">
+                <SelectValue placeholder="Yo'nalish" />
+              </SelectTrigger>
+              <SelectContent className="bg-popover border-border">
+                <SelectItem value="all">Barcha yo'nalish</SelectItem>
+                <SelectItem value="horeca">Restoran / Kafe</SelectItem>
+                <SelectItem value="retail">Supermarket / Do'kon</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={filterType} onValueChange={(v) => { setFilterType(v); setPage(1); }}>
+              <SelectTrigger className="bg-input border-border h-9 w-auto min-w-[110px] text-xs">
+                <SelectValue placeholder="Turi" />
+              </SelectTrigger>
+              <SelectContent className="bg-popover border-border">
+                <SelectItem value="all">Barcha tur</SelectItem>
+                {typeOptions.map((t) => (
+                  <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={filterRegion} onValueChange={(v) => { setFilterRegion(v); setFilterDistrict("all"); setPage(1); }}>
+              <SelectTrigger className="bg-input border-border h-9 w-auto min-w-[120px] text-xs">
+                <SelectValue placeholder="Viloyat" />
+              </SelectTrigger>
+              <SelectContent className="bg-popover border-border max-h-60">
+                <SelectItem value="all">Barcha viloyat</SelectItem>
+                {geoData.map((r) => (
+                  <SelectItem key={r.id} value={r.name}>{r.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {filterRegion !== "all" && (
+              <Select value={filterDistrict} onValueChange={(v) => { setFilterDistrict(v); setPage(1); }}>
+                <SelectTrigger className="bg-input border-border h-9 w-auto min-w-[120px] text-xs">
+                  <SelectValue placeholder="Tuman" />
+                </SelectTrigger>
+                <SelectContent className="bg-popover border-border max-h-60">
+                  <SelectItem value="all">Barcha tuman</SelectItem>
+                  {filterDistrictOptions.map((d) => (
+                    <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            {hasActiveFilters && (
+              <Button variant="ghost" size="sm" className="h-9 text-xs text-muted-foreground hover:text-foreground" onClick={clearAllFilters}>
+                <X className="h-3.5 w-3.5 mr-1" /> Tozalash
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Table */}
+      <Card className="bg-card border-border overflow-hidden">
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="flex items-center justify-center py-16">
+              <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" />
+            </div>
+          ) : !paginated.length ? (
+            <div className="text-center py-20">
+              <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mx-auto mb-4">
+                <Store className="h-8 w-8 text-muted-foreground" />
               </div>
-              <div className="flex items-center gap-2 text-sm text-muted-foreground shrink-0">
-                <span>Satr:</span>
+              <p className="text-muted-foreground font-medium">{search || hasActiveFilters ? "Hech narsa topilmadi" : "Hali korxona yo'q"}</p>
+              <p className="text-muted-foreground/60 text-sm mt-1">{search || hasActiveFilters ? "Filtrlarni o'zgartirib ko'ring" : "Birinchi korxonangizni qo'shing"}</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border bg-muted/40">
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Korxona</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Yo'nalish</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider hidden sm:table-cell">Turi</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider hidden md:table-cell">Hudud</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider hidden lg:table-cell">Telefon</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider hidden lg:table-cell">Admin</th>
+                    <th className="w-12"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {paginated.map((venue) => (
+                    <tr
+                      key={venue.id}
+                      onClick={() => setLocation(`/owner/venues/${venue.id}`)}
+                      className="hover:bg-muted/30 transition-colors cursor-pointer group"
+                    >
+                      <td className="px-4 py-3.5">
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500/10 to-blue-600/5 flex items-center justify-center overflow-hidden shrink-0 ring-1 ring-border">
+                            {venue.logoUrl ? (
+                              <img src={venue.logoUrl} alt={venue.name} className="w-full h-full object-cover" />
+                            ) : (
+                              <Store className="h-4 w-4 text-blue-500" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <span className="font-medium text-foreground truncate block max-w-[180px]">{venue.name}</span>
+                            {venue.address && <span className="text-xs text-muted-foreground truncate block max-w-[180px] md:hidden">{venue.address}</span>}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <Badge variant="outline" className={`text-[11px] px-2 py-0.5 ${(venue as any).vertical === "retail" ? "text-emerald-500 border-emerald-500/30 bg-emerald-500/5" : "text-blue-500 border-blue-500/30 bg-blue-500/5"}`}>
+                          {(venue as any).vertical === "retail" ? "Retail" : "HoReCa"}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3.5 hidden sm:table-cell">
+                        <span className="text-xs text-muted-foreground">{VENUE_TYPE_LABELS[venue.type] || venue.type}</span>
+                      </td>
+                      <td className="px-4 py-3.5 text-muted-foreground hidden md:table-cell">
+                        <div className="text-xs">
+                          {(venue as any).region ? (
+                            <span>{(venue as any).region}{(venue as any).district ? `, ${(venue as any).district}` : ""}</span>
+                          ) : venue.address ? (
+                            <span className="truncate block max-w-[160px]">{venue.address}</span>
+                          ) : "—"}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5 text-muted-foreground text-xs hidden lg:table-cell">{venue.phone || "—"}</td>
+                      <td className="px-4 py-3.5 hidden lg:table-cell">
+                        {venue.adminName ? (
+                          <span className="text-xs text-blue-400 font-medium">{venue.adminName}</span>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                      </td>
+                      <td className="px-2 py-3.5">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="text-muted-foreground hover:text-red-500 hover:bg-red-500/10 h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
+                          onClick={(e) => handleDelete(venue.id, e)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Pagination — jadval pastida */}
+          {paginated.length > 0 && (
+            <div className="flex items-center justify-between px-4 py-3 border-t border-border bg-muted/20">
+              <div className="flex items-center gap-3">
+                <p className="text-xs text-muted-foreground">
+                  {(page - 1) * perPage + 1}–{Math.min(page * perPage, filtered.length)} / {filtered.length}
+                </p>
                 <Select value={String(perPage)} onValueChange={(v) => { setPerPage(Number(v)); setPage(1); }}>
-                  <SelectTrigger className="bg-input border-border h-8 w-16">
+                  <SelectTrigger className="bg-input border-border h-7 w-16 text-xs">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent className="bg-input border-border">
+                  <SelectContent className="bg-popover border-border">
                     {PER_PAGE_OPTIONS.map((n) => (
                       <SelectItem key={n} value={String(n)}>{n}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
-            </div>
-            {/* Filters */}
-            <div className="flex flex-wrap items-center gap-2">
-              <Filter className="h-3.5 w-3.5 text-muted-foreground" />
-              <Select value={filterVertical} onValueChange={(v) => { setFilterVertical(v); setFilterType("all"); setPage(1); }}>
-                <SelectTrigger className="bg-input border-border h-8 w-auto min-w-[140px] text-xs">
-                  <SelectValue placeholder="Yo'nalish" />
-                </SelectTrigger>
-                <SelectContent className="bg-input border-border">
-                  <SelectItem value="all">Barcha yo'nalishlar</SelectItem>
-                  <SelectItem value="horeca">Restoran / Kafe</SelectItem>
-                  <SelectItem value="retail">Supermarket / Do'kon</SelectItem>
-                </SelectContent>
-              </Select>
-              <Select value={filterType} onValueChange={(v) => { setFilterType(v); setPage(1); }}>
-                <SelectTrigger className="bg-input border-border h-8 w-auto min-w-[120px] text-xs">
-                  <SelectValue placeholder="Turi" />
-                </SelectTrigger>
-                <SelectContent className="bg-input border-border">
-                  <SelectItem value="all">Barcha turlar</SelectItem>
-                  {typeOptions.map((t) => (
-                    <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {(filterVertical !== "all" || filterType !== "all") && (
-                <Button variant="ghost" size="sm" className="h-8 text-xs text-muted-foreground" onClick={() => { setFilterVertical("all"); setFilterType("all"); setPage(1); }}>
-                  <X className="h-3 w-3 mr-1" /> Tozalash
+              <div className="flex items-center gap-1">
+                <Button variant="ghost" size="icon" className="h-8 w-8" disabled={page <= 1} onClick={() => handlePageChange(page - 1)}>
+                  <ChevronLeft className="h-4 w-4" />
                 </Button>
-              )}
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          {isLoading ? (
-            <div className="text-muted-foreground text-center py-12">Yuklanmoqda...</div>
-          ) : !paginated.length ? (
-            <div className="text-center py-16">
-              <Store className="h-12 w-12 text-zinc-700 mx-auto mb-4" />
-              <p className="text-muted-foreground">{search || filterVertical !== "all" || filterType !== "all" ? "Topilmadi" : "Hali korxona yo'q"}</p>
-            </div>
-          ) : (
-            <>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border bg-muted/30">
-                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">Korxona</th>
-                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">Yo'nalish</th>
-                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">Turi</th>
-                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground hidden md:table-cell">Manzil</th>
-                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground hidden lg:table-cell">Telefon</th>
-                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground hidden lg:table-cell">Admin</th>
-                      <th className="text-right px-4 py-3 text-xs font-medium text-muted-foreground">Amallar</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {paginated.map((venue) => (
-                      <tr
-                        key={venue.id}
-                        onClick={() => setLocation(`/owner/venues/${venue.id}`)}
-                        className="border-b border-border hover:bg-muted/20 transition-colors cursor-pointer"
-                      >
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-lg bg-blue-600/10 flex items-center justify-center overflow-hidden shrink-0">
-                              {venue.logoUrl ? (
-                                <img src={venue.logoUrl} alt={venue.name} className="w-full h-full object-cover" />
-                              ) : (
-                                <Store className="h-4 w-4 text-blue-500" />
-                              )}
-                            </div>
-                            <span className="font-medium text-foreground truncate max-w-[200px]">{venue.name}</span>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <Badge variant="outline" className={`text-xs border-border ${(venue as any).vertical === "retail" ? "text-emerald-400 border-emerald-500/30" : "text-blue-400 border-blue-500/30"}`}>
-                            {(venue as any).vertical === "retail" ? "Retail" : "HoReCa"}
-                          </Badge>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className="text-xs text-muted-foreground">{VENUE_TYPE_LABELS[venue.type] || venue.type}</span>
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground hidden md:table-cell truncate max-w-[180px]">
-                          {venue.address || "—"}
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground hidden lg:table-cell">{venue.phone || "—"}</td>
-                        <td className="px-4 py-3 hidden lg:table-cell">
-                          {venue.adminName ? (
-                            <span className="text-blue-400">{venue.adminName}</span>
-                          ) : (
-                            <span className="text-muted-foreground">—</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="text-red-500 hover:bg-red-500/10 h-8 w-8"
-                            onClick={(e) => handleDelete(venue.id, e)}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
+                  const start = Math.max(1, Math.min(page - 2, totalPages - 4));
+                  const p = start + i;
+                  if (p > totalPages) return null;
+                  return (
+                    <Button key={p} variant={p === page ? "default" : "ghost"} size="icon" className="h-8 w-8 text-xs" onClick={() => handlePageChange(p)}>
+                      {p}
+                    </Button>
+                  );
+                })}
+                <Button variant="ghost" size="icon" className="h-8 w-8" disabled={page >= totalPages} onClick={() => handlePageChange(page + 1)}>
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
               </div>
-
-              {/* Pagination */}
-              <div className="flex items-center justify-between px-4 py-3 border-t border-border">
-                <p className="text-xs text-muted-foreground">
-                  {(page - 1) * perPage + 1}–{Math.min(page * perPage, filtered.length)} / {filtered.length}
-                </p>
-                <div className="flex items-center gap-1">
-                  <Button variant="ghost" size="icon" className="h-8 w-8" disabled={page <= 1} onClick={() => handlePageChange(page - 1)}>
-                    <ChevronLeft className="h-4 w-4" />
-                  </Button>
-                  {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
-                    const start = Math.max(1, Math.min(page - 2, totalPages - 4));
-                    const p = start + i;
-                    if (p > totalPages) return null;
-                    return (
-                      <Button key={p} variant={p === page ? "default" : "ghost"} size="icon" className="h-8 w-8 text-xs" onClick={() => handlePageChange(p)}>
-                        {p}
-                      </Button>
-                    );
-                  })}
-                  <Button variant="ghost" size="icon" className="h-8 w-8" disabled={page >= totalPages} onClick={() => handlePageChange(page + 1)}>
-                    <ChevronRight className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-            </>
+            </div>
           )}
         </CardContent>
       </Card>
