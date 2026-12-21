@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
-import { useLogin } from "@workspace/api-client-react";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,44 +10,57 @@ import { ThemeToggle } from "@/components/theme-toggle";
 
 export default function Login() {
   useEffect(() => { document.title = "Kirish — resca.uz"; }, []);
-  const [username, setUsername] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
 
-  const loginMutation = useLogin();
+  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value.replace(/\D/g, "").slice(0, 9);
+    setPhone(val);
+  };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    loginMutation.mutate(
-      { data: { username, password } },
-      {
-        onSuccess: (data) => {
-          login(data.user, data.token);
-          const role = data.user.role as string;
-          if (role === "owner") {
-            setLocation("/owner/dashboard");
-          } else if (role === "waiter") {
-            setLocation("/waiter/tables");
-          } else {
-            setLocation("/admin/dashboard");
-          }
-        },
-        onError: () => {
-          toast({
-            title: "Xatolik",
-            description: "Foydalanuvchi nomi yoki parol noto'g'ri",
-            variant: "destructive",
-          });
-        }
+    if (phone.length !== 9) {
+      toast({ title: "Xatolik", description: "Telefon raqam 9 ta raqamdan iborat bo'lishi kerak", variant: "destructive" });
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, password }),
+      });
+      if (!res.ok) throw new Error("Login failed");
+      const data = await res.json();
+      login(data.user, data.token);
+      const role = data.user.role as string;
+      if (role === "owner") {
+        setLocation("/owner/dashboard");
+      } else if (role === "waiter") {
+        setLocation("/waiter/tables");
+      } else if (["shop_admin", "shop_kassir", "warehouse_manager", "shop_worker"].includes(role)) {
+        setLocation("/retail/dashboard");
+      } else {
+        setLocation("/admin/dashboard");
       }
-    );
+    } catch {
+      toast({
+        title: "Xatolik",
+        description: "Telefon raqam yoki parol noto'g'ri",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <div className="min-h-screen w-full flex flex-col bg-background">
-      {/* Navbar */}
       <header className="sticky top-0 z-50 border-b border-border/50 bg-zinc-100/90 dark:bg-zinc-900 backdrop-blur-md">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <button onClick={() => setLocation("/")} className="flex items-center gap-2.5">
@@ -74,20 +86,29 @@ export default function Login() {
           </div>
           <CardTitle className="text-2xl font-bold tracking-tight text-foreground">resca.uz</CardTitle>
           <CardDescription className="text-muted-foreground">
-            Tizimga kirish uchun ma'lumotlaringizni kiriting
+            Tizimga kirish uchun telefon raqamingizni kiriting
           </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="username" className="text-foreground">Foydalanuvchi nomi</Label>
-              <Input
-                id="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-                className="bg-input border-border text-foreground placeholder:text-muted-foreground"
-              />
+              <Label htmlFor="phone" className="text-foreground">Telefon raqam</Label>
+              <div className="flex">
+                <span className="inline-flex items-center px-3 rounded-l-md border border-r-0 border-border bg-muted text-muted-foreground text-sm font-medium">
+                  +998
+                </span>
+                <Input
+                  id="phone"
+                  type="tel"
+                  inputMode="numeric"
+                  placeholder="90 123 45 67"
+                  value={phone}
+                  onChange={handlePhoneChange}
+                  required
+                  maxLength={9}
+                  className="rounded-l-none bg-input border-border text-foreground placeholder:text-muted-foreground"
+                />
+              </div>
             </div>
             <div className="space-y-2">
               <Label htmlFor="password" className="text-foreground">Parol</Label>
@@ -103,9 +124,9 @@ export default function Login() {
             <Button
               type="submit"
               className="w-full bg-[#E0714F] hover:bg-[#D06040] text-white"
-              disabled={loginMutation.isPending}
+              disabled={loading}
             >
-              {loginMutation.isPending ? "Kirish..." : "Kirish"}
+              {loading ? "Kirish..." : "Kirish"}
             </Button>
           </form>
         </CardContent>

@@ -48,6 +48,7 @@ def _startup() -> None:
     _ensure_schema_migrations()
     _ensure_default_owner()
     _seed_sample_users()
+    _ensure_users_have_phones()
 
 
 def _ensure_schema_migrations() -> None:
@@ -368,6 +369,7 @@ def _backfill_recipe_deductions() -> None:
 def _ensure_default_owner() -> None:
     default_username = "OwnerCrm"
     default_password = "Owner@2026"
+    default_phone = "+998900000000"
 
     with session_scope() as db:
         owner = db.scalar(select(models.User).where(models.User.username == default_username))
@@ -378,15 +380,17 @@ def _ensure_default_owner() -> None:
                 username=default_username,
                 password_hash=password_hash,
                 name="Owner",
+                phone=default_phone,
                 role="owner",
                 venue_id=None,
             )
             db.add(owner)
             return
 
-        # User mavjud bo'lsa ham owner credentiallarini barqaror saqlaymiz.
         owner.password_hash = password_hash
         owner.role = "owner"
+        if not owner.phone:
+            owner.phone = default_phone
         if not owner.name:
             owner.name = "Owner"
         db.add(owner)
@@ -400,25 +404,42 @@ def _seed_sample_users() -> None:
             return
         venue_id = venue.id
         sample_users = [
-            ("Waiter1", "waiter123", "Afitsiant 1", "waiter"),
-            ("Waiter2", "waiter123", "Afitsiant 2", "waiter"),
-            ("Oshpaz1", "oshpaz123", "Oshpaz 1", "oshpaz"),
-            ("Oshpaz2", "oshpaz123", "Oshpaz 2", "oshpaz"),
-            ("Dastavkachi1", "dastavkachi123", "Dastavkachi 1", "dastavkachi"),
-            ("Dastavkachi2", "dastavkachi123", "Dastavkachi 2", "dastavkachi"),
+            ("Waiter1", "waiter123", "Afitsiant 1", "waiter", "+998901111001"),
+            ("Waiter2", "waiter123", "Afitsiant 2", "waiter", "+998901111002"),
+            ("Oshpaz1", "oshpaz123", "Oshpaz 1", "oshpaz", "+998901111003"),
+            ("Oshpaz2", "oshpaz123", "Oshpaz 2", "oshpaz", "+998901111004"),
+            ("Dastavkachi1", "dastavkachi123", "Dastavkachi 1", "dastavkachi", "+998901111005"),
+            ("Dastavkachi2", "dastavkachi123", "Dastavkachi 2", "dastavkachi", "+998901111006"),
         ]
-        for username, password, name, role in sample_users:
+        for username, password, name, role, phone in sample_users:
             existing = db.scalar(select(models.User).where(models.User.username == username))
             if existing:
+                if not existing.phone:
+                    existing.phone = phone
                 continue
             db.add(models.User(
                 username=username,
                 password_hash=auth.hash_password(password),
                 name=name,
+                phone=phone,
                 role=role,
                 venue_id=venue_id,
             ))
         db.commit()
+
+
+def _ensure_users_have_phones() -> None:
+    """Phone bo'lmagan userlarga avtomatik phone generatsiya qilish."""
+    with session_scope() as db:
+        users_no_phone = db.scalars(
+            select(models.User).where(models.User.phone.is_(None))
+        ).all()
+        counter = 0
+        for u in users_no_phone:
+            counter += 1
+            u.phone = f"+998900{u.id:06d}"
+        if counter:
+            db.commit()
 
 
 def _seed_tariff_plans() -> None:
@@ -540,9 +561,20 @@ async def health_check() -> schemas.HealthStatus:
     return schemas.HealthStatus(status="ok")
 
 
+def _normalize_phone(raw: str) -> str:
+    """Telefon raqamni normalizatsiya: +998XXXXXXXXX formatiga keltirish."""
+    digits = raw.replace("+", "").replace(" ", "").replace("-", "")
+    if digits.startswith("998") and len(digits) == 12:
+        return "+" + digits
+    if len(digits) == 9:
+        return "+998" + digits
+    return "+998" + digits[-9:]
+
+
 @app.post("/api/auth/login", response_model=schemas.AuthResponse, tags=["auth"])
 async def login(payload: schemas.LoginInput, db: Session = Depends(get_db)) -> schemas.AuthResponse:
-    user: models.User | None = db.scalar(select(models.User).where(models.User.username == payload.username))
+    phone = _normalize_phone(payload.phone)
+    user: models.User | None = db.scalar(select(models.User).where(models.User.phone == phone))
     if not user or not auth.verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
 
@@ -755,14 +787,20 @@ async def create_venue_user(
 ) -> schemas.WaiterUser:
     _require_venue_access(current_user, venueId)
     _require_admin_or_owner(current_user)
-    existing = db.scalar(select(models.User).where(models.User.username == payload.username))
-    if existing:
-        raise HTTPException(status_code=400, detail="Username already taken")
+    phone = _normalize_phone(payload.phone) if payload.phone else None
+    if phone:
+        existing = db.scalar(select(models.User).where(models.User.phone == phone))
+        if existing:
+            raise HTTPException(status_code=400, detail="Bu telefon raqam allaqachon ro'yxatdan o'tgan")
+    username = payload.username if payload.username else (phone or f"user_{venueId}_{payload.role}")
+    existing_uname = db.scalar(select(models.User).where(models.User.username == username))
+    if existing_uname:
+        username = f"{username}_{db.scalar(select(func.count()).select_from(models.User)) + 1}"
     hashed = auth.get_password_hash(payload.password)
     u = models.User(
-        username=payload.username, hashed_password=hashed,
+        username=username, hashed_password=hashed,
         role=payload.role, venue_id=venueId,
-        name=payload.name, phone=payload.phone,
+        name=payload.name, phone=phone,
     )
     db.add(u)
     db.flush()
@@ -836,17 +874,23 @@ async def create_staff(
 ) -> schemas.WaiterUser:
     _require_venue_access(current_user, venueId)
     _require_admin_or_owner(current_user)
-    existing = db.scalar(select(models.User).where(models.User.username == payload.username))
+    phone = _normalize_phone(payload.phone) if payload.phone else None
+    if phone:
+        existing_phone = db.scalar(select(models.User).where(models.User.phone == phone))
+        if existing_phone:
+            raise HTTPException(status_code=409, detail="Bu telefon raqam allaqachon ro'yxatdan o'tgan")
+    username = payload.username if payload.username else (phone or f"staff_{venueId}")
+    existing = db.scalar(select(models.User).where(models.User.username == username))
     if existing:
-        raise HTTPException(status_code=409, detail="Username already exists")
+        username = f"{username}_{db.scalar(select(func.count()).select_from(models.User)) + 1}"
     role = payload.role or "waiter"
     if role not in STAFF_ROLES:
         raise HTTPException(status_code=422, detail=f"Invalid staff role: {role}")
     w = models.User(
-        username=payload.username,
+        username=username,
         password_hash=auth.hash_password(payload.password),
         name=payload.name,
-        phone=payload.phone,
+        phone=phone,
         role=role,
         venue_id=venueId,
     )

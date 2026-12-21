@@ -28,7 +28,7 @@ async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
 type StaffMember = {
   id: number;
   username: string;
-  fullName: string;
+  name: string | null;
   role: string;
   phone: string | null;
   venueId: number | null;
@@ -51,7 +51,7 @@ export default function RetailStaff() {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({
-    username: "", password: "", fullName: "", role: "shop_kassir", phone: "",
+    password: "", fullName: "", role: "shop_kassir", phone: "",
   });
 
   const loadStaff = () => {
@@ -63,22 +63,29 @@ export default function RetailStaff() {
 
   useEffect(() => { loadStaff(); }, [venueId]);
 
+  const handlePhoneInput = (val: string) => {
+    setForm(f => ({ ...f, phone: val.replace(/\D/g, "").slice(0, 9) }));
+  };
+
   const handleSubmit = async () => {
-    if (!venueId || !form.username || !form.password || !form.fullName) return;
+    if (!venueId || !form.phone || form.phone.length !== 9 || !form.password || !form.fullName) {
+      toast({ title: "Xato", description: "Telefon (9 raqam), ism va parol majburiy", variant: "destructive" });
+      return;
+    }
     try {
       await apiFetch(`/api/venues/${venueId}/users`, {
         method: "POST",
         body: JSON.stringify({
-          username: form.username,
+          username: `+998${form.phone}`,
           password: form.password,
           name: form.fullName,
           role: form.role,
-          phone: form.phone || null,
+          phone: form.phone,
         }),
       });
       toast({ title: "Hodim qo'shildi" });
       setShowForm(false);
-      setForm({ username: "", password: "", fullName: "", role: "shop_kassir", phone: "" });
+      setForm({ password: "", fullName: "", role: "shop_kassir", phone: "" });
       loadStaff();
     } catch (err: any) {
       toast({ title: "Xato", description: err.message, variant: "destructive" });
@@ -123,7 +130,17 @@ export default function RetailStaff() {
           <CardContent className="space-y-3">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <Input placeholder="To'liq ismi *" value={form.fullName} onChange={e => setForm(f => ({ ...f, fullName: e.target.value }))} />
-              <Input placeholder="Login *" value={form.username} onChange={e => setForm(f => ({ ...f, username: e.target.value }))} />
+              <div className="flex">
+                <span className="inline-flex items-center px-2.5 rounded-l-md border border-r-0 border-input bg-muted text-muted-foreground text-sm">+998</span>
+                <Input
+                  placeholder="901234567"
+                  inputMode="numeric"
+                  value={form.phone}
+                  onChange={e => handlePhoneInput(e.target.value)}
+                  maxLength={9}
+                  className="rounded-l-none"
+                />
+              </div>
               <Input placeholder="Parol *" type="password" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} />
               <select
                 value={form.role}
@@ -134,7 +151,6 @@ export default function RetailStaff() {
                   <option key={r.value} value={r.value}>{r.label}</option>
                 ))}
               </select>
-              <Input placeholder="Telefon" value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} />
             </div>
             <Button onClick={handleSubmit}>Qo'shish</Button>
           </CardContent>
@@ -147,8 +163,8 @@ export default function RetailStaff() {
             <CardContent className="pt-4">
               <div className="flex justify-between items-start">
                 <div>
-                  <div className="font-bold text-lg">{s.fullName}</div>
-                  <div className="text-sm text-muted-foreground">@{s.username}</div>
+                  <div className="font-bold text-lg">{s.name || s.username}</div>
+                  {s.phone && <div className="text-sm text-muted-foreground">{s.phone}</div>}
                 </div>
                 <Button size="icon" variant="ghost" className="h-7 w-7 text-red-500" onClick={() => handleDelete(s.id)}>
                   <Trash2 className="h-3 w-3" />
@@ -158,7 +174,6 @@ export default function RetailStaff() {
                 <Shield className="h-3 w-3 text-muted-foreground" />
                 <span className="text-sm font-medium">{roleLabel(s.role)}</span>
               </div>
-              {s.phone && <div className="text-sm text-muted-foreground mt-1">{s.phone}</div>}
             </CardContent>
           </Card>
         ))}

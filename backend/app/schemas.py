@@ -11,10 +11,10 @@ class HealthStatus(BaseModel):
 
 
 class LoginInput(BaseModel):
-    username: str = Field(
-        min_length=3,
-        max_length=64,
-        pattern=r"^[A-Za-z0-9_.@-]+$",
+    phone: str = Field(
+        min_length=9,
+        max_length=13,
+        pattern=r"^\+?998?\d{9}$|^\d{9}$",
     )
     password: str = Field(min_length=1, max_length=256)
 
