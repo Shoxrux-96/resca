@@ -68,7 +68,7 @@ const queryClient = new QueryClient({
 });
 
 type AppRole = "owner" | "admin" | "kassir" | "waiter" | "oshpaz" | "dastavkachi"
-  | "shop_admin" | "shop_kassir" | "warehouse_manager" | "shop_worker";
+  | "shop_admin" | "shop_kassir" | "warehouse_manager" | "warehouse_delivery" | "shop_worker";
 
 const ROLE_HOME: Record<AppRole, string> = {
   owner: "/owner/dashboard",
@@ -80,6 +80,7 @@ const ROLE_HOME: Record<AppRole, string> = {
   shop_admin: "/retail/dashboard",
   shop_kassir: "/retail/pos",
   warehouse_manager: "/retail/inventory",
+  warehouse_delivery: "/retail/inventory",
   shop_worker: "/retail/pos",
 };
 
@@ -169,16 +170,16 @@ function Router() {
       <Route path="/dastavkachi/orders" component={() => <ProtectedRoute component={DastavkachiOrders} roles={["dastavkachi", "admin", "kassir"]} />} />
 
       {/* Retail routes */}
-      <Route path="/retail/dashboard" component={() => <ProtectedRoute component={RetailDashboard} roles={["shop_admin", "shop_kassir", "warehouse_manager"]} />} />
+      <Route path="/retail/dashboard" component={() => <ProtectedRoute component={RetailDashboard} roles={["shop_admin", "shop_kassir", "warehouse_manager", "warehouse_delivery"]} />} />
       <Route path="/retail/pos" component={() => <ProtectedRoute component={RetailPos} roles={["shop_admin", "shop_kassir"]} />} />
       <Route path="/retail/products" component={() => <ProtectedRoute component={RetailProducts} roles={["shop_admin", "shop_kassir"]} />} />
-      <Route path="/retail/inventory" component={() => <ProtectedRoute component={RetailInventory} roles={["shop_admin", "warehouse_manager"]} />} />
-      <Route path="/retail/suppliers" component={() => <ProtectedRoute component={RetailSuppliers} roles={["shop_admin", "warehouse_manager"]} />} />
+      <Route path="/retail/inventory" component={() => <ProtectedRoute component={RetailInventory} roles={["shop_admin", "warehouse_manager", "warehouse_delivery"]} />} />
+      <Route path="/retail/suppliers" component={() => <ProtectedRoute component={RetailSuppliers} roles={["shop_admin", "warehouse_manager", "warehouse_delivery"]} />} />
       <Route path="/retail/reports" component={() => <ProtectedRoute component={RetailReports} roles={["shop_admin"]} />} />
       <Route path="/retail/staff" component={() => <ProtectedRoute component={RetailStaff} roles={["shop_admin"]} />} />
       <Route path="/retail/settings" component={() => <ProtectedRoute component={RetailSettings} roles={["shop_admin"]} />} />
-      <Route path="/retail/scan-product" component={() => <ProtectedRoute component={ScanProduct} roles={["shop_admin", "shop_kassir", "warehouse_manager"]} />} />
-      <Route path="/retail/supplier-orders" component={() => <ProtectedRoute component={SupplierOrders} roles={["shop_admin", "warehouse_manager"]} />} />
+      <Route path="/retail/scan-product" component={() => <ProtectedRoute component={ScanProduct} roles={["shop_admin", "shop_kassir", "warehouse_manager", "warehouse_delivery"]} />} />
+      <Route path="/retail/supplier-orders" component={() => <ProtectedRoute component={SupplierOrders} roles={["shop_admin", "warehouse_manager", "warehouse_delivery"]} />} />
       <Route path="/retail/customers" component={() => <ProtectedRoute component={RetailCustomers} roles={["shop_admin", "shop_kassir"]} />} />
       <Route path="/retail/debts" component={() => <ProtectedRoute component={RetailDebts} roles={["shop_admin"]} />} />
       <Route path="/retail/expenses" component={() => <ProtectedRoute component={RetailExpenses} roles={["shop_admin"]} />} />

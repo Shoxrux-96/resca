@@ -758,7 +758,34 @@ async def list_venues(
 
 # --- Staff (admin/owner/kassir) ---
 
-STAFF_ROLES = ("kassir", "waiter", "oshpaz", "dastavkachi", "shop_kassir", "warehouse_manager", "shop_worker")
+HORECA_STAFF_ROLES = ("admin", "kassir", "waiter", "oshpaz", "dastavkachi")
+RETAIL_STAFF_ROLES = ("shop_admin", "shop_kassir", "warehouse_manager", "warehouse_delivery", "shop_worker")
+STAFF_ROLES = HORECA_STAFF_ROLES + RETAIL_STAFF_ROLES
+
+ROLE_LABELS = {
+    "admin": "Administrator",
+    "kassir": "Kassir",
+    "waiter": "Afitsiant",
+    "oshpaz": "Oshpaz",
+    "dastavkachi": "Dastavkachi",
+    "shop_admin": "Do'kon Admin",
+    "shop_kassir": "Kassir",
+    "warehouse_manager": "Ombor mudiri",
+    "warehouse_delivery": "Do'kon dastavkachisi",
+    "shop_worker": "Ishchi",
+}
+
+@app.get("/api/venues/{venueId}/roles", tags=["staff"])
+async def get_venue_roles(
+    venueId: int,
+    db: Session = Depends(get_db),
+    current_user: schemas.User = Depends(auth.get_current_user),
+):
+    _require_venue_access(current_user, venueId)
+    venue = db.get(models.Venue, venueId)
+    vertical = getattr(venue, "vertical", "horeca") if venue else "horeca"
+    roles = RETAIL_STAFF_ROLES if vertical == "retail" else HORECA_STAFF_ROLES
+    return [{"value": r, "label": ROLE_LABELS.get(r, r)} for r in roles]
 
 @app.get("/api/venues/{venueId}/users", response_model=list[schemas.WaiterUser], tags=["staff"])
 async def list_venue_users(
@@ -791,19 +818,25 @@ async def create_venue_user(
 ) -> schemas.WaiterUser:
     _require_venue_access(current_user, venueId)
     _require_admin_or_owner(current_user)
+    venue = db.get(models.Venue, venueId)
+    venue_vertical = getattr(venue, "vertical", "horeca") if venue else "horeca"
+    allowed_roles = RETAIL_STAFF_ROLES if venue_vertical == "retail" else HORECA_STAFF_ROLES
+    if payload.role and payload.role not in allowed_roles:
+        raise HTTPException(status_code=422, detail=f"Bu yo'nalish uchun noto'g'ri rol: {payload.role}")
     phone = _normalize_phone(payload.phone) if payload.phone else None
     if phone:
         existing = db.scalar(select(models.User).where(models.User.phone == phone))
         if existing:
             raise HTTPException(status_code=400, detail="Bu telefon raqam allaqachon ro'yxatdan o'tgan")
-    username = payload.username if payload.username else (phone or f"user_{venueId}_{payload.role}")
+    role = payload.role or ("shop_kassir" if venue_vertical == "retail" else "waiter")
+    username = payload.username if payload.username else (phone or f"user_{venueId}_{role}")
     existing_uname = db.scalar(select(models.User).where(models.User.username == username))
     if existing_uname:
         username = f"{username}_{db.scalar(select(func.count()).select_from(models.User)) + 1}"
     hashed = auth.get_password_hash(payload.password)
     u = models.User(
         username=username, hashed_password=hashed,
-        role=payload.role, venue_id=venueId,
+        role=role, venue_id=venueId,
         name=payload.name, phone=phone,
     )
     db.add(u)
@@ -887,9 +920,12 @@ async def create_staff(
     existing = db.scalar(select(models.User).where(models.User.username == username))
     if existing:
         username = f"{username}_{db.scalar(select(func.count()).select_from(models.User)) + 1}"
-    role = payload.role or "waiter"
-    if role not in STAFF_ROLES:
-        raise HTTPException(status_code=422, detail=f"Invalid staff role: {role}")
+    venue = db.get(models.Venue, venueId)
+    venue_vertical = getattr(venue, "vertical", "horeca") if venue else "horeca"
+    allowed_roles = RETAIL_STAFF_ROLES if venue_vertical == "retail" else HORECA_STAFF_ROLES
+    role = payload.role or ("shop_kassir" if venue_vertical == "retail" else "waiter")
+    if role not in allowed_roles:
+        raise HTTPException(status_code=422, detail=f"Bu yo'nalish uchun noto'g'ri rol: {role}. Ruxsat etilgan: {', '.join(allowed_roles)}")
     w = models.User(
         username=username,
         password_hash=auth.hash_password(payload.password),

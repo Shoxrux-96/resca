@@ -39,6 +39,7 @@ const RETAIL_ROLES: { value: string; label: string }[] = [
   { value: "shop_admin", label: "Do'kon Admin" },
   { value: "shop_kassir", label: "Kassir" },
   { value: "warehouse_manager", label: "Ombor mudiri" },
+  { value: "warehouse_delivery", label: "Do'kon dastavkachisi" },
   { value: "shop_worker", label: "Ishchi" },
 ];
 

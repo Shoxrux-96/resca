@@ -35,10 +35,17 @@ const roleBadge = (role: string) => {
   if (role === "kassir") return { label: "Kassir", cls: "bg-yellow-600/20 text-yellow-400 border-yellow-800" };
   if (role === "oshpaz") return { label: "Oshpaz", cls: "bg-orange-600/20 text-orange-400 border-orange-800" };
   if (role === "dastavkachi") return { label: "Dastavkachi", cls: "bg-cyan-600/20 text-cyan-400 border-cyan-800" };
+  if (role === "shop_admin") return { label: "Do'kon Admin", cls: "bg-emerald-600/20 text-emerald-400 border-emerald-800" };
+  if (role === "shop_kassir") return { label: "Do'kon Kassir", cls: "bg-teal-600/20 text-teal-400 border-teal-800" };
+  if (role === "warehouse_manager") return { label: "Ombor mudiri", cls: "bg-indigo-600/20 text-indigo-400 border-indigo-800" };
+  if (role === "warehouse_delivery") return { label: "Do'kon dastavkachisi", cls: "bg-sky-600/20 text-sky-400 border-sky-800" };
+  if (role === "shop_worker") return { label: "Ishchi", cls: "bg-slate-600/20 text-slate-400 border-slate-800" };
   return { label: role, cls: "bg-zinc-600/20 text-zinc-400 border-zinc-800" };
 };
 
-const ALL_ROLES = ["admin", "waiter", "kassir", "oshpaz", "dastavkachi", "owner"];
+const HORECA_ROLES = ["admin", "kassir", "waiter", "oshpaz", "dastavkachi"];
+const RETAIL_ROLES = ["shop_admin", "shop_kassir", "warehouse_manager", "warehouse_delivery", "shop_worker"];
+const ALL_ROLES = [...HORECA_ROLES, ...RETAIL_ROLES, "owner"];
 
 export default function OwnerUsers() {
   const { data: users, isLoading } = useListUsers();
@@ -50,6 +57,18 @@ export default function OwnerUsers() {
   const [open, setOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<{ id: number } | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
+
+  const getVenueVertical = (venueId: string) => {
+    if (!venueId || venueId === "none" || !venues) return null;
+    const venue = venues.find((v) => v.id === Number(venueId));
+    return (venue as any)?.vertical || "horeca";
+  };
+
+  const formRoleOptions = useMemo(() => {
+    const vertical = getVenueVertical(form.venueId);
+    if (!vertical) return ALL_ROLES.filter(r => r !== "owner");
+    return vertical === "retail" ? RETAIL_ROLES : HORECA_ROLES;
+  }, [form.venueId, venues]);
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; name: string } | null>(null);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
@@ -181,12 +200,9 @@ export default function OwnerUsers() {
           </SelectTrigger>
           <SelectContent className="bg-input border-border">
             <SelectItem value="all">Barcha rollar</SelectItem>
-            <SelectItem value="admin">Admin</SelectItem>
-            <SelectItem value="waiter">Afitsiant</SelectItem>
-            <SelectItem value="kassir">Kassir</SelectItem>
-            <SelectItem value="oshpaz">Oshpaz</SelectItem>
-            <SelectItem value="dastavkachi">Dastavkachi</SelectItem>
-            <SelectItem value="owner">Egasi</SelectItem>
+            {ALL_ROLES.map((r) => (
+              <SelectItem key={r} value={r}>{roleBadge(r).label}</SelectItem>
+            ))}
           </SelectContent>
         </Select>
         <Select value={venueFilter} onValueChange={(v) => { setVenueFilter(v); setPage(1); }}>
@@ -334,6 +350,26 @@ export default function OwnerUsers() {
               <Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })}
                 placeholder={editingUser ? "Yangi parol" : "Parol"} className="bg-input border-border mt-1" />
             </div>
+            {form.role !== "owner" && (
+              <div>
+                <Label>Korxona</Label>
+                <Select value={form.venueId} onValueChange={(v) => {
+                  const vertical = getVenueVertical(v);
+                  const defaultRole = vertical === "retail" ? "shop_kassir" : "admin";
+                  setForm({ ...form, venueId: v, role: defaultRole as UserInputRole });
+                }}>
+                  <SelectTrigger className="bg-input border-border mt-1">
+                    <SelectValue placeholder="Korxona tanlang" />
+                  </SelectTrigger>
+                  <SelectContent className="bg-input border-border">
+                    <SelectItem value="none">Biriktirilmagan</SelectItem>
+                    {venues?.map((v) => (
+                      <SelectItem key={v.id} value={String(v.id)}>{v.name} ({(v as any).vertical === "retail" ? "Retail" : "HoReCa"})</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div>
               <Label>Roli</Label>
               <Select value={form.role} onValueChange={(v) => setForm({ ...form, role: v as UserInputRole })}>
@@ -341,28 +377,12 @@ export default function OwnerUsers() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="bg-input border-border">
-                  {ALL_ROLES.map((r) => (
+                  {formRoleOptions.map((r) => (
                     <SelectItem key={r} value={r}>{roleBadge(r).label}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-            {form.role !== "owner" && (
-              <div>
-                <Label>Cafe / Restoran</Label>
-                <Select value={form.venueId} onValueChange={(v) => setForm({ ...form, venueId: v })}>
-                  <SelectTrigger className="bg-input border-border mt-1">
-                    <SelectValue placeholder="Biriktirmaslik uchun bo'sh qoldiring" />
-                  </SelectTrigger>
-                  <SelectContent className="bg-input border-border">
-                    <SelectItem value="none">Biriktirilmagan</SelectItem>
-                    {venues?.map((v) => (
-                      <SelectItem key={v.id} value={String(v.id)}>{v.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => { setOpen(false); setEditingUser(null); setForm(emptyForm); }}>Bekor</Button>

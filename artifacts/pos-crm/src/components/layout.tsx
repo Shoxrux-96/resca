@@ -142,7 +142,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     userRole === "dastavkachi" ? dastavkachiLinks :
     userRole === "shop_admin" ? shopAdminLinks :
     userRole === "shop_kassir" || userRole === "shop_worker" ? shopKassirLinks :
-    userRole === "warehouse_manager" ? warehouseLinks :
+    userRole === "warehouse_manager" || userRole === "warehouse_delivery" ? warehouseLinks :
     adminLinks).filter((l) => {
       if (!l.setting || !settings) return true;
       return settings[l.setting as keyof typeof settings] === true;
@@ -157,6 +157,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     userRole === "shop_admin" ? "Do'kon Admin" :
     userRole === "shop_kassir" ? "Do'kon Kassir" :
     userRole === "warehouse_manager" ? "Ombor Mudiri" :
+    userRole === "warehouse_delivery" ? "Do'kon Dastavkachisi" :
     userRole === "shop_worker" ? "Ishchi" : "Admin";
 
   const SidebarContent = () => (

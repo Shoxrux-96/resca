@@ -28,7 +28,7 @@ class User(Base):
     username: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column("password_hash", Text, nullable=False)
     name: Mapped[str | None] = mapped_column(Text, nullable=True)
-    role: Mapped[str] = mapped_column(String, nullable=False, default="admin")  # owner|admin|kassir|waiter|oshpaz|dastavkachi|shop_admin|shop_kassir|warehouse_manager|shop_worker
+    role: Mapped[str] = mapped_column(String, nullable=False, default="admin")  # owner|admin|kassir|waiter|oshpaz|dastavkachi|shop_admin|shop_kassir|warehouse_manager|warehouse_delivery|shop_worker
     phone: Mapped[str | None] = mapped_column("phone", Text, nullable=True)
     venue_id: Mapped[int | None] = mapped_column("venue_id", Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
