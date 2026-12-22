@@ -83,7 +83,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   ];
 
   const kassirLinks = [
-    { href: "/admin/dashboard", label: "Boshqaruv", icon: LayoutDashboard, setting: undefined },
+    { href: "/kassir/dashboard", label: "Kassa paneli", icon: LayoutDashboard, setting: undefined },
     { href: "/admin/pos", label: "Kassa POS", icon: MonitorSmartphone, setting: undefined },
     { href: "/admin/online-orders", label: "Onlayn buyurtmalar", icon: Globe, setting: "onlineOrdersEnabled" },
     { href: "/dastavkachi/orders", label: "Yetkazish", icon: Truck, setting: "onlineOrdersEnabled" },

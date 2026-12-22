@@ -40,6 +40,7 @@ import WaiterBookings from "@/pages/waiter/bookings";
 
 import OshpazOrders from "@/pages/oshpaz/orders";
 
+import KassirDashboard from "@/pages/kassir/dashboard";
 import DastavkachiOrders from "@/pages/dastavkachi/orders";
 import OnlineOrdersPage from "@/pages/online-orders";
 import TelegramMenu from "@/pages/tg-menu";
@@ -76,7 +77,7 @@ type AppRole = "owner" | "admin" | "kassir" | "waiter" | "oshpaz" | "dastavkachi
 const ROLE_HOME: Record<AppRole, string> = {
   owner: "/owner/dashboard",
   admin: "/admin/dashboard",
-  kassir: "/admin/dashboard",
+  kassir: "/kassir/dashboard",
   waiter: "/waiter/orders",
   oshpaz: "/oshpaz/orders",
   dastavkachi: "/dastavkachi/orders",
@@ -160,7 +161,8 @@ function Router() {
       <Route path="/admin/settings" component={() => <ProtectedRoute component={AdminSettings} roles={["admin"]} />} />
       <Route path="/admin/ai-analytics" component={() => <ProtectedRoute component={AiAnalytics} roles={["owner", "admin", "shop_admin"]} />} />
 
-      {/* Kassir routes (kassir uses admin routes via sidebar now) */}
+      {/* Kassir routes */}
+      <Route path="/kassir/dashboard" component={() => <ProtectedRoute component={KassirDashboard} roles={["kassir", "owner"]} />} />
 
       {/* Waiter routes */}
       <Route path="/waiter/orders" component={() => <ProtectedRoute component={WaiterOrders} roles={["waiter"]} />} />
