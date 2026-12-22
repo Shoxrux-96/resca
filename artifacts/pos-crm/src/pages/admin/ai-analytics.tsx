@@ -35,7 +35,7 @@ function useAiApi<T>(venueId: number, endpoint: string, enabled: boolean) {
     setLoading(true);
     setError(null);
     try {
-      const stored = localStorage.getItem("auth");
+      const stored = localStorage.getItem("restoCrm_auth");
       const token = stored ? JSON.parse(stored).token : null;
       const res = await fetch(`/api/venues/${venueId}/ai/${endpoint}`, {
         headers: { Authorization: `Bearer ${token}` },

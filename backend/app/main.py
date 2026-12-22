@@ -455,11 +455,16 @@ def _ensure_default_owner() -> None:
 
 def _seed_sample_users() -> None:
     """Namuna foydalanuvchilarni yaratadi (faqat rivojlantirish uchun)."""
+    HORECA_ROLES = ("admin", "kassir", "waiter", "oshpaz", "dastavkachi")
     with session_scope() as db:
-        venue = db.scalar(select(models.Venue).limit(1))
-        if not venue:
+        horeca_venue = db.scalar(
+            select(models.Venue).where(models.Venue.vertical == "horeca").limit(1)
+        )
+        retail_venue = db.scalar(
+            select(models.Venue).where(models.Venue.vertical == "retail").limit(1)
+        )
+        if not horeca_venue and not retail_venue:
             return
-        venue_id = venue.id
         sample_users = [
             ("Waiter1", "waiter123", "Afitsiant 1", "waiter", "+998901111001"),
             ("Waiter2", "waiter123", "Afitsiant 2", "waiter", "+998901111002"),
@@ -473,6 +478,12 @@ def _seed_sample_users() -> None:
             if existing:
                 if not existing.phone:
                     existing.phone = phone
+                venue_target = horeca_venue if role in HORECA_ROLES else retail_venue
+                if venue_target and existing.venue_id != venue_target.id:
+                    existing.venue_id = venue_target.id
+                continue
+            venue_target = horeca_venue if role in HORECA_ROLES else retail_venue
+            if not venue_target:
                 continue
             db.add(models.User(
                 username=username,
@@ -480,7 +491,7 @@ def _seed_sample_users() -> None:
                 name=name,
                 phone=phone,
                 role=role,
-                venue_id=venue_id,
+                venue_id=venue_target.id,
             ))
         db.commit()
 

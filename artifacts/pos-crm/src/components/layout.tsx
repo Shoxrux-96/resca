@@ -119,7 +119,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     { href: "/retail/scan-product", label: "Rasm orqali", icon: Camera, setting: undefined },
     { href: "/retail/reports", label: "Hisobotlar", icon: BarChart3, setting: undefined },
     { href: "/retail/staff", label: "Hodimlar", icon: Users, setting: undefined },
-    { href: "/admin/ai-analytics", label: "AI Analytics", icon: Brain, setting: undefined },
+    { href: "/retail/ai-analytics", label: "AI Analytics", icon: Brain, setting: undefined },
     { href: "/retail/settings", label: "Sozlamalar", icon: Settings2, setting: undefined },
   ];
 

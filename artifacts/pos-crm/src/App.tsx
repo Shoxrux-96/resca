@@ -57,6 +57,7 @@ import ScanProduct from "@/pages/retail/scan-product";
 import SupplierOrders from "@/pages/retail/supplier-orders";
 import RetailCustomers from "@/pages/retail/customers";
 import RetailDebts from "@/pages/retail/debts";
+import RetailAiAnalytics from "@/pages/retail/ai-analytics";
 import RetailExpenses from "@/pages/retail/expenses";
 import PriceHistory from "@/pages/retail/price-history";
 
@@ -185,6 +186,7 @@ function Router() {
       <Route path="/retail/suppliers" component={() => <ProtectedRoute component={RetailSuppliers} roles={["shop_admin", "warehouse_manager", "warehouse_delivery"]} />} />
       <Route path="/retail/reports" component={() => <ProtectedRoute component={RetailReports} roles={["shop_admin"]} />} />
       <Route path="/retail/staff" component={() => <ProtectedRoute component={RetailStaff} roles={["shop_admin"]} />} />
+      <Route path="/retail/ai-analytics" component={() => <ProtectedRoute component={RetailAiAnalytics} roles={["owner", "shop_admin"]} />} />
       <Route path="/retail/settings" component={() => <ProtectedRoute component={RetailSettings} roles={["shop_admin"]} />} />
       <Route path="/retail/scan-product" component={() => <ProtectedRoute component={ScanProduct} roles={["shop_admin", "shop_kassir", "warehouse_manager", "warehouse_delivery"]} />} />
       <Route path="/retail/supplier-orders" component={() => <ProtectedRoute component={SupplierOrders} roles={["shop_admin", "warehouse_manager", "warehouse_delivery"]} />} />
