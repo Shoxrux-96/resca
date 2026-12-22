@@ -12,6 +12,10 @@ from ..db import get_db
 
 router = APIRouter(tags=["Retail"])
 
+RETAIL_ADMIN_ROLES = ("owner", "shop_admin")
+RETAIL_KASSIR_ROLES = ("shop_kassir",)
+RETAIL_WAREHOUSE_ROLES = ("warehouse_manager", "warehouse_delivery")
+
 
 @router.get("/api/retail/suppliers", response_model=list[schemas.SupplierSchema], tags=["retail"],
     summary="Ta'minotchilar ro'yxati",
