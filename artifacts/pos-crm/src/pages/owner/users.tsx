@@ -15,7 +15,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Users, Search, Pencil, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, Users, Search, Pencil, Trash2 } from "lucide-react";
+import { TablePagination } from "@/components/table-pagination";
 import { useToast } from "@/hooks/use-toast";
 
 type FormState = {
@@ -74,7 +75,7 @@ export default function OwnerUsers() {
   const [roleFilter, setRoleFilter] = useState("all");
   const [venueFilter, setVenueFilter] = useState("all");
   const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(25);
+  const [perPage, setPerPage] = useState(15);
 
   const updateUser = useMutation({
     mutationFn: ({ id, data }: { id: number; data: Record<string, unknown> }) =>
@@ -168,7 +169,7 @@ export default function OwnerUsers() {
   const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
   const paginated = filtered.slice((page - 1) * perPage, page * perPage);
 
-  const PER_PAGE_OPTIONS = [10, 25, 50];
+  const PER_PAGE_OPTIONS = [15, 30, 50];
 
   return (
     <div className="space-y-4">
@@ -284,44 +285,7 @@ export default function OwnerUsers() {
                 </table>
               </div>
 
-              {/* Pagination */}
-              <div className="flex items-center justify-between px-4 py-3 border-t border-border">
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <span>
-                    {(page - 1) * perPage + 1}–{Math.min(page * perPage, filtered.length)} / {filtered.length}
-                  </span>
-                  <span className="text-border">|</span>
-                  <span>Satr:</span>
-                  <Select value={String(perPage)} onValueChange={(v) => { setPerPage(Number(v)); setPage(1); }}>
-                    <SelectTrigger className="bg-input border-border h-7 w-14 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="bg-input border-border">
-                      {PER_PAGE_OPTIONS.map((n) => (
-                        <SelectItem key={n} value={String(n)}>{n}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="flex items-center gap-1">
-                  <Button variant="ghost" size="icon" className="h-7 w-7" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-                    <ChevronLeft className="h-3.5 w-3.5" />
-                  </Button>
-                  {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
-                    const start = Math.max(1, Math.min(page - 2, totalPages - 4));
-                    const p = start + i;
-                    if (p > totalPages) return null;
-                    return (
-                      <Button key={p} variant={p === page ? "default" : "ghost"} size="icon" className="h-7 w-7 text-xs" onClick={() => setPage(p)}>
-                        {p}
-                      </Button>
-                    );
-                  })}
-                  <Button variant="ghost" size="icon" className="h-7 w-7" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              </div>
+              <TablePagination page={page} setPage={setPage} pageSize={perPage} setPageSize={setPerPage} totalPages={totalPages} totalItems={filtered.length} />
             </>
           )}
         </CardContent>

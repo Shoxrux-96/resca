@@ -130,7 +130,7 @@ export default function OwnerVenues() {
   const [filterVertical, setFilterVertical] = useState<string>("all");
   const [filterType, setFilterType] = useState<string>("all");
   const [page, setPage] = useState(1);
-  const [perPage, setPerPage] = useState(25);
+  const [perPage, setPerPage] = useState(15);
 
   const [filterRegion, setFilterRegion] = useState<string>("all");
   const [filterDistrict, setFilterDistrict] = useState<string>("all");
@@ -257,7 +257,7 @@ export default function OwnerVenues() {
     ];
   }, [filterVertical]);
 
-  const PER_PAGE_OPTIONS = [10, 25, 50];
+  const PER_PAGE_OPTIONS = [15, 30, 50];
 
   return (
     <div className="space-y-5 p-1">

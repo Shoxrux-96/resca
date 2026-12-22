@@ -3,6 +3,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDateTime24 } from "@/lib/datetime";
+import { useTablePagination, TablePagination } from "@/components/table-pagination";
 
 type RoomBooking = {
   id: number;
@@ -89,6 +90,8 @@ export default function WaiterBookings() {
   });
   const upcomingBookings = bookings.filter((b) => b.status === "active" && new Date(b.startAt) > now);
 
+  const { paginated: paginatedActive, ...pagActive } = useTablePagination(activeBookings);
+
   const roomName = (id: number) => rooms.find((r) => r.id === id)?.name ?? "Xona";
   const tableLabel = (id?: number | null) => {
     if (!id) return "";
@@ -136,7 +139,7 @@ export default function WaiterBookings() {
           <p className="text-sm text-muted-foreground">Hozir aktiv bron yo'q.</p>
         ) : (
           <div className="space-y-2">
-            {activeBookings.map((b) => (
+            {paginatedActive.map((b) => (
               <div key={b.id} className="rounded-lg border border-border bg-muted/40 p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -165,6 +168,7 @@ export default function WaiterBookings() {
             ))}
           </div>
         )}
+        <TablePagination {...pagActive} />
       </div>
     </div>
   );

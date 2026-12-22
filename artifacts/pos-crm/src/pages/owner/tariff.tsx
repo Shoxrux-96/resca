@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import { useTablePagination, TablePagination } from "@/components/table-pagination";
 import {
   Building2, CheckCircle, XCircle, Clock, DollarSign, CalendarDays, Zap,
   Plus, Pencil, Trash2,
@@ -155,6 +156,8 @@ export default function OwnerTariff() {
       toast({ title: "Xatolik", description: e.message, variant: "destructive" });
     }
   };
+
+  const { paginated: paginatedSubs, ...subsPag } = useTablePagination(subscriptions);
 
   if (loading) {
     return <div className="flex items-center justify-center h-64 text-muted-foreground">Yuklanmoqda...</div>;
@@ -357,7 +360,7 @@ export default function OwnerTariff() {
                   </tr>
                 </thead>
                 <tbody>
-                  {subscriptions.map((s) => (
+                  {paginatedSubs.map((s) => (
                     <tr key={s.id} className="border-b border-border hover:bg-muted/20 transition-colors">
                       <td className="px-4 py-3">
                         <a href={`/owner/venues/${s.venueId}`} className="font-medium text-foreground hover:text-primary transition-colors">
@@ -376,6 +379,7 @@ export default function OwnerTariff() {
                   ))}
                 </tbody>
               </table>
+              <TablePagination {...subsPag} />
             </div>
           </CardContent>
         </Card>

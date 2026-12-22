@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line,
 } from "recharts";
+import { useTablePagination, TablePagination } from "@/components/table-pagination";
 import { BarChart3, TrendingUp, ShoppingBag, Receipt, Printer, ChevronLeft, ChevronRight, Download } from "lucide-react";
 import * as XLSX from "xlsx";
 import ProductAnalytics from "@/pages/admin/product-analytics";
@@ -70,6 +71,8 @@ export default function AdminReport() {
     .filter((o) => filterPayment === "all" ? true : o.paymentType === filterPayment)
     .slice()
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  const { paginated: paginatedOrders, ...ordersPag } = useTablePagination(filteredOrders);
 
   const chartData = (data?.monthlySales ?? []).map((m) => ({
     name: (m.monthName ?? "").slice(0, 3),
@@ -275,7 +278,7 @@ export default function AdminReport() {
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredOrders.map((o) => {
+                      {paginatedOrders.map((o) => {
                         const pm = PAYMENT_LABELS[o.paymentType] ?? { label: o.paymentType, color: "bg-muted text-muted-foreground border-border" };
                         return (
                           <tr key={o.id} className="border-b border-border/50 hover:bg-accent/50 transition-colors cursor-pointer" onClick={() => setSelectedOrder(o)}>
@@ -309,6 +312,7 @@ export default function AdminReport() {
                   </table>
                 </div>
               )}
+              <TablePagination {...ordersPag} />
             </CardContent>
           </Card>
         </>

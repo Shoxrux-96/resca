@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
+import { useTablePagination, TablePagination } from "@/components/table-pagination";
 import {
   Warehouse, Plus, Search, Edit2, Trash2, AlertTriangle, X,
 } from "lucide-react";
@@ -132,6 +133,8 @@ export default function RetailInventory() {
     (i.barcode && i.barcode.includes(search))
   );
 
+  const { paginated, resetPage, ...pag } = useTablePagination(filtered);
+
   const lowStock = items.filter(i => i.quantity <= i.minQuantity);
 
   if (loading) return <div className="flex items-center justify-center h-64"><div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" /></div>;
@@ -163,7 +166,7 @@ export default function RetailInventory() {
         <Input
           placeholder="Nomi yoki barcode bo'yicha qidiring..."
           value={search}
-          onChange={e => setSearch(e.target.value)}
+          onChange={e => { setSearch(e.target.value); resetPage(); }}
           className="pl-10"
         />
       </div>
@@ -221,7 +224,7 @@ export default function RetailInventory() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map(item => (
+                {paginated.map(item => (
                   <tr key={item.id} className={`border-b hover:bg-muted/30 ${item.quantity <= item.minQuantity ? "bg-red-500/5" : ""}`}>
                     <td className="p-3 font-medium">{item.name}</td>
                     <td className="p-3">{item.unit}</td>
@@ -256,6 +259,7 @@ export default function RetailInventory() {
               </tbody>
             </table>
           </div>
+          <TablePagination {...pag} />
         </CardContent>
       </Card>
     </div>

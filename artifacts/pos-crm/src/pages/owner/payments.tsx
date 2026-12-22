@@ -6,7 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { CreditCard, Search, DollarSign, ChevronLeft, ChevronRight, Plus, Building2, CalendarDays, Pencil } from "lucide-react";
+import { useTablePagination, TablePagination } from "@/components/table-pagination";
+import { CreditCard, Search, DollarSign, Plus, Building2, CalendarDays, Pencil } from "lucide-react";
 
 function fmt(n: number) {
   return new Intl.NumberFormat("uz-UZ").format(n) + " so'm";
@@ -93,7 +94,6 @@ export default function OwnerPayments() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [page, setPage] = useState(1);
-  const perPage = 25;
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
   const { toast } = useToast();
@@ -109,11 +109,10 @@ export default function OwnerPayments() {
     return true;
   });
 
-  const totalPages = Math.ceil(filtered.length / perPage);
-  const paged = filtered.slice((page - 1) * perPage, page * perPage);
+  const { paginated: paged, resetPage, ...pag } = useTablePagination(filtered);
   const totalAmount = filtered.reduce((sum, p) => sum + p.amount, 0);
 
-  useEffect(() => { setPage(1); }, [search, statusFilter]);
+  useEffect(() => { resetPage(); }, [search, statusFilter]);
 
   const openCreate = () => { setEditingPayment(null); setDialogOpen(true); };
   const openEdit = (p: Payment) => { setEditingPayment(p); setDialogOpen(true); };
@@ -243,35 +242,7 @@ export default function OwnerPayments() {
                 </table>
               </div>
 
-              {/* Pagination */}
-              <div className="flex items-center justify-between px-4 py-3 border-t border-border">
-                <p className="text-xs text-muted-foreground">
-                  {(page - 1) * perPage + 1}–{Math.min(page * perPage, filtered.length)} / {filtered.length}
-                </p>
-                <div className="flex items-center gap-1">
-                  <button onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1}
-                    className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent disabled:opacity-30 disabled:pointer-events-none">
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
-                    let pageNum: number;
-                    if (totalPages <= 5) pageNum = i + 1;
-                    else if (page <= 3) pageNum = i + 1;
-                    else if (page >= totalPages - 2) pageNum = totalPages - 4 + i;
-                    else pageNum = page - 2 + i;
-                    return (
-                      <button key={pageNum} onClick={() => setPage(pageNum)}
-                        className={`w-7 h-7 rounded-lg text-xs font-medium transition-colors ${page === pageNum ? "bg-primary text-white" : "text-muted-foreground hover:text-foreground hover:bg-accent"}`}>
-                        {pageNum}
-                      </button>
-                    );
-                  })}
-                  <button onClick={() => setPage(Math.min(totalPages, page + 1))} disabled={page >= totalPages}
-                    className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent disabled:opacity-30 disabled:pointer-events-none">
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
+              <TablePagination {...pag} />
             </>
           )}
         </CardContent>

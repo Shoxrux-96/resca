@@ -3,6 +3,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { useTablePagination, TablePagination } from "@/components/table-pagination";
 import { Phone, MapPin, Clock, Package, Check, X, ChefHat, Truck, Bike, ShoppingBag, Eye } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -120,6 +121,8 @@ export default function OnlineOrdersPage() {
     return actions;
   }
 
+  const { paginated: paginatedOrders, ...ordersPag } = useTablePagination(orders);
+
   const counts = {
     all: orders.length,
     new: orders.filter((o) => o.status === "new").length,
@@ -186,7 +189,7 @@ export default function OnlineOrdersPage() {
               </tr>
             </thead>
             <tbody>
-              {orders.map((o) => {
+              {paginatedOrders.map((o) => {
                 const meta = STATUS_META[o.status];
                 const StatusIcon = meta.icon;
                 const actions = getActions(o);
@@ -239,11 +242,12 @@ export default function OnlineOrdersPage() {
               })}
             </tbody>
           </table>
+          <TablePagination {...ordersPag} />
         </div>
       ) : (
         /* ───── CARD VIEW ───── */
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {orders.map((o) => {
+          {paginatedOrders.map((o) => {
             const meta = STATUS_META[o.status];
             const StatusIcon = meta.icon;
             const actions = getActions(o);
@@ -326,6 +330,7 @@ export default function OnlineOrdersPage() {
           })}
         </div>
       )}
+      {filter !== "all" && orders.length > 0 && <TablePagination {...ordersPag} />}
 
       {/* ───── RECEIPT MODAL ───── */}
       {receiptOrder && (

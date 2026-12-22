@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/use-auth";
+import { useTablePagination, TablePagination } from "@/components/table-pagination";
 import {
   BarChart3, TrendingUp, TrendingDown, Calendar,
 } from "lucide-react";
@@ -55,6 +56,9 @@ export default function RetailReports() {
       .finally(() => setLoading(false));
   }, [venueId]);
 
+  const topProducts = data?.topProducts ?? [];
+  const { paginated: paginatedProducts, ...pag } = useTablePagination(topProducts);
+
   if (loading) return <div className="flex items-center justify-center h-64"><div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" /></div>;
 
   return (
@@ -106,12 +110,12 @@ export default function RetailReports() {
         </Card>
       </div>
 
-      {data?.topProducts && data.topProducts.length > 0 && (
+      {topProducts.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle>Top mahsulotlar</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-0">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b bg-muted/50">
@@ -122,9 +126,9 @@ export default function RetailReports() {
                 </tr>
               </thead>
               <tbody>
-                {data.topProducts.map((p, i) => (
+                {paginatedProducts.map((p, i) => (
                   <tr key={i} className="border-b">
-                    <td className="p-3 text-muted-foreground">{i + 1}</td>
+                    <td className="p-3 text-muted-foreground">{(pag.page - 1) * pag.pageSize + i + 1}</td>
                     <td className="p-3 font-medium">{p.productName}</td>
                     <td className="p-3 text-right">{p.totalSold} dona</td>
                     <td className="p-3 text-right font-medium">{fmt(p.revenue)}</td>
@@ -132,6 +136,7 @@ export default function RetailReports() {
                 ))}
               </tbody>
             </table>
+            <TablePagination {...pag} />
           </CardContent>
         </Card>
       )}

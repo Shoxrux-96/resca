@@ -98,9 +98,9 @@ async def create_venue_user(
     existing_uname = db.scalar(select(models.User).where(models.User.username == username))
     if existing_uname:
         username = f"{username}_{db.scalar(select(func.count()).select_from(models.User)) + 1}"
-    hashed = auth.get_password_hash(payload.password)
+    hashed = auth.hash_password(payload.password)
     u = models.User(
-        username=username, hashed_password=hashed,
+        username=username, password_hash=hashed,
         role=role, venue_id=venueId,
         name=payload.name, phone=phone,
     )

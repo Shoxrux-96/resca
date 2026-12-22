@@ -287,7 +287,7 @@ class CreateWaiterInput(BaseModel):
     password: str = Field(min_length=1, max_length=256)
     name: Optional[str] = None
     phone: Optional[str] = None
-    role: Optional[Literal["kassir", "waiter", "oshpaz", "dastavkachi"]] = "waiter"
+    role: Optional[Literal["admin", "kassir", "waiter", "oshpaz", "dastavkachi", "shop_admin", "shop_kassir", "warehouse_manager", "warehouse_delivery", "shop_worker"]] = "waiter"
 
 
 class UpdateWaiterInput(BaseModel):
@@ -295,7 +295,7 @@ class UpdateWaiterInput(BaseModel):
     password: Optional[str] = None
     name: Optional[str] = None
     phone: Optional[str] = None
-    role: Optional[Literal["kassir", "waiter", "oshpaz", "dastavkachi"]] = None
+    role: Optional[Literal["admin", "kassir", "waiter", "oshpaz", "dastavkachi", "shop_admin", "shop_kassir", "warehouse_manager", "warehouse_delivery", "shop_worker"]] = None
 
 
 class CreateOpenOrderItemInput(BaseModel):

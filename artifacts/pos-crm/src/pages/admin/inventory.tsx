@@ -11,6 +11,7 @@ import {
   Plus, Search, Package, AlertTriangle, ArrowDownCircle, ArrowUpCircle, Trash2, Pencil, LayoutGrid, List,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useTablePagination, TablePagination } from "@/components/table-pagination";
 
 /* ── Types ── */
 type InvItem = {
@@ -206,6 +207,8 @@ export default function AdminInventory() {
     return result;
   }, [items, search, filterCategory, filterPrice]);
 
+  const { paginated: paginatedFiltered, resetPage, ...pag } = useTablePagination(filtered);
+
   const activeCategories = useMemo(() => {
     const cats = new Set(items.map((i) => i.category));
     return Array.from(cats).sort();
@@ -331,7 +334,7 @@ export default function AdminInventory() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); resetPage(); }}
             placeholder="Mahsulot nomini izlash..."
             className="pl-10 bg-input border-border"
           />
@@ -417,7 +420,7 @@ export default function AdminInventory() {
             </div>
           ) : viewMode === "grid" ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-              {filtered.map((item) => {
+              {paginatedFiltered.map((item) => {
                 const isLow = item.minQuantity > 0 && item.quantity <= item.minQuantity;
                 return (
                   <div key={item.id} className={`group relative bg-card border rounded-xl overflow-hidden transition-all hover:border-zinc-600 hover:shadow-lg ${isLow ? "border-red-500/30" : "border-border"}`}>
@@ -461,7 +464,7 @@ export default function AdminInventory() {
             </div>
           ) : (
             <div className="space-y-1.5">
-              {filtered.map((item) => {
+              {paginatedFiltered.map((item) => {
                 const isLow = item.minQuantity > 0 && item.quantity <= item.minQuantity;
                 return (
                   <div key={item.id} className={`flex items-center gap-3 p-3 rounded-xl border transition-colors ${isLow ? "bg-red-500/5 border-red-500/20" : "bg-card border-border hover:border-zinc-600"}`}>
@@ -499,6 +502,7 @@ export default function AdminInventory() {
               })}
             </div>
           )}
+          <TablePagination {...pag} />
 
           {/* Recent in transactions */}
           {transactions.filter((t) => t.type === "in").length > 0 && (
@@ -543,7 +547,7 @@ export default function AdminInventory() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {filtered.map((item) => {
+                  {paginatedFiltered.map((item) => {
                     const isLow = item.minQuantity > 0 && item.quantity <= item.minQuantity;
                     const isEmpty = item.quantity <= 0;
                     return (
@@ -577,6 +581,7 @@ export default function AdminInventory() {
               </table>
             </div>
           )}
+          <TablePagination {...pag} />
 
           {/* Recent out transactions */}
           {transactions.filter((t) => t.type === "out").length > 0 && (

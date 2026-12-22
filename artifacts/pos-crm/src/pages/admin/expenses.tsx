@@ -11,6 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from "recharts";
+import { useTablePagination, TablePagination } from "@/components/table-pagination";
 import { Plus, Trash2, TrendingDown, Wallet, Calendar, Package, Receipt } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -102,6 +103,10 @@ export default function AdminExpenses() {
     if (!form.amount || parseFloat(form.amount) <= 0) { toast({ title: "Summani kiriting", variant: "destructive" }); return; }
     createExpense.mutate({ category: form.category, amount: parseFloat(form.amount), description: form.description || undefined, date: form.date ? `${form.date}T12:00:00Z` : undefined });
   };
+
+  const productDetails = productExp?.details ?? [];
+  const { paginated: paginatedProducts, ...prodPag } = useTablePagination(productDetails);
+  const { paginated: paginatedExpenses, ...expPag } = useTablePagination(expenses);
 
   // Umumiy hisob
   const productTotal = productExp?.total ?? 0;
@@ -202,7 +207,7 @@ export default function AdminExpenses() {
             <h3 className="text-sm font-semibold text-foreground">Mahsulot xaridlari (ombor kirimi)</h3>
             <Badge variant="outline" className="text-xs">{productExp?.details?.length ?? 0} ta kirim</Badge>
           </div>
-          {(!productExp?.details || productExp.details.length === 0) ? (
+          {productDetails.length === 0 ? (
             <div className="border border-dashed border-border rounded-xl p-8 text-center text-muted-foreground">
               <Package className="h-10 w-10 mx-auto mb-2 opacity-30" />
               <p>Bu davrda ombor kirimi yo'q</p>
@@ -220,7 +225,7 @@ export default function AdminExpenses() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {productExp.details.map((d) => (
+                  {paginatedProducts.map((d) => (
                     <tr key={d.id} className="hover:bg-muted/20">
                       <td className="px-3 py-2.5 font-medium text-foreground">{d.itemName}</td>
                       <td className="px-3 py-2.5 text-foreground">{d.quantity} {d.unit}</td>
@@ -240,6 +245,7 @@ export default function AdminExpenses() {
                   </tr>
                 </tfoot>
               </table>
+              <TablePagination {...prodPag} />
             </div>
           )}
         </div>
@@ -258,27 +264,30 @@ export default function AdminExpenses() {
               <p>Xarajat yo'q</p>
             </div>
           ) : (
-            <div className="space-y-1.5 max-h-96 overflow-y-auto">
-              {expenses.slice(0, 50).map((e) => (
-                <div key={e.id} className="flex items-center gap-3 bg-card border border-border rounded-lg px-3 sm:px-4 py-2.5 text-sm">
-                  <div className="w-8 h-8 rounded-lg bg-red-500/10 flex items-center justify-center shrink-0">
-                    <TrendingDown className="h-4 w-4 text-red-500" />
+            <>
+              <div className="space-y-1.5">
+                {paginatedExpenses.map((e) => (
+                  <div key={e.id} className="flex items-center gap-3 bg-card border border-border rounded-lg px-3 sm:px-4 py-2.5 text-sm">
+                    <div className="w-8 h-8 rounded-lg bg-red-500/10 flex items-center justify-center shrink-0">
+                      <TrendingDown className="h-4 w-4 text-red-500" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-foreground text-sm">{CATEGORIES.find((c) => c.value === e.category)?.label ?? e.category}</p>
+                      {e.description && <p className="text-xs text-muted-foreground truncate">{e.description}</p>}
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="font-semibold text-red-500 text-sm">-{fmt(e.amount)}</p>
+                      <p className="text-[10px] text-muted-foreground">{new Date(e.date).toLocaleDateString("uz-UZ")}</p>
+                    </div>
+                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-500/50 hover:text-red-500 hover:bg-red-500/10"
+                      onClick={() => { if (confirm("O'chirasizmi?")) deleteExpense.mutate(e.id); }}>
+                      <Trash2 className="h-3 w-3" />
+                    </Button>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-foreground text-sm">{CATEGORIES.find((c) => c.value === e.category)?.label ?? e.category}</p>
-                    {e.description && <p className="text-xs text-muted-foreground truncate">{e.description}</p>}
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="font-semibold text-red-500 text-sm">-{fmt(e.amount)}</p>
-                    <p className="text-[10px] text-muted-foreground">{new Date(e.date).toLocaleDateString("uz-UZ")}</p>
-                  </div>
-                  <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-500/50 hover:text-red-500 hover:bg-red-500/10"
-                    onClick={() => { if (confirm("O'chirasizmi?")) deleteExpense.mutate(e.id); }}>
-                    <Trash2 className="h-3 w-3" />
-                  </Button>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+              <TablePagination {...expPag} />
+            </>
           )}
         </div>
       )}
