@@ -134,6 +134,49 @@ async def delete_venue_user(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.put("/api/venues/{venueId}/users/{userId}", response_model=schemas.WaiterUser, tags=["staff"],
+    summary="Hodim ma'lumotlarini yangilash",
+    description="Hodimning ismi, telefoni, roli yoki parolini yangilash. Admin yoki owner roli kerak.",
+)
+async def update_venue_user(
+    venueId: int,
+    userId: int,
+    payload: schemas.UpdateWaiterInput,
+    db: Session = Depends(get_db),
+    current_user: schemas.User = Depends(auth.get_current_user),
+) -> schemas.WaiterUser:
+    require_venue_access(current_user, venueId)
+    require_admin_or_owner(current_user)
+    u = db.get(models.User, userId)
+    if not u or u.venue_id != venueId:
+        raise HTTPException(status_code=404, detail="User not found")
+    if payload.name is not None:
+        u.name = payload.name
+    if payload.phone is not None:
+        u.phone = payload.phone
+    if payload.role is not None:
+        venue = db.get(models.Venue, venueId)
+        venue_vertical = getattr(venue, "vertical", "horeca") if venue else "horeca"
+        allowed_roles = RETAIL_STAFF_ROLES if venue_vertical == "retail" else HORECA_STAFF_ROLES
+        if payload.role not in allowed_roles:
+            raise HTTPException(status_code=422, detail=f"Bu yo'nalish uchun noto'g'ri rol: {payload.role}")
+        u.role = payload.role
+    if payload.password is not None:
+        u.password_hash = auth.hash_password(payload.password)
+    if payload.username is not None:
+        existing = db.scalar(select(models.User).where(models.User.username == payload.username, models.User.id != userId))
+        if existing:
+            raise HTTPException(status_code=409, detail="Username already exists")
+        u.username = payload.username
+    db.flush()
+    db.commit()
+    db.refresh(u)
+    return schemas.WaiterUser(
+        id=u.id, username=u.username, name=u.name, phone=u.phone,
+        role=u.role, venueId=u.venue_id, createdAt=u.created_at,
+    )
+
+
 @router.get(
     "/api/venues/{venueId}/waiters",
     response_model=list[schemas.WaiterUser],

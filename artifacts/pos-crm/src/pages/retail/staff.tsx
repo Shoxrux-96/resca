@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
-import { Users, Plus, Trash2, X, Shield } from "lucide-react";
+import { Users, Plus, Trash2, X, Shield, Edit2, Save } from "lucide-react";
 
 function getToken(): string | null {
   try {
@@ -52,9 +52,11 @@ export default function RetailStaff() {
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [editId, setEditId] = useState<number | null>(null);
   const [form, setForm] = useState({
     password: "", fullName: "", role: "shop_kassir", phone: "",
   });
+  const [saving, setSaving] = useState(false);
 
   const loadStaff = () => {
     if (!venueId) return;
@@ -69,28 +71,62 @@ export default function RetailStaff() {
     setForm(f => ({ ...f, phone: val.replace(/\D/g, "").slice(0, 9) }));
   };
 
+  const resetForm = () => {
+    setForm({ password: "", fullName: "", role: "shop_kassir", phone: "" });
+    setEditId(null);
+    setShowForm(false);
+  };
+
+  const startEdit = (s: StaffMember) => {
+    setForm({
+      fullName: s.name || "",
+      phone: s.phone?.replace(/^\+998/, "") || "",
+      role: s.role,
+      password: "",
+    });
+    setEditId(s.id);
+    setShowForm(true);
+  };
+
   const handleSubmit = async () => {
-    if (!venueId || !form.phone || form.phone.length !== 9 || !form.password || !form.fullName) {
-      toast({ title: "Xato", description: "Telefon (9 raqam), ism va parol majburiy", variant: "destructive" });
-      return;
-    }
+    if (!venueId) return;
+    setSaving(true);
     try {
-      await apiFetch(`/api/venues/${venueId}/users`, {
-        method: "POST",
-        body: JSON.stringify({
-          username: `+998${form.phone}`,
-          password: form.password,
-          name: form.fullName,
-          role: form.role,
-          phone: form.phone,
-        }),
-      });
-      toast({ title: "Hodim qo'shildi" });
-      setShowForm(false);
-      setForm({ password: "", fullName: "", role: "shop_kassir", phone: "" });
+      if (editId) {
+        const body: Record<string, string> = {};
+        if (form.fullName) body.name = form.fullName;
+        if (form.phone && form.phone.length === 9) body.phone = form.phone;
+        if (form.role) body.role = form.role;
+        if (form.password) body.password = form.password;
+        await apiFetch(`/api/venues/${venueId}/users/${editId}`, {
+          method: "PUT",
+          body: JSON.stringify(body),
+        });
+        toast({ title: "Hodim yangilandi" });
+      } else {
+        if (!form.phone || form.phone.length !== 9 || !form.password || !form.fullName) {
+          toast({ title: "Xato", description: "Telefon (9 raqam), ism va parol majburiy", variant: "destructive" });
+          setSaving(false);
+          return;
+        }
+        await apiFetch(`/api/venues/${venueId}/users`, {
+          method: "POST",
+          body: JSON.stringify({
+            username: `+998${form.phone}`,
+            password: form.password,
+            name: form.fullName,
+            role: form.role,
+            phone: form.phone,
+          }),
+        });
+        toast({ title: "Hodim qo'shildi" });
+      }
+      resetForm();
       loadStaff();
     } catch (err: any) {
       toast({ title: "Xato", description: err.message, variant: "destructive" });
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -118,7 +154,7 @@ export default function RetailStaff() {
         <h1 className="text-2xl font-bold flex items-center gap-2">
           <Users className="h-6 w-6" /> Hodimlar
         </h1>
-        <Button onClick={() => setShowForm(true)}>
+        <Button onClick={() => { resetForm(); setShowForm(true); }}>
           <Plus className="h-4 w-4 mr-1" /> Qo'shish
         </Button>
       </div>
@@ -127,8 +163,8 @@ export default function RetailStaff() {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-lg flex items-center justify-between">
-              <span>Yangi hodim</span>
-              <Button size="icon" variant="ghost" onClick={() => setShowForm(false)}><X className="h-4 w-4" /></Button>
+              <span>{editId ? "Hodimni tahrirlash" : "Yangi hodim"}</span>
+              <Button size="icon" variant="ghost" onClick={resetForm}><X className="h-4 w-4" /></Button>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -145,7 +181,7 @@ export default function RetailStaff() {
                   className="rounded-l-none"
                 />
               </div>
-              <Input placeholder="Parol *" type="password" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} />
+              <Input placeholder={editId ? "Yangi parol (bo'sh = o'zgarmaydi)" : "Parol *"} type="password" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} />
               <select
                 value={form.role}
                 onChange={e => setForm(f => ({ ...f, role: e.target.value }))}
@@ -156,7 +192,9 @@ export default function RetailStaff() {
                 ))}
               </select>
             </div>
-            <Button onClick={handleSubmit}>Qo'shish</Button>
+            <Button onClick={handleSubmit} disabled={saving}>
+              <Save className="h-4 w-4 mr-1" /> {saving ? "Saqlanmoqda..." : editId ? "Saqlash" : "Qo'shish"}
+            </Button>
           </CardContent>
         </Card>
       )}
@@ -170,9 +208,14 @@ export default function RetailStaff() {
                   <div className="font-bold text-lg">{s.name || s.username}</div>
                   {s.phone && <div className="text-sm text-muted-foreground">{s.phone}</div>}
                 </div>
-                <Button size="icon" variant="ghost" className="h-7 w-7 text-red-500" onClick={() => handleDelete(s.id)}>
-                  <Trash2 className="h-3 w-3" />
-                </Button>
+                <div className="flex gap-1">
+                  <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => startEdit(s)}>
+                    <Edit2 className="h-3 w-3" />
+                  </Button>
+                  <Button size="icon" variant="ghost" className="h-7 w-7 text-red-500" onClick={() => handleDelete(s.id)}>
+                    <Trash2 className="h-3 w-3" />
+                  </Button>
+                </div>
               </div>
               <div className="mt-2 flex items-center gap-2">
                 <Shield className="h-3 w-3 text-muted-foreground" />
