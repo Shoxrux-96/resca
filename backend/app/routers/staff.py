@@ -57,9 +57,16 @@ async def list_venue_users(
 ) -> list[schemas.WaiterUser]:
     require_venue_access(current_user, venueId)
     require_admin_or_owner(current_user)
+    venue = db.get(models.Venue, venueId)
+    venue_vertical = getattr(venue, "vertical", "horeca") if venue else "horeca"
+    allowed_roles = RETAIL_STAFF_ROLES if venue_vertical == "retail" else HORECA_STAFF_ROLES
     users = db.scalars(
         select(models.User)
-        .where(models.User.venue_id == venueId, models.User.role != "owner")
+        .where(
+            models.User.venue_id == venueId,
+            models.User.role != "owner",
+            models.User.role.in_(allowed_roles),
+        )
         .order_by(models.User.id.asc())
     ).all()
     return [
@@ -191,9 +198,12 @@ async def list_staff(
 ) -> list[schemas.WaiterUser]:
     require_venue_access(current_user, venueId)
     require_admin_or_owner(current_user)
+    venue = db.get(models.Venue, venueId)
+    venue_vertical = getattr(venue, "vertical", "horeca") if venue else "horeca"
+    allowed_roles = RETAIL_STAFF_ROLES if venue_vertical == "retail" else HORECA_STAFF_ROLES
     staff = db.scalars(
         select(models.User)
-        .where(models.User.venue_id == venueId, models.User.role.in_(STAFF_ROLES))
+        .where(models.User.venue_id == venueId, models.User.role.in_(allowed_roles))
         .order_by(models.User.id.asc())
     ).all()
     return [
