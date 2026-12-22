@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useTablePagination, TablePagination } from "@/components/table-pagination";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -138,6 +139,8 @@ export default function Expenses() {
     return true;
   });
 
+  const pag = useTablePagination(filtered);
+
   // Group by category
   const byCategory = expenses.reduce<Record<string, number>>((acc, e) => {
     acc[e.category] = (acc[e.category] || 0) + e.amount;
@@ -246,8 +249,9 @@ export default function Expenses() {
           Xarajat topilmadi
         </CardContent></Card>
       ) : (
+        <>
         <div className="space-y-2">
-          {filtered.map(e => (
+          {pag.paginated.map(e => (
             <Card key={e.id}>
               <CardContent className="p-3 flex items-center justify-between">
                 <div className="flex items-center gap-3">
@@ -275,6 +279,8 @@ export default function Expenses() {
             </Card>
           ))}
         </div>
+        <TablePagination {...pag} />
+        </>
       )}
     </div>
   );

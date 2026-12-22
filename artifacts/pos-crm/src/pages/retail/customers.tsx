@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useTablePagination, TablePagination } from "@/components/table-pagination";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -113,6 +114,8 @@ export default function Customers() {
     c.phone.includes(search)
   );
 
+  const pag = useTablePagination(filtered);
+
   if (loading) return <div className="flex items-center justify-center h-64"><div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" /></div>;
 
   return (
@@ -176,8 +179,9 @@ export default function Customers() {
           Mijoz topilmadi
         </CardContent></Card>
       ) : (
+        <>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {filtered.map(c => (
+          {pag.paginated.map(c => (
             <Card key={c.id} className="hover:shadow-md transition-shadow">
               <CardContent className="p-4">
                 <div className="flex items-start justify-between">
@@ -209,6 +213,8 @@ export default function Customers() {
             </Card>
           ))}
         </div>
+        <TablePagination {...pag} />
+        </>
       )}
     </div>
   );

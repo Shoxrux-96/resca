@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useTablePagination, TablePagination } from "@/components/table-pagination";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -78,6 +79,9 @@ export default function PriceHistory() {
     p.category.toLowerCase().includes(search.toLowerCase())
   );
 
+  const prodPag = useTablePagination(filteredProducts);
+  const histPag = useTablePagination(history);
+
   if (loading) return <div className="flex items-center justify-center h-64"><div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" /></div>;
 
   return (
@@ -101,7 +105,7 @@ export default function PriceHistory() {
             {filteredProducts.length === 0 ? (
               <div className="text-sm text-muted-foreground text-center py-4">Mahsulot topilmadi</div>
             ) : (
-              filteredProducts.map(p => (
+              prodPag.paginated.map(p => (
                 <button
                   key={p.id}
                   onClick={() => setSelectedProduct(String(p.id))}
@@ -117,6 +121,7 @@ export default function PriceHistory() {
                 </button>
               ))
             )}
+            <TablePagination {...prodPag} />
           </CardContent>
         </Card>
 
@@ -145,8 +150,9 @@ export default function PriceHistory() {
                 Bu mahsulot uchun narx o'zgarishi topilmadi
               </div>
             ) : (
+              <>
               <div className="space-y-2">
-                {history.map(h => {
+                {histPag.paginated.map(h => {
                   const increased = h.newPrice > h.oldPrice;
                   const diff = h.newPrice - h.oldPrice;
                   const pct = h.oldPrice > 0 ? Math.round(Math.abs(diff) / h.oldPrice * 100) : 0;
@@ -176,6 +182,8 @@ export default function PriceHistory() {
                   );
                 })}
               </div>
+              <TablePagination {...histPag} />
+              </>
             )}
           </CardContent>
         </Card>

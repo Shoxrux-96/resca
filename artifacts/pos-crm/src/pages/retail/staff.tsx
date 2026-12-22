@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useTablePagination, TablePagination } from "@/components/table-pagination";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -107,6 +108,8 @@ export default function RetailStaff() {
 
   const roleLabel = (role: string) => RETAIL_ROLES.find(r => r.value === role)?.label ?? role;
 
+  const pag = useTablePagination(staff);
+
   if (loading) return <div className="flex items-center justify-center h-64"><div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" /></div>;
 
   return (
@@ -159,7 +162,7 @@ export default function RetailStaff() {
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {staff.map(s => (
+        {pag.paginated.map(s => (
           <Card key={s.id}>
             <CardContent className="pt-4">
               <div className="flex justify-between items-start">
@@ -178,12 +181,13 @@ export default function RetailStaff() {
             </CardContent>
           </Card>
         ))}
-        {staff.length === 0 && (
+        {pag.paginated.length === 0 && (
           <div className="col-span-full text-center text-muted-foreground py-8">
             Hodim topilmadi
           </div>
         )}
       </div>
+      <TablePagination {...pag} />
     </div>
   );
 }

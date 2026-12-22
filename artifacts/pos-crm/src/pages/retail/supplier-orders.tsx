@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useTablePagination, TablePagination } from "@/components/table-pagination";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -138,6 +139,8 @@ export default function SupplierOrders() {
     return true;
   });
 
+  const pag = useTablePagination(filtered);
+
   const orderTotal = items.reduce((sum, it) => sum + Number(it.quantity) * Number(it.unitPrice), 0);
 
   if (loading) return <div className="flex items-center justify-center h-64"><div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" /></div>;
@@ -248,8 +251,9 @@ export default function SupplierOrders() {
           Buyurtmalar mavjud emas
         </CardContent></Card>
       ) : (
+        <>
         <div className="space-y-3">
-          {filtered.map(o => (
+          {pag.paginated.map(o => (
             <Card key={o.id}>
               <CardContent className="p-4">
                 <div className="flex items-start justify-between">
@@ -280,6 +284,8 @@ export default function SupplierOrders() {
             </Card>
           ))}
         </div>
+        <TablePagination {...pag} />
+        </>
       )}
     </div>
   );

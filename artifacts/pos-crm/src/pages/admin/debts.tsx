@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTablePagination, TablePagination } from "@/components/table-pagination";
 import {
   useListDebts,
   usePayDebt,
@@ -47,6 +48,8 @@ export default function AdminDebts() {
     const matchSearch = search.length === 0 || d.customerName.toLowerCase().includes(search.toLowerCase());
     return matchFilter && matchSearch;
   });
+
+  const pag = useTablePagination(filtered);
 
   const totalUnpaid = (debts ?? [])
     .filter((d) => d.status !== "paid")
@@ -177,8 +180,9 @@ export default function AdminDebts() {
           </CardContent>
         </Card>
       ) : (
+        <>
         <div className="space-y-2">
-          {filtered.map((d) => {
+          {pag.paginated.map((d) => {
             const remaining = d.remaining ?? d.amount;
             const pct = d.amount > 0 ? ((d.paidAmount ?? 0) / d.amount) * 100 : 0;
             return (
@@ -250,6 +254,8 @@ export default function AdminDebts() {
             );
           })}
         </div>
+        <TablePagination {...pag} />
+        </>
       )}
 
       {/* Pay Dialog */}
