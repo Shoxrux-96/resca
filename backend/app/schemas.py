@@ -1,9 +1,17 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import List, Optional, Literal, Dict, Any
+from typing import Generic, List, Optional, Literal, Dict, Any, TypeVar
 
 from pydantic import BaseModel, Field
+
+T = TypeVar("T")
+
+
+class ApiResponse(BaseModel, Generic[T]):
+    success: bool = True
+    data: T
+    message: Optional[str] = None
 
 
 class HealthStatus(BaseModel):
@@ -974,3 +982,137 @@ class InventoryBatchSchema(BaseModel):
     expiryDate: Optional[str] = None
     supplierOrderId: Optional[int] = None
     createdAt: datetime
+
+
+# ---------------------------------------------------------------------------
+# AI Analytics Schemas
+# ---------------------------------------------------------------------------
+
+class AiForecastDay(BaseModel):
+    date: str
+    predictedTotal: float
+    predictedCount: int
+
+
+class AiSalesForecast(BaseModel):
+    historicalDays: int
+    avgDailySales: float
+    avgDailyOrders: float
+    weekGrowthPct: float
+    trend: Literal["up", "down", "stable"]
+    nextWeekForecast: float
+    forecast: List[AiForecastDay]
+    history: List[Dict[str, Any]]
+
+
+class AiSmartReport(BaseModel):
+    period: Literal["daily", "weekly", "monthly"]
+    label: str
+    totalRevenue: float
+    orderCount: int
+    avgCheck: float
+    paymentBreakdown: Dict[str, float]
+    topProducts: List[Dict[str, Any]]
+    bottomProducts: List[Dict[str, Any]]
+    recommendations: List[str]
+
+
+class AiProductPrediction(BaseModel):
+    productId: int
+    productName: str
+    firstHalfQty: float
+    secondHalfQty: float
+    growthPct: float
+    category: Literal["talab_yuqori", "talab_past", "stabil"]
+    prediction: str
+    stockStatus: Optional[str] = None
+
+
+class AiDemandPrediction(BaseModel):
+    analyzedDays: int
+    totalProducts: int
+    highDemandCount: int
+    lowStockCount: int
+    predictions: List[AiProductPrediction]
+    alerts: Dict[str, List[AiProductPrediction]]
+
+
+class AiInventoryItem(BaseModel):
+    id: int
+    name: str
+    category: str
+    unit: str
+    currentQty: float
+    minQty: float
+    optimalMinQty: float
+    monthlyUsage: float
+    dailyUsage: float
+    daysLeft: Optional[int] = None
+    status: Literal["tugagan", "kritik", "ogohlantirish", "yaxshi"]
+    suggestedOrderQty: float
+    expiryDate: Optional[str] = None
+    daysToExpiry: Optional[int] = None
+    expiryAlert: Optional[bool] = None
+
+
+class AiOrderSuggestion(BaseModel):
+    itemId: int
+    name: str
+    unit: str
+    suggestedQty: float
+    reason: str
+
+
+class AiInventoryAnalysis(BaseModel):
+    totalItems: int
+    criticalCount: int
+    orderSuggestionsCount: int
+    recommendations: List[str]
+    items: List[AiInventoryItem]
+    criticalAlerts: List[AiInventoryItem]
+    orderSuggestions: List[AiOrderSuggestion]
+
+
+class AiRecipeIngredient(BaseModel):
+    name: str
+    required: float
+    available: float
+    unit: str
+    sufficient: bool
+    portionsAvailable: Optional[int] = None
+
+
+class AiRecipeSuggestion(BaseModel):
+    productId: int
+    productName: str
+    category: str
+    price: float
+    canMake: bool
+    maxPortions: int
+    ingredients: List[AiRecipeIngredient]
+
+
+class AiRecipeAnalysis(BaseModel):
+    totalRecipes: int
+    canMakeCount: int
+    cannotMakeCount: int
+    recommendations: List[str]
+    suggestions: List[AiRecipeSuggestion]
+
+
+class AiFeatures(BaseModel):
+    salesForecast: bool = True
+    smartReports: bool = True
+    demandPrediction: bool = True
+    inventoryAi: bool = True
+    recipeAi: bool = True
+
+
+class AiDashboard(BaseModel):
+    salesTrend: Literal["up", "down", "stable"]
+    weekGrowthPct: float
+    avgDailySales: float
+    avgDailyOrders: float
+    inventoryCritical: int
+    last7Days: List[Dict[str, Any]]
+    features: AiFeatures

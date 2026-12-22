@@ -31,6 +31,7 @@ import AdminInventory from "@/pages/admin/inventory";
 import AdminSettings from "@/pages/admin/settings";
 import AdminExpenses from "@/pages/admin/expenses";
 import AdminRevenue from "@/pages/admin/revenue";
+import AiAnalytics from "@/pages/admin/ai-analytics";
 
 import WaiterTables from "@/pages/waiter/tables";
 import WaiterOrders from "@/pages/waiter/orders";
@@ -157,6 +158,7 @@ function Router() {
       <Route path="/admin/expenses" component={() => <ProtectedRoute component={AdminExpenses} roles={["admin", "kassir"]} />} />
       <Route path="/admin/revenue" component={() => <ProtectedRoute component={AdminRevenue} roles={["admin", "kassir"]} />} />
       <Route path="/admin/settings" component={() => <ProtectedRoute component={AdminSettings} roles={["admin"]} />} />
+      <Route path="/admin/ai-analytics" component={() => <ProtectedRoute component={AiAnalytics} roles={["owner", "admin", "shop_admin"]} />} />
 
       {/* Kassir routes (kassir uses admin routes via sidebar now) */}
 

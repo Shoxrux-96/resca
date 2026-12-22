@@ -1,0 +1,56 @@
+"""API routers package — all endpoints organized by domain."""
+from __future__ import annotations
+
+from fastapi import APIRouter
+
+from . import (
+    ai_analytics,
+    auth,
+    websocket as ws_router,
+    customers,
+    debts,
+    expenses,
+    health,
+    inventory,
+    online_orders,
+    orders,
+    owner,
+    products,
+    public,
+    push,
+    reports,
+    retail,
+    rooms,
+    settings,
+    staff,
+    tariffs,
+    telegram,
+    users,
+    venues,
+)
+
+ALL_ROUTERS: list[APIRouter] = [
+    health.router,
+    auth.router,
+    venues.router,
+    staff.router,
+    products.router,
+    orders.router,
+    customers.router,
+    debts.router,
+    reports.router,
+    rooms.router,
+    inventory.router,
+    settings.router,
+    expenses.router,
+    online_orders.router,
+    telegram.router,
+    owner.router,
+    tariffs.router,
+    push.router,
+    public.router,
+    retail.router,
+    users.router,
+    ai_analytics.router,
+    ws_router.router,
+]

@@ -11,7 +11,7 @@ import {
   Receipt, LogOut, DoorOpen, BarChart3, Table2, Menu, X,
   ChefHat, Truck, Wallet, Warehouse, Settings2,
   TrendingDown, TrendingUp, UtensilsCrossed, Globe, ClipboardList,
-  CreditCard, Building2, FileBarChart, Camera, BookOpen, User,
+  CreditCard, Building2, FileBarChart, Camera, BookOpen, User, Brain,
 } from "lucide-react";
 
 export function Layout({ children }: { children: React.ReactNode }) {
@@ -29,6 +29,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     { href: "/owner/tariff", label: "Tarif reja", icon: Building2, setting: undefined },
     { href: "/owner/payments", label: "To'lovlar", icon: CreditCard, setting: undefined },
     { href: "/owner/reports", label: "Hisobot", icon: FileBarChart, setting: undefined },
+    { href: "/admin/ai-analytics", label: "AI Analytics", icon: Brain, setting: undefined },
   ];
 
   useEffect(() => { setSidebarOpen(false); }, [location]);
@@ -71,6 +72,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     { href: "/admin/revenue", label: "Daromad & Foyda", icon: TrendingUp, setting: undefined },
     { href: "/admin/report", label: "Sotuvlar Hisobot", icon: BarChart3, setting: undefined },
     { href: "/admin/staff", label: "Hodimlar", icon: Users, setting: undefined },
+    { href: "/admin/ai-analytics", label: "AI Analytics", icon: Brain, setting: undefined },
     { href: "/admin/settings", label: "Funksiyalar", icon: Settings2, setting: undefined },
   ];
 
@@ -117,6 +119,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     { href: "/retail/scan-product", label: "Rasm orqali", icon: Camera, setting: undefined },
     { href: "/retail/reports", label: "Hisobotlar", icon: BarChart3, setting: undefined },
     { href: "/retail/staff", label: "Hodimlar", icon: Users, setting: undefined },
+    { href: "/admin/ai-analytics", label: "AI Analytics", icon: Brain, setting: undefined },
     { href: "/retail/settings", label: "Sozlamalar", icon: Settings2, setting: undefined },
   ];
 
