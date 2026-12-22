@@ -8,6 +8,8 @@ import { Layout } from "@/components/layout";
 import NotFound from "@/pages/not-found";
 import Login from "@/pages/login";
 import Home from "@/pages/home";
+import Pricing from "@/pages/pricing";
+import Contact from "@/pages/contact";
 
 import OwnerDashboard from "@/pages/owner/dashboard";
 import OwnerVenues from "@/pages/owner/venues";
@@ -121,6 +123,8 @@ function Router() {
     <Switch>
       <Route path="/" component={Home} />
       <Route path="/login" component={Login} />
+      <Route path="/pricing" component={Pricing} />
+      <Route path="/contact" component={Contact} />
 
       {/* Public routes */}
       <Route path="/menu/:venueName" component={MenuPage} />
