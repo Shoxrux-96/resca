@@ -130,11 +130,16 @@ class VenueStats(BaseModel):
 class ProductBase(BaseModel):
     name: str
     price: float
+    costPrice: Optional[float] = 0
     category: str
     description: Optional[str] = None
     imageUrl: Optional[str] = None
     barcode: Optional[str] = None
     stock: Optional[int] = None
+    unit: Optional[str] = "dona"
+    packUnit: Optional[str] = None
+    packSize: Optional[float] = 1
+    expiryDate: Optional[str] = None
     isAvailable: Optional[bool] = True
 
 
@@ -145,11 +150,16 @@ class ProductInput(ProductBase):
 class ProductUpdate(BaseModel):
     name: Optional[str] = None
     price: Optional[float] = None
+    costPrice: Optional[float] = None
     category: Optional[str] = None
     description: Optional[str] = None
     imageUrl: Optional[str] = None
     barcode: Optional[str] = None
     stock: Optional[int] = None
+    unit: Optional[str] = None
+    packUnit: Optional[str] = None
+    packSize: Optional[float] = None
+    expiryDate: Optional[str] = None
     isAvailable: Optional[bool] = None
 
 

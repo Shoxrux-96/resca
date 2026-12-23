@@ -132,6 +132,21 @@ def _ensure_schema_migrations() -> None:
     if "barcode" not in prod_columns:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE products ADD COLUMN barcode VARCHAR"))
+    if "cost_price" not in prod_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE products ADD COLUMN cost_price NUMERIC(12,2) DEFAULT 0"))
+    if "unit" not in prod_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE products ADD COLUMN unit VARCHAR DEFAULT 'dona'"))
+    if "pack_unit" not in prod_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE products ADD COLUMN pack_unit VARCHAR"))
+    if "pack_size" not in prod_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE products ADD COLUMN pack_size NUMERIC(12,3) DEFAULT 1"))
+    if "expiry_date" not in prod_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE products ADD COLUMN expiry_date DATE"))
     user_columns = {col["name"] for col in inspector.get_columns("users")}
     if "phone" not in user_columns:
         with engine.begin() as conn:

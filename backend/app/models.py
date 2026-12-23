@@ -90,11 +90,16 @@ class Product(Base):
     venue_id: Mapped[int] = mapped_column("venue_id", Integer, nullable=False)
     name: Mapped[str] = mapped_column(Text, nullable=False)
     price: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    cost_price: Mapped[float] = mapped_column("cost_price", Numeric(12, 2), nullable=False, default=0)
     category: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     image_url: Mapped[str | None] = mapped_column("image_url", Text, nullable=True)
     barcode: Mapped[str | None] = mapped_column("barcode", String, nullable=True)
     stock: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    unit: Mapped[str] = mapped_column("unit", String, nullable=False, default="dona")
+    pack_unit: Mapped[str | None] = mapped_column("pack_unit", String, nullable=True)
+    pack_size: Mapped[float] = mapped_column("pack_size", Numeric(12, 3), nullable=False, default=1)
+    expiry_date: Mapped[datetime | None] = mapped_column("expiry_date", Date, nullable=True)
     is_available: Mapped[bool] = mapped_column("is_available", Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(
         "created_at",

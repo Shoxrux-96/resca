@@ -49,11 +49,16 @@ async def create_product(
         venue_id=venueId,
         name=payload.name,
         price=payload.price,
+        cost_price=payload.costPrice or 0,
         category=payload.category,
         description=payload.description,
         image_url=payload.imageUrl,
         barcode=payload.barcode,
         stock=payload.stock,
+        unit=payload.unit or "dona",
+        pack_unit=payload.packUnit,
+        pack_size=payload.packSize or 1,
+        expiry_date=payload.expiryDate,
         is_available=bool(payload.isAvailable) if payload.isAvailable is not None else True,
     )
     db.add(p)
@@ -85,6 +90,14 @@ async def update_product(
         patch["image_url"] = patch.pop("imageUrl")
     if "isAvailable" in patch:
         patch["is_available"] = patch.pop("isAvailable")
+    if "costPrice" in patch:
+        patch["cost_price"] = patch.pop("costPrice")
+    if "packUnit" in patch:
+        patch["pack_unit"] = patch.pop("packUnit")
+    if "packSize" in patch:
+        patch["pack_size"] = patch.pop("packSize")
+    if "expiryDate" in patch:
+        patch["expiry_date"] = patch.pop("expiryDate")
     old_price = float(p.price)
     for k, val in patch.items():
         setattr(p, k, val)
