@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import logging
+import secrets
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -7,7 +10,13 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     DATABASE_URL: str = "sqlite:///./dev.db"
+    # Kesh va jarayonlar orasidagi jonli signal. Bo'sh bo'lsa, server bitta jarayonda keshsiz ishlaydi
+    REDIS_URL: str = ""
+    WEB_CONCURRENCY: int = 1  # server jarayonlari soni
+    DB_CONNECTIONS: int = 80  # hamma jarayonlar uchun jami (Postgres standart chegarasi 100)
     JWT_SECRET: str = "change-me"
+    # Faqat birinchi ishga tushishda, owner hali yo'q bo'lsa ishlatiladi
+    OWNER_PASSWORD: str = ""
     JWT_ALG: str = "HS256"
     JWT_EXPIRES_MINUTES: int = 60 * 24 * 7
     CORS_ORIGINS: str = "*"
@@ -25,4 +34,12 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+# Standart kalit kodda ochiq turadi: u bilan istalgan odam owner tokenini yasay oladi.
+# Kalit berilmagan bo'lsa vaqtinchalik tasodifiy kalit ishlatiladi (har restartda qayta login kerak bo'ladi).
+if settings.JWT_SECRET in ("", "change-me"):
+    logging.getLogger("uvicorn.error").warning(
+        "JWT_SECRET sozlanmagan: vaqtinchalik kalit ishlatilmoqda. backend/.env ga JWT_SECRET yozing."
+    )
+    settings.JWT_SECRET = secrets.token_urlsafe(48)
 

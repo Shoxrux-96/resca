@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 
-from fastapi import APIRouter, Depends, HTTPException, status, Response
+from fastapi import Depends, HTTPException, status, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import auth, models, schemas
+from ..routing import APIRouter
 from ..db import get_db
+from ..settings import settings
 from ..helpers import send_push_notification
 
 router = APIRouter(tags=["Push Notifications"])

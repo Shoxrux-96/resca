@@ -1,12 +1,15 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from decimal import Decimal
 
 from sqlalchemy import (
+    UniqueConstraint,
     BigInteger,
     Boolean,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     Numeric,
@@ -28,9 +31,10 @@ class User(Base):
     username: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column("password_hash", Text, nullable=False)
     name: Mapped[str | None] = mapped_column(Text, nullable=True)
-    role: Mapped[str] = mapped_column(String, nullable=False, default="admin")  # owner|admin|kassir|waiter|oshpaz|dastavkachi|shop_admin|shop_kassir|warehouse_manager|warehouse_delivery|shop_worker
+    role: Mapped[str] = mapped_column(String, nullable=False, default="admin")  # owner|admin|kassir|waiter|oshpaz|dastavkachi|shop_admin|shop_kassir|warehouse_manager|warehouse_delivery|shop_worker|supplier
     phone: Mapped[str | None] = mapped_column("phone", Text, nullable=True)
     venue_id: Mapped[int | None] = mapped_column("venue_id", Integer, nullable=True)
+    salary: Mapped[float | None] = mapped_column("salary", Float, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         "created_at",
         DateTime(timezone=True),
@@ -83,6 +87,27 @@ class Venue(Base):
     )
 
 
+class PromoCode(Base):
+    __tablename__ = "promo_codes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    venue_id: Mapped[int] = mapped_column("venue_id", Integer, nullable=False)
+    code: Mapped[str] = mapped_column(String, nullable=False)
+    discount_percent: Mapped[float] = mapped_column("discount_percent", Float, nullable=False, default=0)
+    discount_amount: Mapped[float] = mapped_column("discount_amount", Float, nullable=False, default=0)
+    min_order: Mapped[float] = mapped_column("min_order", Float, nullable=False, default=0)
+    max_uses: Mapped[int] = mapped_column("max_uses", Integer, nullable=False, default=0)
+    used_count: Mapped[int] = mapped_column("used_count", Integer, nullable=False, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    start_date: Mapped[str | None] = mapped_column(String, nullable=True)
+    end_date: Mapped[str | None] = mapped_column(String, nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        "created_at", DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc), server_default=func.now(),
+    )
+
+
 class Product(Base):
     __tablename__ = "products"
 
@@ -95,11 +120,19 @@ class Product(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     image_url: Mapped[str | None] = mapped_column("image_url", Text, nullable=True)
     barcode: Mapped[str | None] = mapped_column("barcode", String, nullable=True)
-    stock: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    stock: Mapped[float | None] = mapped_column("stock", Numeric(18, 7), nullable=True)
     unit: Mapped[str] = mapped_column("unit", String, nullable=False, default="dona")
     pack_unit: Mapped[str | None] = mapped_column("pack_unit", String, nullable=True)
     pack_size: Mapped[float] = mapped_column("pack_size", Numeric(12, 3), nullable=False, default=1)
+    pack_price: Mapped[float | None] = mapped_column("pack_price", Numeric(14, 2), nullable=True)
     expiry_date: Mapped[datetime | None] = mapped_column("expiry_date", Date, nullable=True)
+    is_scale: Mapped[bool] = mapped_column("is_scale", Boolean, nullable=False, default=False)
+    # Kim qo'shgani: hodimning shaxsiy hisoboti uchun. NULL = bu ustundan oldin qo'shilgan
+    created_by: Mapped[int | None] = mapped_column("created_by", Integer, nullable=True, index=True)
+    manufacturer: Mapped[str | None] = mapped_column(String, nullable=True)
+    country: Mapped[str | None] = mapped_column(String, nullable=True)
+    production_date: Mapped[datetime | None] = mapped_column(Date, nullable=True)
+    lot_number: Mapped[str | None] = mapped_column(String, nullable=True)
     is_available: Mapped[bool] = mapped_column("is_available", Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(
         "created_at",
@@ -116,6 +149,8 @@ class Customer(Base):
     venue_id: Mapped[int] = mapped_column("venue_id", Integer, nullable=False)
     name: Mapped[str] = mapped_column(Text, nullable=False)
     phone: Mapped[str | None] = mapped_column(Text, nullable=True)
+    address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         "created_at",
         DateTime(timezone=True),
@@ -197,6 +232,16 @@ class Order(Base):
     status: Mapped[str] = mapped_column(String, nullable=False, default="completed")  # open|preparing|ready|completed|debt|cancelled
     source: Mapped[str] = mapped_column(String, nullable=False, default="pos")  # pos|online
     waiter_closed: Mapped[bool] = mapped_column("waiter_closed", Boolean, nullable=False, default=False)
+    cashier_id: Mapped[int | None] = mapped_column("cashier_id", Integer, nullable=True)
+    cashier_name: Mapped[str | None] = mapped_column("cashier_name", String, nullable=True)
+    discount_amount: Mapped[float] = mapped_column("discount_amount", Numeric(12, 2), nullable=False, default=0)
+    promo_code: Mapped[str | None] = mapped_column("promo_code", String, nullable=True)
+    cash_amount: Mapped[float | None] = mapped_column("cash_amount", Numeric(12, 2), nullable=True)
+    card_amount: Mapped[float | None] = mapped_column("card_amount", Numeric(12, 2), nullable=True)
+    transfer_amount: Mapped[float | None] = mapped_column("transfer_amount", Numeric(12, 2), nullable=True)
+    debt_amount: Mapped[float | None] = mapped_column("debt_amount", Numeric(12, 2), nullable=True)
+    debt_customer_name: Mapped[str | None] = mapped_column("debt_customer_name", String, nullable=True)
+    debt_customer_phone: Mapped[str | None] = mapped_column("debt_customer_phone", String, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         "created_at",
@@ -226,10 +271,14 @@ class OrderItem(Base):
     order_id: Mapped[int] = mapped_column("order_id", ForeignKey("orders.id"), nullable=False)
     product_id: Mapped[int] = mapped_column("product_id", Integer, nullable=False)
     product_name: Mapped[str] = mapped_column("product_name", Text, nullable=False)
-    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    quantity: Mapped[float] = mapped_column("quantity", Numeric(18, 7, asdecimal=False), nullable=False)
     unit_price: Mapped[float] = mapped_column("unit_price", Numeric(12, 2), nullable=False)
     discount_pct: Mapped[float] = mapped_column("discount_pct", Numeric(5, 2), nullable=False, default=0)
     total: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    # Sotuv paytidagi tannarx (1 birlik uchun); NULL = tannarx kiritilmagan
+    cost_price: Mapped[float | None] = mapped_column("cost_price", Numeric(12, 2), nullable=True)
+    # Qatorning umumiy tannarxi (partiyalar bo'yicha aniq); eski sotuvlarda NULL
+    cost_total: Mapped[float | None] = mapped_column("cost_total", Numeric(24, 7), nullable=True)
     batch_number: Mapped[int | None] = mapped_column("batch_number", Integer, nullable=True, default=None)
     item_status: Mapped[str] = mapped_column("item_status", String, nullable=False, default="draft")
 
@@ -252,6 +301,28 @@ class Debt(Base):
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         server_default=func.now(),
+    )
+
+
+class DebtPayment(Base):
+    """Qarz to'lovi: kim (kassir), qachon, qaysi mijozdan, qancha undirgan."""
+    __tablename__ = "debt_payments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    venue_id: Mapped[int] = mapped_column("venue_id", Integer, nullable=False, index=True)
+    customer_id: Mapped[int] = mapped_column("customer_id", Integer, nullable=False)
+    # Ismlar nusxasi: mijoz yoki hodim o'chirilsa ham tarix saqlanadi
+    customer_name: Mapped[str | None] = mapped_column("customer_name", Text, nullable=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    method: Mapped[str | None] = mapped_column(String, nullable=True)  # cash|card|transfer
+    user_id: Mapped[int | None] = mapped_column("user_id", Integer, nullable=True)
+    user_name: Mapped[str | None] = mapped_column("user_name", Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        "created_at",
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        server_default=func.now(),
+        index=True,
     )
 
 
@@ -424,6 +495,7 @@ class OnlineOrder(Base):
     chef_id: Mapped[int | None] = mapped_column("chef_id", Integer, nullable=True)  # oshpaz user_id (who started preparing)
     courier_id: Mapped[int | None] = mapped_column("courier_id", Integer, nullable=True)
     pos_order_id: Mapped[int | None] = mapped_column("pos_order_id", Integer, nullable=True)
+    source: Mapped[str] = mapped_column(String, nullable=False, default="online", server_default="online")  # online|phone (xodim yozgan)
     created_at: Mapped[datetime] = mapped_column(
         "created_at",
         DateTime(timezone=True),
@@ -543,6 +615,8 @@ class Supplier(Base):
     address: Mapped[str | None] = mapped_column(Text, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # Ta'minotchining kirish akkaunti (role=supplier). Bitta akkaunt bir nechta do'konga bog'lanishi mumkin
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(
         "created_at",
         DateTime(timezone=True),
@@ -570,18 +644,35 @@ class PriceHistory(Base):
     product: Mapped["Product"] = relationship()
 
 
+class AiAdvice(Base):
+    """AI yozgan maslahat: korxona, davr va kun bo'yicha bitta."""
+    __tablename__ = "ai_advice"
+    __table_args__ = (UniqueConstraint("venue_id", "period", "day"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    venue_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    period: Mapped[str] = mapped_column(String, nullable=False)
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class SupplierOrder(Base):
     """Ta'minotchidan buyurtma (kirim)."""
     __tablename__ = "supplier_orders"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     venue_id: Mapped[int] = mapped_column("venue_id", Integer, nullable=False)
-    supplier_id: Mapped[int] = mapped_column("supplier_id", ForeignKey("suppliers.id"), nullable=False)
+    # Yuk xatida ta'minotchi ro'yxatdan tanlanmay, qo'lda yozilgan bo'lsa NULL
+    supplier_id: Mapped[int | None] = mapped_column("supplier_id", ForeignKey("suppliers.id"), nullable=True)
     status: Mapped[str] = mapped_column(String, nullable=False, default="pending")  # pending|received|cancelled
     total_amount: Mapped[float] = mapped_column("total_amount", Numeric(12, 2), nullable=False, default=0)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     received_at: Mapped[datetime | None] = mapped_column("received_at", DateTime(timezone=True), nullable=True)
     created_by: Mapped[int | None] = mapped_column("created_by", Integer, nullable=True)
+    # Ta'minotchi o'z kabinetidan yuborgan: do'kon tasdiqlamaguncha taklif, xolos
+    from_supplier: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    cancel_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         "created_at",
         DateTime(timezone=True),
@@ -589,11 +680,83 @@ class SupplierOrder(Base):
         server_default=func.now(),
     )
 
-    supplier: Mapped["Supplier"] = relationship()
+    supplier: Mapped["Supplier | None"] = relationship()
     items: Mapped[list["SupplierOrderItem"]] = relationship(
         back_populates="supplier_order",
         cascade="all, delete-orphan",
+        order_by="SupplierOrderItem.id",
     )
+    waybill: Mapped["Waybill | None"] = relationship(
+        back_populates="supplier_order",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
+
+
+class Waybill(Base):
+    """Yuk xati (накладная): ta'minotchi buyurtmasining hujjati."""
+    __tablename__ = "waybills"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    venue_id: Mapped[int] = mapped_column("venue_id", Integer, nullable=False)
+    supplier_order_id: Mapped[int] = mapped_column("supplier_order_id", ForeignKey("supplier_orders.id"), unique=True, nullable=False)
+    number: Mapped[str] = mapped_column(String, nullable=False)
+    # Raqam butun son bo'lsa shu yerda ham turadi: keyingi raqam shundan olinadi
+    seq: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    doc_date: Mapped[date] = mapped_column("doc_date", Date, nullable=False)
+    from_name: Mapped[str] = mapped_column("from_name", Text, nullable=False)
+    to_name: Mapped[str] = mapped_column("to_name", Text, nullable=False)
+    released_by: Mapped[str | None] = mapped_column("released_by", Text, nullable=True)
+    received_by: Mapped[str | None] = mapped_column("received_by", Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        "created_at",
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        server_default=func.now(),
+    )
+
+    supplier_order: Mapped["SupplierOrder"] = relationship(back_populates="waybill")
+
+
+class ProductBatch(Base):
+    """Do'kon mahsulotining bitta kirimi (partiya): o'z tan narxi va qolgan miqdori bilan. app/batches.py"""
+    __tablename__ = "product_batches"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    venue_id: Mapped[int] = mapped_column("venue_id", Integer, nullable=False)
+    product_id: Mapped[int] = mapped_column("product_id", ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True)
+    supplier_order_id: Mapped[int | None] = mapped_column("supplier_order_id", ForeignKey("supplier_orders.id", ondelete="SET NULL"), nullable=True)
+    # opening = partiyalar joriy qilinganda bor edi, manual = qo'lda kiritilgan, supplier = buyurtma
+    source: Mapped[str] = mapped_column(String, nullable=False)
+    quantity: Mapped[float] = mapped_column("quantity", Numeric(18, 7), nullable=False)
+    remaining: Mapped[float] = mapped_column("remaining", Numeric(18, 7), nullable=False)
+    # NULL bo'lsa ko'rsatishda avtomatik raqam ishlatiladi (batches.lot_label)
+    lot_number: Mapped[str | None] = mapped_column(String, nullable=True)
+    expiry_date: Mapped[datetime | None] = mapped_column(Date, nullable=True)
+    # Telefondan kirim qayta yuborilsa, qoldiq ikki marta oshmasin
+    request_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Asosiy birlik uchun; NULL = tan narxi kiritilmagan
+    unit_cost: Mapped[float | None] = mapped_column("unit_cost", Numeric(20, 7), nullable=True)
+    # Kim qo'shgani: hodimning shaxsiy hisoboti uchun. NULL = bu ustundan oldin qo'shilgan
+    created_by: Mapped[int | None] = mapped_column("created_by", Integer, nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        "created_at",
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        server_default=func.now(),
+    )
+
+
+class BatchSale(Base):
+    """Bitta sotuv qatorining bitta partiyadan olgan qismi: partiya bo'yicha foyda shundan hisoblanadi."""
+    __tablename__ = "batch_sales"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("product_batches.id", ondelete="CASCADE"), nullable=False, index=True)
+    order_item_id: Mapped[int] = mapped_column(ForeignKey("order_items.id", ondelete="CASCADE"), nullable=False, index=True)
+    quantity: Mapped[float] = mapped_column(Numeric(18, 7), nullable=False)
+    revenue: Mapped[float] = mapped_column(Numeric(24, 7), nullable=False)
+    cost: Mapped[float | None] = mapped_column(Numeric(24, 7), nullable=True)
 
 
 class SupplierOrderItem(Base):
@@ -602,13 +765,21 @@ class SupplierOrderItem(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     supplier_order_id: Mapped[int] = mapped_column("supplier_order_id", ForeignKey("supplier_orders.id"), nullable=False)
-    inventory_item_id: Mapped[int] = mapped_column("inventory_item_id", ForeignKey("inventory_items.id"), nullable=False)
-    quantity: Mapped[float] = mapped_column("quantity", Numeric(12, 3), nullable=False)
+    # Do'kon qoldig'i products jadvalida yuritiladi; inventory_item_id eski ombor yozuvlari uchun
+    product_id: Mapped[int | None] = mapped_column("product_id", ForeignKey("products.id", ondelete="SET NULL"), nullable=True)
+    product_name: Mapped[str | None] = mapped_column("product_name", String, nullable=True)
+    inventory_item_id: Mapped[int | None] = mapped_column("inventory_item_id", ForeignKey("inventory_items.id"), nullable=True)
+    unit: Mapped[str | None] = mapped_column(String, nullable=True)
+    # 1 hujjat birligida nechta asosiy birlik bor (qadoqda kelsa pack_size)
+    unit_size: Mapped[float] = mapped_column("unit_size", Numeric(12, 3), nullable=False, default=1, server_default="1")
+    quantity: Mapped[float] = mapped_column("quantity", Numeric(18, 7), nullable=False)
     unit_price: Mapped[float] = mapped_column("unit_price", Numeric(12, 2), nullable=False)
     total: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    barcode: Mapped[str | None] = mapped_column(String, nullable=True)
+    expiry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     supplier_order: Mapped["SupplierOrder"] = relationship(back_populates="items")
-    inventory_item: Mapped["InventoryItem"] = relationship()
+    inventory_item: Mapped["InventoryItem | None"] = relationship()
 
 
 class InventoryBatch(Base):

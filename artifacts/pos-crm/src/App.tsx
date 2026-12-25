@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { connectLive, subscribeLive } from "@/lib/live";
 import { Switch, Route, Router as WouterRouter, Redirect } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -44,22 +46,32 @@ import KassirDashboard from "@/pages/kassir/dashboard";
 import DastavkachiOrders from "@/pages/dastavkachi/orders";
 import OnlineOrdersPage from "@/pages/online-orders";
 import TelegramMenu from "@/pages/tg-menu";
+import ShopOrder from "@/pages/shop-order";
+import CustomerOrders from "@/pages/retail/customer-orders";
 
 import RetailDashboard from "@/pages/retail/dashboard";
+import CashierPanel from "@/pages/retail/cashier";
+import WarehousePanel from "@/pages/retail/warehouse";
+import CourierPanel from "@/pages/retail/courier";
+import WorkerPanel from "@/pages/retail/worker";
+import MyReport from "@/pages/retail/my-report";
 import RetailPos from "@/pages/retail/pos";
 import RetailProducts from "@/pages/retail/products";
 import RetailInventory from "@/pages/retail/inventory";
+import RetailDailySales from "@/pages/retail/daily-sales";
 import RetailSuppliers from "@/pages/retail/suppliers";
 import RetailReports from "@/pages/retail/reports";
 import RetailStaff from "@/pages/retail/staff";
 import RetailSettings from "@/pages/retail/settings";
-import ScanProduct from "@/pages/retail/scan-product";
 import SupplierOrders from "@/pages/retail/supplier-orders";
-import RetailCustomers from "@/pages/retail/customers";
 import RetailDebts from "@/pages/retail/debts";
 import RetailAiAnalytics from "@/pages/retail/ai-analytics";
 import RetailExpenses from "@/pages/retail/expenses";
 import PriceHistory from "@/pages/retail/price-history";
+import SupplierDashboard from "@/pages/supplier/dashboard";
+import SupplierShops from "@/pages/supplier/shops";
+import SupplierWaybills from "@/pages/supplier/waybills";
+import SupplierReports from "@/pages/supplier/reports";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -73,7 +85,7 @@ const queryClient = new QueryClient({
 });
 
 type AppRole = "owner" | "admin" | "kassir" | "waiter" | "oshpaz" | "dastavkachi"
-  | "shop_admin" | "shop_kassir" | "warehouse_manager" | "warehouse_delivery" | "shop_worker";
+  | "shop_admin" | "shop_kassir" | "warehouse_manager" | "warehouse_delivery" | "shop_worker" | "supplier";
 
 const ROLE_HOME: Record<AppRole, string> = {
   owner: "/owner/dashboard",
@@ -83,10 +95,11 @@ const ROLE_HOME: Record<AppRole, string> = {
   oshpaz: "/oshpaz/orders",
   dastavkachi: "/dastavkachi/orders",
   shop_admin: "/retail/dashboard",
-  shop_kassir: "/retail/pos",
-  warehouse_manager: "/retail/inventory",
-  warehouse_delivery: "/retail/inventory",
-  shop_worker: "/retail/pos",
+  shop_kassir: "/retail/cashier",
+  warehouse_manager: "/retail/warehouse",
+  warehouse_delivery: "/retail/courier",
+  shop_worker: "/retail/worker",
+  supplier: "/supplier/dashboard",
 };
 
 function ProtectedRoute({
@@ -132,6 +145,7 @@ function Router() {
       {/* Public routes */}
       <Route path="/menu/:venueName" component={MenuPage} />
       <Route path="/tg-menu/:venueId" component={TelegramMenu} />
+      <Route path="/shop/:shopId" component={ShopOrder} />
 
       {/* Online Orders — admin/kassir/oshpaz/dastavkachi */}
       <Route path="/admin/online-orders" component={() => <ProtectedRoute component={OnlineOrdersPage} roles={["admin", "owner", "kassir"]} />} />
@@ -179,25 +193,44 @@ function Router() {
       <Route path="/dastavkachi/orders" component={() => <ProtectedRoute component={DastavkachiOrders} roles={["dastavkachi", "admin", "kassir"]} />} />
 
       {/* Retail routes */}
-      <Route path="/retail/dashboard" component={() => <ProtectedRoute component={RetailDashboard} roles={["shop_admin", "shop_kassir", "warehouse_manager", "warehouse_delivery"]} />} />
+      <Route path="/retail/dashboard" component={() => <ProtectedRoute component={RetailDashboard} roles={["shop_admin"]} />} />
+      <Route path="/retail/cashier" component={() => <ProtectedRoute component={CashierPanel} roles={["shop_kassir"]} />} />
+      <Route path="/retail/courier" component={() => <ProtectedRoute component={CourierPanel} roles={["warehouse_delivery"]} />} />
+      <Route path="/retail/worker" component={() => <ProtectedRoute component={WorkerPanel} roles={["shop_worker"]} />} />
+      <Route path="/retail/my-report" component={() => <ProtectedRoute component={MyReport} roles={["warehouse_delivery", "shop_worker"]} />} />
+      <Route path="/retail/warehouse" component={() => <ProtectedRoute component={WarehousePanel} roles={["warehouse_manager"]} />} />
       <Route path="/retail/pos" component={() => <ProtectedRoute component={RetailPos} roles={["shop_admin", "shop_kassir"]} />} />
-      <Route path="/retail/products" component={() => <ProtectedRoute component={RetailProducts} roles={["shop_admin", "shop_kassir"]} />} />
-      <Route path="/retail/inventory" component={() => <ProtectedRoute component={RetailInventory} roles={["shop_admin", "warehouse_manager", "warehouse_delivery"]} />} />
-      <Route path="/retail/suppliers" component={() => <ProtectedRoute component={RetailSuppliers} roles={["shop_admin", "warehouse_manager", "warehouse_delivery"]} />} />
+      <Route path="/retail/products" component={() => <ProtectedRoute component={RetailProducts} roles={["shop_admin", "shop_kassir", "warehouse_manager", "warehouse_delivery", "shop_worker"]} />} />
+      <Route path="/retail/inventory" component={() => <ProtectedRoute component={RetailInventory} roles={["shop_admin", "warehouse_manager"]} />} />
+      <Route path="/retail/daily-sales" component={() => <ProtectedRoute component={RetailDailySales} roles={["shop_admin", "shop_kassir"]} />} />
+      <Route path="/retail/suppliers" component={() => <ProtectedRoute component={RetailSuppliers} roles={["shop_admin", "warehouse_manager"]} />} />
       <Route path="/retail/reports" component={() => <ProtectedRoute component={RetailReports} roles={["shop_admin"]} />} />
       <Route path="/retail/staff" component={() => <ProtectedRoute component={RetailStaff} roles={["shop_admin"]} />} />
       <Route path="/retail/ai-analytics" component={() => <ProtectedRoute component={RetailAiAnalytics} roles={["owner", "shop_admin"]} />} />
       <Route path="/retail/settings" component={() => <ProtectedRoute component={RetailSettings} roles={["shop_admin"]} />} />
-      <Route path="/retail/scan-product" component={() => <ProtectedRoute component={ScanProduct} roles={["shop_admin", "shop_kassir", "warehouse_manager", "warehouse_delivery"]} />} />
-      <Route path="/retail/supplier-orders" component={() => <ProtectedRoute component={SupplierOrders} roles={["shop_admin", "warehouse_manager", "warehouse_delivery"]} />} />
-      <Route path="/retail/customers" component={() => <ProtectedRoute component={RetailCustomers} roles={["shop_admin", "shop_kassir"]} />} />
-      <Route path="/retail/debts" component={() => <ProtectedRoute component={RetailDebts} roles={["shop_admin"]} />} />
+      <Route path="/retail/supplier-orders" component={() => <ProtectedRoute component={SupplierOrders} roles={["shop_admin", "shop_kassir", "warehouse_manager"]} />} />
+      <Route path="/retail/customer-orders" component={() => <ProtectedRoute component={CustomerOrders} roles={["shop_admin", "shop_kassir", "warehouse_delivery", "shop_worker"]} />} />
+      <Route path="/retail/debts" component={() => <ProtectedRoute component={RetailDebts} roles={["shop_admin", "shop_kassir"]} />} />
       <Route path="/retail/expenses" component={() => <ProtectedRoute component={RetailExpenses} roles={["shop_admin"]} />} />
       <Route path="/retail/price-history" component={() => <ProtectedRoute component={PriceHistory} roles={["shop_admin"]} />} />
+
+      {/* Ta'minotchi kabineti */}
+      <Route path="/supplier/dashboard" component={() => <ProtectedRoute component={SupplierDashboard} roles={["supplier"]} />} />
+      <Route path="/supplier/shops" component={() => <ProtectedRoute component={SupplierShops} roles={["supplier"]} />} />
+      <Route path="/supplier/reports" component={() => <ProtectedRoute component={SupplierReports} roles={["supplier"]} />} />
+      <Route path="/supplier/waybills" component={() => <ProtectedRoute component={SupplierWaybills} roles={["supplier"]} />} />
 
       <Route component={NotFound} />
     </Switch>
   );
+}
+
+// Ma'lumot boshqa joyda (mobil ilova, boshqa kassa) o'zgarsa, ochiq sahifa o'zi yangilanadi
+function LiveSync() {
+  const { token } = useAuth();
+  useEffect(() => (token ? connectLive(token) : undefined), [token]);
+  useEffect(() => subscribeLive(() => { queryClient.invalidateQueries(); }), []);
+  return null;
 }
 
 function App() {
@@ -206,6 +239,7 @@ function App() {
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <AuthProvider>
+            <LiveSync />
             <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
               <Router />
             </WouterRouter>

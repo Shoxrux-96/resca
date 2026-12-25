@@ -2,15 +2,34 @@
 from __future__ import annotations
 
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import auth, models, schemas
+from ..routing import APIRouter
 from ..db import get_db
-from ..helpers import require_venue_access, require_admin_or_owner
+from ..helpers import require_venue_access
 
 router = APIRouter(tags=["Venue Settings"])
+
+# API kaliti (camelCase) -> venue_settings ustuni
+SETTINGS_FIELD_MAP = {
+    "receiptQrEnabled": "receipt_qr_enabled",
+    "receiptLogoEnabled": "receipt_logo_enabled",
+    "onlineOrdersEnabled": "online_orders_enabled",
+    "kassirCancelReceipt": "kassir_cancel_receipt",
+    "kassirGiveDiscount": "kassir_give_discount",
+    "roomBookingEnabled": "room_booking_enabled",
+    "waiterCancelOrder": "waiter_cancel_order",
+    "waiterGiveDiscount": "waiter_give_discount",
+    "kitchenAutoAccept": "kitchen_auto_accept",
+    "inventoryLowAlert": "inventory_low_alert",
+    "barcodeRequired": "barcode_required",
+    "expiryTracking": "expiry_tracking",
+    "supplierManagement": "supplier_management",
+    "priceHistoryEnabled": "price_history_enabled",
+}
 
 
 @router.get(
@@ -44,12 +63,13 @@ async def update_venue_settings(
     current_user: schemas.User = Depends(auth.get_current_user),
 ) -> schemas.VenueSettingsSchema:
     require_venue_access(current_user, venueId)
-    require_admin_or_owner(current_user)
+    # Kassir o'ziga chegirma/bekor qilish huquqini yoqib olmasligi kerak
+    if current_user.role not in ("owner", "admin", "shop_admin"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Sozlamalarni faqat admin o'zgartira oladi")
     s = get_or_create_settings(db, venueId)
-    patch = payload.model_dump(exclude_unset=True)
+    patch = payload.model_dump(exclude_none=True)
     for schema_key, val in patch.items():
-        db_key = SETTINGS_FIELD_MAP.get(schema_key, schema_key)
-        setattr(s, db_key, val)
+        setattr(s, SETTINGS_FIELD_MAP[schema_key], val)
     db.flush()
     db.refresh(s)
     return settings_to_schema(s)

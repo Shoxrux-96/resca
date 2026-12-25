@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import auth, models, schemas
+from ..routing import APIRouter
 from ..db import get_db
 
 router = APIRouter(tags=["Health"])

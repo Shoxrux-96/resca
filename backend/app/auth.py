@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 from passlib.context import CryptContext
@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from .db import get_db
 from .settings import settings
-from . import models, schemas
+from . import models, permissions, schemas
 
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -44,7 +44,7 @@ def decode_token(token: str) -> dict[str, Any]:
     return jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALG])
 
 
-def get_current_user(
+def _load_user(
     creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
 ) -> schemas.User:
@@ -56,6 +56,12 @@ def get_current_user(
     except (JWTError, KeyError, ValueError):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
 
+    from . import cache  # cache modellarni, ular esa bazani yuklaydi
+
+    key, saved = cache.get_user(uid)
+    if saved:
+        return schemas.User.model_validate_json(saved)
+
     user = db.get(models.User, uid)
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
@@ -65,7 +71,7 @@ def get_current_user(
         venue = db.get(models.Venue, user.venue_id)
         venue_name = venue.name if venue else None
 
-    return schemas.User(
+    result = schemas.User(
         id=user.id,
         username=user.username,
         name=user.name,
@@ -75,6 +81,13 @@ def get_current_user(
         venueName=venue_name,
         createdAt=user.created_at,
     )
+    cache.put_user(key, result.model_dump_json())
+    return result
+
+
+def get_current_user(request: Request, user: schemas.User = Depends(_load_user)) -> schemas.User:
+    permissions.check(user.role, request.method, request.url.path)
+    return user
 
 
 def require_role(*roles: str):

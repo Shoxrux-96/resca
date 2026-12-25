@@ -19,6 +19,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PhoneInput, phoneValid, PHONE_ERROR } from "@/components/phone-input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
@@ -75,7 +76,7 @@ function TimeSelect({ value, onChange, label }: { value: string; onChange: (v: s
         <select
           value={h}
           onChange={(e) => onChange(`${String(Number(e.target.value)).padStart(2, "0")}:${String(m).padStart(2, "0")}`)}
-          className="flex-1 bg-input border border-border text-foreground rounded-lg px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600/50"
+          className="flex-1 bg-input border border-input text-foreground rounded-lg px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
         >
           {Array.from({ length: 24 }, (_, i) => (
             <option key={i} value={i}>{String(i).padStart(2, "0")}</option>
@@ -85,7 +86,7 @@ function TimeSelect({ value, onChange, label }: { value: string; onChange: (v: s
         <select
           value={m}
           onChange={(e) => onChange(`${String(h).padStart(2, "0")}:${String(Number(e.target.value)).padStart(2, "0")}`)}
-          className="flex-1 bg-input border border-border text-foreground rounded-lg px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600/50"
+          className="flex-1 bg-input border border-input text-foreground rounded-lg px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50"
         >
           {Array.from({ length: 60 }, (_, i) => (
             <option key={i} value={i}>{String(i).padStart(2, "0")}</option>
@@ -271,6 +272,7 @@ export default function AdminRooms() {
       endDate = toDateInputValue(d);
     }
     const endAt = combineDateAndTime(endDate, bookingEndTime);
+    if (!phoneValid(bookingCustomerPhone)) { toast({ title: PHONE_ERROR, variant: "destructive" }); return; }
     createBooking.mutate(
       {
         roomId: Number(bookingRoomId),
@@ -450,11 +452,11 @@ export default function AdminRooms() {
             <Table2 className="h-4 w-4 sm:mr-2" />
             <span className="hidden sm:inline">Stol qo'shish</span>
           </Button>
-          <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-foreground" onClick={openCreateRoom}>
+          <Button size="sm" className="bg-primary hover:bg-primary/90 text-primary-foreground" onClick={openCreateRoom}>
             <Plus className="h-4 w-4 sm:mr-2" />
             <span className="hidden sm:inline">Xona qo'shish</span>
           </Button>
-          <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-foreground" onClick={openBookingModal}>
+          <Button size="sm" className="bg-purple-600 hover:bg-purple-700 text-white" onClick={openBookingModal}>
             <Plus className="h-4 w-4 sm:mr-2" />
             <span className="hidden sm:inline">Bron qilish</span>
           </Button>
@@ -512,7 +514,7 @@ export default function AdminRooms() {
           <DoorOpen className="h-16 w-16 mb-3 opacity-30" />
           <p className="text-lg font-medium">Xona yo'q</p>
           <p className="text-sm mt-1">Birinchi xonangizni qo'shing</p>
-          <Button className="mt-4 bg-blue-600 hover:bg-blue-700 text-foreground" onClick={openCreateRoom}>
+          <Button className="mt-4 bg-primary hover:bg-primary/90 text-primary-foreground" onClick={openCreateRoom}>
             <Plus className="h-4 w-4 mr-2" />
             Xona qo'shish
           </Button>
@@ -539,7 +541,7 @@ export default function AdminRooms() {
                     ) : (
                       <ChevronRight className="h-4 w-4 text-muted-foreground" />
                     )}
-                    <DoorOpen className="h-4 w-4 text-blue-400" />
+                    <DoorOpen className="h-4 w-4 text-primary" />
                     <span className="font-semibold text-foreground">{room.name}</span>
                     {room.description && (
                       <span className="text-xs text-muted-foreground ml-1">— {room.description}</span>
@@ -551,17 +553,17 @@ export default function AdminRooms() {
                       {tables.length} stol
                     </Badge>
                     {occupiedInRoom > 0 && (
-                      <Badge variant="outline" className="text-xs border-red-700/60 text-red-400 bg-red-900/20">
+                      <Badge variant="outline" className="text-xs border-red-500/40 text-red-400 bg-red-500/10">
                         {occupiedInRoom} band
                       </Badge>
                     )}
                     {(bookingByRoom.get(room.id)?.length ?? 0) > 0 && (
-                      <Badge variant="outline" className="text-xs border-purple-700/60 text-purple-400 bg-purple-900/20">
+                      <Badge variant="outline" className="text-xs border-purple-500/40 text-purple-400 bg-purple-500/10">
                         {(bookingByRoom.get(room.id) ?? []).length} bron
                       </Badge>
                     )}
                     {!room.isActive && (
-                      <Badge variant="outline" className="text-xs border-red-800 text-red-400">
+                      <Badge variant="outline" className="text-xs border-red-500/40 text-red-400">
                         Nofaol
                       </Badge>
                     )}
@@ -571,7 +573,7 @@ export default function AdminRooms() {
                     <Switch
                       checked={room.isActive}
                       onCheckedChange={() => handleToggleRoom(room)}
-                      className="data-[state=checked]:bg-blue-600"
+                      className="data-[state=checked]:bg-primary"
                     />
                     <Button
                       variant="ghost"
@@ -633,7 +635,7 @@ export default function AdminRooms() {
                           ))}
                         <button
                           onClick={() => openCreateTable(room.id)}
-                          className="flex flex-col items-center justify-center h-28 rounded-xl border-2 border-dashed border-border text-muted-foreground hover:border-blue-600 hover:text-blue-500 transition-colors"
+                          className="flex flex-col items-center justify-center h-28 rounded-xl border-2 border-dashed border-border text-muted-foreground hover:border-primary hover:text-primary transition-colors"
                         >
                           <Plus className="h-5 w-5 mb-1" />
                           <span className="text-xs">Qo'shish</span>
@@ -702,7 +704,7 @@ export default function AdminRooms() {
                       <p className="text-xs text-muted-foreground">
                         {formatDateTime24(b.startAt)} - {formatDateTime24(b.endAt)}
                       </p>
-                      <p className="text-[10px] text-muted-foreground/60">
+                      <p className="text-[10px] text-muted-foreground">
                         Bron qilingan: {formatDateTime24(b.createdAt)}
                       </p>
                     </div>
@@ -718,7 +720,7 @@ export default function AdminRooms() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-7 px-2 text-xs text-red-400 hover:text-red-300"
+                        className="h-7 px-2 text-xs text-red-400 hover:text-red-400"
                         onClick={() => deleteBooking.mutate(b.id)}
                       >
                         O'chirish
@@ -740,21 +742,21 @@ export default function AdminRooms() {
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div>
-              <Label className="text-zinc-300">Xona nomi *</Label>
+              <Label className="text-foreground">Xona nomi *</Label>
               <Input
                 value={roomForm.name}
                 onChange={(e) => setRoomForm((f) => ({ ...f, name: e.target.value }))}
                 placeholder="Masalan: Asosiy zal, VIP xona..."
-                className="mt-1.5 bg-input border-border text-foreground"
+                className="mt-1.5 bg-input border-input text-foreground"
               />
             </div>
             <div>
-              <Label className="text-zinc-300">Tavsif (ixtiyoriy)</Label>
+              <Label className="text-foreground">Tavsif (ixtiyoriy)</Label>
               <Input
                 value={roomForm.description}
                 onChange={(e) => setRoomForm((f) => ({ ...f, description: e.target.value }))}
                 placeholder="Xona haqida qo'shimcha ma'lumot"
-                className="mt-1.5 bg-input border-border text-foreground"
+                className="mt-1.5 bg-input border-input text-foreground"
               />
             </div>
           </div>
@@ -765,7 +767,7 @@ export default function AdminRooms() {
             <Button
               onClick={handleSaveRoom}
               disabled={createRoom.isPending || updateRoom.isPending}
-              className="bg-blue-600 hover:bg-blue-700 text-foreground"
+              className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               {editingRoom ? "Saqlash" : "Qo'shish"}
             </Button>
@@ -782,41 +784,41 @@ export default function AdminRooms() {
           <div className="space-y-4 py-2">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label className="text-zinc-300">Stol raqami *</Label>
+                <Label className="text-foreground">Stol raqami *</Label>
                 <Input
                   type="number"
                   value={tableForm.number}
                   onChange={(e) => setTableForm((f) => ({ ...f, number: e.target.value }))}
                   min={1}
-                  className="mt-1.5 bg-input border-border text-foreground"
+                  className="mt-1.5 bg-input border-input text-foreground"
                 />
               </div>
               <div>
-                <Label className="text-zinc-300">Sig'im (o'rin soni)</Label>
+                <Label className="text-foreground">Sig'im (o'rin soni)</Label>
                 <Input
                   type="number"
                   value={tableForm.capacity}
                   onChange={(e) => setTableForm((f) => ({ ...f, capacity: e.target.value }))}
                   min={1}
-                  className="mt-1.5 bg-input border-border text-foreground"
+                  className="mt-1.5 bg-input border-input text-foreground"
                 />
               </div>
             </div>
             <div>
-              <Label className="text-zinc-300">Stol nomi (ixtiyoriy)</Label>
+              <Label className="text-foreground">Stol nomi (ixtiyoriy)</Label>
               <Input
                 value={tableForm.name}
                 onChange={(e) => setTableForm((f) => ({ ...f, name: e.target.value }))}
                 placeholder="Masalan: Burchak stoli, Terrasa..."
-                className="mt-1.5 bg-input border-border text-foreground"
+                className="mt-1.5 bg-input border-input text-foreground"
               />
             </div>
             <div>
-              <Label className="text-zinc-300">Xona</Label>
+              <Label className="text-foreground">Xona</Label>
               <select
                 value={tableForm.roomId}
                 onChange={(e) => setTableForm((f) => ({ ...f, roomId: e.target.value }))}
-                className="w-full mt-1.5 bg-input border border-border text-foreground rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-blue-600"
+                className="w-full mt-1.5 bg-input border border-input text-foreground rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
               >
                 <option value="">— Xona tanlang (ixtiyoriy) —</option>
                 {rooms.map((r) => (
@@ -834,7 +836,7 @@ export default function AdminRooms() {
             <Button
               onClick={handleSaveTable}
               disabled={createTable.isPending || updateTable.isPending}
-              className="bg-blue-600 hover:bg-blue-700 text-foreground"
+              className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               {editingTable ? "Saqlash" : "Qo'shish"}
             </Button>
@@ -857,7 +859,7 @@ export default function AdminRooms() {
                   setBookingRoomId(e.target.value);
                   setBookingTableId("");
                 }}
-                className="w-full mt-1.5 bg-input border border-border text-foreground rounded-md px-3 py-2 text-sm"
+                className="w-full mt-1.5 bg-input border border-input text-foreground rounded-md px-3 py-2 text-sm"
               >
                 <option value="">— Xona tanlang —</option>
                 {rooms.map((r) => (
@@ -872,7 +874,7 @@ export default function AdminRooms() {
               <select
                 value={bookingTableId}
                 onChange={(e) => setBookingTableId(e.target.value)}
-                className="w-full mt-1.5 bg-input border border-border text-foreground rounded-md px-3 py-2 text-sm"
+                className="w-full mt-1.5 bg-input border border-input text-foreground rounded-md px-3 py-2 text-sm"
               >
                 <option value="">— Stol tanlang —</option>
                 {tables
@@ -886,23 +888,23 @@ export default function AdminRooms() {
             </div>
             <div>
               <Label>Mijoz ismi *</Label>
-              <Input value={bookingCustomerName} onChange={(e) => setBookingCustomerName(e.target.value)} className="mt-1.5 bg-input border-border text-foreground" />
+              <Input value={bookingCustomerName} onChange={(e) => setBookingCustomerName(e.target.value)} className="mt-1.5 bg-input border-input text-foreground" />
             </div>
             <div>
               <Label>Telefon</Label>
-              <Input value={bookingCustomerPhone} onChange={(e) => setBookingCustomerPhone(e.target.value)} className="mt-1.5 bg-input border-border text-foreground" />
+              <div className="mt-1.5"><PhoneInput value={bookingCustomerPhone} onChange={setBookingCustomerPhone} /></div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label className="text-muted-foreground text-sm">Sana *</Label>
-                <Input type="date" value={bookingDate} onChange={(e) => setBookingDate(e.target.value)} className="mt-1.5 bg-input border-border text-foreground" />
+                <Input type="date" value={bookingDate} onChange={(e) => setBookingDate(e.target.value)} className="mt-1.5 bg-input border-input text-foreground" />
               </div>
               <TimeSelect value={bookingStartTime} onChange={setBookingStartTime} label="Boshlanish vaqti *" />
             </div>
             <TimeSelect value={bookingEndTime} onChange={setBookingEndTime} label="Tugash vaqti *" />
             <div>
               <Label>Izoh</Label>
-              <Input value={bookingNotes} onChange={(e) => setBookingNotes(e.target.value)} className="mt-1.5 bg-input border-border text-foreground" />
+              <Input value={bookingNotes} onChange={(e) => setBookingNotes(e.target.value)} className="mt-1.5 bg-input border-input text-foreground" />
             </div>
             {(activeBookings.length > 0 || (bookingsRaw ?? []).length > 0) && (
               <div className="border-t border-border pt-3">
@@ -930,7 +932,7 @@ export default function AdminRooms() {
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="h-7 px-2 text-xs text-red-400 hover:text-red-300"
+                          className="h-7 px-2 text-xs text-red-400 hover:text-red-400"
                           onClick={() => deleteBooking.mutate(b.id)}
                         >
                           O'chirish
@@ -946,7 +948,7 @@ export default function AdminRooms() {
             <Button variant="outline" onClick={() => setBookingModal(false)} className="border-border text-foreground">
               Bekor
             </Button>
-            <Button onClick={handleCreateBooking} disabled={createBooking.isPending} className="bg-purple-600 hover:bg-purple-700 text-foreground">
+            <Button onClick={handleCreateBooking} disabled={createBooking.isPending} className="bg-purple-600 hover:bg-purple-700 text-white">
               Bronni saqlash
             </Button>
           </DialogFooter>
@@ -974,10 +976,10 @@ function TableCard({
     <div
       className={`relative group flex flex-col items-center justify-center h-28 rounded-xl border-2 transition-all ${
         !table.isActive
-          ? "border-border bg-zinc-200 dark:bg-zinc-950 opacity-50"
+          ? "border-border bg-muted opacity-50"
           : isOccupied
           ? "border-red-500/60 bg-red-100 dark:bg-red-950/20"
-          : "border-border bg-zinc-200 dark:bg-zinc-900 hover:border-blue-600/60"
+          : "border-border bg-muted hover:border-primary/60"
       }`}
     >
       {/* Occupation status dot */}
@@ -989,7 +991,7 @@ function TableCard({
         />
       )}
 
-      <span className={`text-2xl font-bold ${isOccupied ? "text-red-700 dark:text-red-200" : "text-zinc-900 dark:text-white"}`}>
+      <span className={`text-2xl font-bold ${isOccupied ? "text-red-700 dark:text-red-400" : "text-foreground dark:text-white"}`}>
         #{table.number}
       </span>
       {table.name && (
@@ -1002,29 +1004,29 @@ function TableCard({
         </div>
       )}
       {isOccupied && table.openOrderTotal && (
-        <span className="text-xs text-red-300 font-medium mt-1">
+        <span className="text-xs text-red-400 font-medium mt-1">
           {fmt(table.openOrderTotal)} so'm
         </span>
       )}
 
       {/* Hover actions */}
-      <div className="absolute inset-0 rounded-xl bg-zinc-200/95 dark:bg-zinc-900/95 opacity-0 group-hover:opacity-100 flex items-center justify-center gap-1 transition-opacity">
+      <div className="absolute inset-0 rounded-xl bg-muted opacity-0 group-hover:opacity-100 flex items-center justify-center gap-1 transition-opacity">
         <button
           onClick={onEdit}
-          className="p-1.5 rounded-lg bg-white dark:bg-zinc-800 hover:bg-blue-600 text-foreground hover:text-foreground transition-colors"
+          className="p-1.5 rounded-lg bg-muted hover:bg-primary text-foreground hover:text-primary-foreground transition-colors"
         >
           <Pencil className="h-3.5 w-3.5" />
         </button>
-        <div className="p-1.5 rounded-lg bg-white dark:bg-zinc-800 hover:bg-yellow-600 text-foreground hover:text-foreground transition-colors">
+        <div className="p-1.5 rounded-lg bg-muted hover:bg-accent text-foreground transition-colors">
           <Switch
             checked={table.isActive}
             onCheckedChange={onToggle}
-            className="h-3 w-6 data-[state=checked]:bg-blue-600"
+            className="h-3 w-6 data-[state=checked]:bg-primary"
           />
         </div>
         <button
           onClick={onDelete}
-          className="p-1.5 rounded-lg bg-white dark:bg-zinc-800 hover:bg-red-600 text-foreground hover:text-foreground transition-colors"
+          className="p-1.5 rounded-lg bg-muted hover:bg-red-600 text-foreground hover:text-white transition-colors"
         >
           <Trash2 className="h-3.5 w-3.5" />
         </button>

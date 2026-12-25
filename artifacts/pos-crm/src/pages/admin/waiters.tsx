@@ -11,6 +11,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PhoneInput, phoneValid, PHONE_ERROR } from "@/components/phone-input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -99,6 +100,11 @@ export default function AdminStaff() {
       return;
     }
 
+    if (!phoneValid(form.phone)) {
+      toast({ title: PHONE_ERROR, variant: "destructive" });
+      return;
+    }
+
     if (editingStaff) {
       const data: UpdateWaiterInput = {
         username: form.username.trim(),
@@ -178,7 +184,7 @@ export default function AdminStaff() {
             {(staff ?? []).length} ta hodim
           </p>
         </div>
-        <Button className="bg-blue-600 hover:bg-blue-700 text-foreground" onClick={handleOpenCreate}>
+        <Button className="bg-primary hover:bg-primary/90 text-primary-foreground" onClick={handleOpenCreate}>
           <Plus className="h-4 w-4 sm:mr-2" />
           <span className="hidden sm:inline">Hodim qo'shish</span>
         </Button>
@@ -191,7 +197,7 @@ export default function AdminStaff() {
             key={r.value}
             onClick={() => setFilterRole(filterRole === r.value ? "all" : r.value)}
             className={`rounded-xl border p-3 text-left transition-all shrink-0 w-28 sm:w-auto ${
-              filterRole === r.value ? "ring-2 ring-blue-500 " + r.color : "bg-card border-border hover:border-blue-700"
+              filterRole === r.value ? "ring-2 ring-primary " + r.color : "bg-card border-border hover:border-primary"
             }`}
           >
             <p className="text-[10px] sm:text-xs text-muted-foreground">{r.label}</p>
@@ -205,7 +211,7 @@ export default function AdminStaff() {
           <Badge variant="outline" className="text-xs">
             Filtr: {getRoleMeta(filterRole).label}
           </Badge>
-          <button onClick={() => setFilterRole("all")} className="text-xs text-blue-500 hover:underline">
+          <button onClick={() => setFilterRole("all")} className="text-xs text-primary hover:underline">
             Barchasini ko'rsatish
           </button>
         </div>
@@ -219,7 +225,7 @@ export default function AdminStaff() {
           <Users className="h-16 w-16 mb-3 opacity-30" />
           <p className="text-lg font-medium">Hodim yo'q</p>
           <p className="text-sm mt-1">Birinchi hodimni qo'shing</p>
-          <Button className="mt-4 bg-blue-600 hover:bg-blue-700 text-foreground" onClick={handleOpenCreate}>
+          <Button className="mt-4 bg-primary hover:bg-primary/90 text-primary-foreground" onClick={handleOpenCreate}>
             <Plus className="h-4 w-4 mr-2" />
             Qo'shish
           </Button>
@@ -234,7 +240,7 @@ export default function AdminStaff() {
                 className="flex items-center gap-4 bg-card border border-border rounded-xl px-5 py-4"
               >
                 {/* Avatar */}
-                <div className="w-10 h-10 rounded-full bg-zinc-800 flex items-center justify-center text-sm font-bold text-foreground shrink-0">
+                <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center text-sm font-bold text-foreground shrink-0">
                   {(w.name || w.username).charAt(0).toUpperCase()}
                 </div>
 
@@ -268,7 +274,7 @@ export default function AdminStaff() {
                     variant="ghost"
                     size="sm"
                     onClick={() => handleOpenEdit(w)}
-                    className="text-blue-500 hover:text-blue-400 hover:bg-blue-500/10 h-8 w-8 p-0"
+                    className="text-primary hover:text-primary hover:bg-primary/10 h-8 w-8 p-0"
                   >
                     <Pencil className="h-3.5 w-3.5" />
                   </Button>
@@ -296,9 +302,9 @@ export default function AdminStaff() {
 
           <div className="space-y-4 py-2">
             <div>
-              <Label className="text-zinc-300">Lavozim *</Label>
+              <Label className="text-foreground">Lavozim *</Label>
               <Select value={form.role} onValueChange={(v) => setForm((f) => ({ ...f, role: v as StaffRole }))}>
-                <SelectTrigger className="mt-1.5 bg-input border-border">
+                <SelectTrigger className="mt-1.5 bg-input border-input">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="bg-card border-border">
@@ -310,51 +316,46 @@ export default function AdminStaff() {
             </div>
 
             <div>
-              <Label className="text-zinc-300">Ism Familiya *</Label>
+              <Label className="text-foreground">Ism Familiya *</Label>
               <Input
                 value={form.name}
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                 placeholder="Masalan: Sardor Karimov"
-                className="mt-1.5 bg-input border-border text-foreground"
+                className="mt-1.5 bg-input border-input text-foreground"
               />
             </div>
 
             <div>
-              <Label className="text-zinc-300">Telefon raqam (ixtiyoriy)</Label>
-              <Input
-                value={form.phone}
-                onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
-                placeholder="+998 90 123 45 67"
-                className="mt-1.5 bg-input border-border text-foreground"
-              />
+              <Label className="text-foreground">Telefon raqam (ixtiyoriy)</Label>
+              <div className="mt-1.5"><PhoneInput value={form.phone} onChange={(phone) => setForm((f) => ({ ...f, phone }))} /></div>
             </div>
 
             <div>
-              <Label className="text-zinc-300">Username *</Label>
+              <Label className="text-foreground">Username *</Label>
               <Input
                 value={form.username}
                 onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))}
                 placeholder="Masalan: sardor01"
-                className="mt-1.5 bg-input border-border text-foreground"
+                className="mt-1.5 bg-input border-input text-foreground"
                 autoComplete="off"
               />
             </div>
 
             <div>
-              <Label className="text-zinc-300">{editingStaff ? "Yangi parol (ixtiyoriy)" : "Parol *"}</Label>
+              <Label className="text-foreground">{editingStaff ? "Yangi parol (ixtiyoriy)" : "Parol *"}</Label>
               <div className="relative mt-1.5">
                 <Input
                   type={showPass ? "text" : "password"}
                   value={form.password}
                   onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
                   placeholder={editingStaff ? "O'zgartirish uchun kiriting" : "Kamida 4 ta belgi"}
-                  className="bg-input border-border text-foreground pr-10"
+                  className="bg-input border-input text-foreground pr-10"
                   autoComplete="new-password"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPass((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-zinc-300"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                 >
                   {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -373,7 +374,7 @@ export default function AdminStaff() {
             <Button
               onClick={handleSave}
               disabled={createStaff.isPending || updateStaff.isPending}
-              className="bg-blue-600 hover:bg-blue-700 text-foreground"
+              className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               {createStaff.isPending || updateStaff.isPending ? "Saqlanmoqda..." : editingStaff ? "Saqlash" : "Qo'shish"}
             </Button>

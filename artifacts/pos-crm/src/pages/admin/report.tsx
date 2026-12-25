@@ -1,3 +1,5 @@
+import { Money } from "@/components/money";
+import { compact, exactDivide, formatMoney } from "@/lib/money";
 import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useGetVenueReport, getGetVenueReportQueryKey } from "@workspace/api-client-react";
@@ -13,23 +15,16 @@ import { BarChart3, TrendingUp, ShoppingBag, Receipt, Printer, ChevronLeft, Chev
 import * as XLSX from "xlsx";
 import ProductAnalytics from "@/pages/admin/product-analytics";
 
-function fmt(n: number) {
-  if (n >= 1_000_000) return (n / 1_000_000).toFixed(2) + " mln";
-  if (n >= 1_000) return (n / 1_000).toFixed(2) + " ming";
-  return new Intl.NumberFormat("uz-UZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
-}
-function fmtFull(n: number) {
-  return new Intl.NumberFormat("uz-UZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n) + " so'm";
-}
+const fmtFull = formatMoney;
 function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString("uz-UZ", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 const PAYMENT_LABELS: Record<string, { label: string; color: string }> = {
-  cash:     { label: "Naqd",    color: "bg-green-600/20 text-green-400 border-green-800" },
-  card:     { label: "Karta",   color: "bg-blue-600/20 text-blue-400 border-blue-800" },
-  debt:     { label: "Qarzga",  color: "bg-red-600/20 text-red-400 border-red-800" },
-  transfer: { label: "O'tkazma", color: "bg-purple-600/20 text-purple-400 border-purple-800" },
+  cash:     { label: "Naqd",    color: "bg-green-600/20 text-green-400 border-green-500/40" },
+  card:     { label: "Karta",   color: "bg-blue-600/20 text-blue-400 border-blue-500/40" },
+  debt:     { label: "Qarzga",  color: "bg-red-600/20 text-red-400 border-red-500/40" },
+  transfer: { label: "O'tkazma", color: "bg-purple-600/20 text-purple-400 border-purple-500/40" },
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -148,7 +143,7 @@ export default function AdminReport() {
           <p className="text-muted-foreground mt-1">Oylik va yillik daromad tahlili</p>
         </div>
         <div className="flex items-center gap-3">
-          <Button onClick={exportToExcel} disabled={!data?.allOrders?.length} variant="outline" className="gap-2 border-green-700 text-green-400 hover:bg-green-700/10 hover:text-green-300">
+          <Button onClick={exportToExcel} disabled={!data?.allOrders?.length} variant="outline" className="gap-2 border-green-500/40 text-green-400 hover:bg-green-700/10 hover:text-green-400">
             <Download className="h-4 w-4" />
             Excel yuklash
           </Button>
@@ -165,17 +160,16 @@ export default function AdminReport() {
       ) : (
         <>
           {/* Summary cards */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
             <Card className="bg-card border-border">
               <CardContent className="pt-4 pb-3">
                 <div className="flex items-center justify-between mb-1"><span className="text-xs text-muted-foreground">{year} yil daromadi</span><TrendingUp className="h-3.5 w-3.5 text-green-500" /></div>
-                <p className="text-xl font-bold text-green-400">{fmt(data?.totalRevenue ?? 0)}</p>
-                <p className="text-xs text-muted-foreground mt-0.5">so'm</p>
+                <Money value={data?.totalRevenue ?? 0} className="text-green-400" />
               </CardContent>
             </Card>
             <Card className="bg-card border-border">
               <CardContent className="pt-4 pb-3">
-                <div className="flex items-center justify-between mb-1"><span className="text-xs text-muted-foreground">Jami buyurtmalar</span><ShoppingBag className="h-3.5 w-3.5 text-blue-500" /></div>
+                <div className="flex items-center justify-between mb-1"><span className="text-xs text-muted-foreground">Jami buyurtmalar</span><ShoppingBag className="h-3.5 w-3.5 text-primary" /></div>
                 <p className="text-xl font-bold text-foreground">{data?.totalOrders ?? 0}</p>
                 <p className="text-xs text-muted-foreground mt-0.5">ta</p>
               </CardContent>
@@ -183,17 +177,16 @@ export default function AdminReport() {
             <Card className="bg-card border-border">
               <CardContent className="pt-4 pb-3">
                 <div className="flex items-center justify-between mb-1"><span className="text-xs text-muted-foreground">O'rtacha chek</span><Receipt className="h-3.5 w-3.5 text-purple-500" /></div>
-                <p className="text-xl font-bold text-purple-400">{fmt((data?.totalOrders ?? 0) > 0 ? (data?.totalRevenue ?? 0) / data!.totalOrders : 0)}</p>
-                <p className="text-xs text-muted-foreground mt-0.5">so'm</p>
+                <Money value={exactDivide(data?.totalRevenue ?? 0, data?.totalOrders ?? 0)} className="text-purple-400" />
               </CardContent>
             </Card>
             <Card className="bg-card border-border">
               <CardContent className="pt-4 pb-3">
-                <div className="flex items-center justify-between mb-1"><span className="text-xs text-muted-foreground">Eng yaxshi oy</span><BarChart3 className="h-3.5 w-3.5 text-orange-500" /></div>
+                <div className="flex items-center justify-between mb-1"><span className="text-xs text-muted-foreground">Eng yaxshi oy</span><BarChart3 className="h-3.5 w-3.5 text-amber-500" /></div>
                 {(() => {
                   const best = [...(data?.monthlySales ?? [])].sort((a, b) => b.revenue - a.revenue)[0];
                   return best && best.revenue > 0
-                    ? <><p className="text-xl font-bold text-orange-400">{best.monthName}</p><p className="text-xs text-muted-foreground mt-0.5">{fmt(best.revenue)} so'm</p></>
+                    ? <><p className="text-xl font-bold text-amber-400">{best.monthName}</p><p className="text-xs text-muted-foreground mt-0.5">{fmtFull(best.revenue)}</p></>
                     : <p className="text-xl font-bold text-muted-foreground">—</p>;
                 })()}
               </CardContent>
@@ -206,7 +199,7 @@ export default function AdminReport() {
               <CardTitle className="text-sm text-foreground">{year} yil oylik daromad</CardTitle>
               <div className="flex gap-1">
                 {(["bar", "line"] as const).map((t) => (
-                  <button key={t} onClick={() => setChartType(t)} className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${chartType === t ? "bg-blue-600 text-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
+                  <button key={t} onClick={() => setChartType(t)} className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${chartType === t ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
                     {t === "bar" ? "Ustunli" : "Chiziqli"}
                   </button>
                 ))}
@@ -216,19 +209,19 @@ export default function AdminReport() {
               <ResponsiveContainer width="100%" height={240}>
                 {chartType === "bar" ? (
                   <BarChart data={chartData} margin={{ top: 5, right: 10, left: 10, bottom: 5 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
-                    <XAxis dataKey="name" tick={{ fill: "#71717a", fontSize: 11 }} axisLine={false} tickLine={false} />
-                    <YAxis tickFormatter={(v) => fmt(v)} tick={{ fill: "#71717a", fontSize: 10 }} axisLine={false} tickLine={false} width={60} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                    <XAxis dataKey="name" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <YAxis tickFormatter={compact} tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 10 }} axisLine={false} tickLine={false} width={60} />
                     <Tooltip content={<CustomTooltip />} />
-                    <Bar dataKey="revenue" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={40} />
+                    <Bar dataKey="revenue" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} maxBarSize={40} />
                   </BarChart>
                 ) : (
                   <LineChart data={chartData} margin={{ top: 5, right: 10, left: 10, bottom: 5 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
-                    <XAxis dataKey="name" tick={{ fill: "#71717a", fontSize: 11 }} axisLine={false} tickLine={false} />
-                    <YAxis tickFormatter={(v) => fmt(v)} tick={{ fill: "#71717a", fontSize: 10 }} axisLine={false} tickLine={false} width={60} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                    <XAxis dataKey="name" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <YAxis tickFormatter={compact} tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 10 }} axisLine={false} tickLine={false} width={60} />
                     <Tooltip content={<CustomTooltip />} />
-                    <Line type="monotone" dataKey="revenue" stroke="#2563eb" strokeWidth={2} dot={{ fill: "#2563eb", r: 3 }} activeDot={{ r: 5 }} />
+                    <Line type="monotone" dataKey="revenue" stroke="hsl(var(--primary))" strokeWidth={2} dot={{ fill: "hsl(var(--primary))", r: 3 }} activeDot={{ r: 5 }} />
                   </LineChart>
                 )}
               </ResponsiveContainer>
@@ -236,7 +229,7 @@ export default function AdminReport() {
                 {(data?.monthlySales ?? []).map((m) => (
                   <div key={m.month} className="text-center">
                     <p className="text-xs text-muted-foreground">{(m.monthName ?? "").slice(0, 3)}</p>
-                    <p className="text-xs font-medium text-blue-400">{m.orderCount}</p>
+                    <p className="text-xs font-medium text-primary">{m.orderCount}</p>
                   </div>
                 ))}
               </div>
@@ -254,7 +247,7 @@ export default function AdminReport() {
               </CardTitle>
               <div className="flex gap-1 flex-wrap justify-end">
                 {(["all", "cash", "card", "debt", "transfer"] as const).map((pt) => (
-                  <button key={pt} onClick={() => setFilterPayment(pt)} className={`px-2 py-1 rounded text-xs font-medium transition-colors ${filterPayment === pt ? "bg-blue-600 text-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
+                  <button key={pt} onClick={() => setFilterPayment(pt)} className={`px-2 py-1 rounded text-xs font-medium transition-colors ${filterPayment === pt ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
                     {pt === "all" ? "Barchasi" : PAYMENT_LABELS[pt]?.label ?? pt}
                   </button>
                 ))}
@@ -301,7 +294,7 @@ export default function AdminReport() {
                             </td>
                             <td className="py-3 px-4 text-right font-semibold text-foreground">{fmtFull(o.totalAmount)}</td>
                             <td className="py-3 px-4 text-center hidden md:table-cell">
-                              <button onClick={(e) => { e.stopPropagation(); setSelectedOrder(o); }} className="text-blue-400 hover:text-blue-300 transition-colors" title="Chekni ko'rish">
+                              <button onClick={(e) => { e.stopPropagation(); setSelectedOrder(o); }} className="text-primary hover:text-primary transition-colors" title="Chekni ko'rish">
                                 <Receipt className="h-4 w-4" />
                               </button>
                             </td>
@@ -323,7 +316,7 @@ export default function AdminReport() {
         <DialogContent className="bg-card border-border text-foreground max-w-sm">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Receipt className="h-4 w-4 text-blue-400" />
+              <Receipt className="h-4 w-4 text-primary" />
               Sotuv Cheki #{selectedOrder?.id}
             </DialogTitle>
           </DialogHeader>
@@ -431,12 +424,12 @@ export default function AdminReport() {
                     win.focus();
                     setTimeout(() => { win.print(); win.close(); }, 400);
                   }}
-                  className="flex-1 bg-blue-600 hover:bg-blue-700 text-sm gap-1.5"
+                  className="flex-1 text-sm gap-1.5"
                 >
                   <Printer className="h-3.5 w-3.5" />
                   Chop etish
                 </Button>
-                <Button variant="outline" onClick={() => setSelectedOrder(null)} className="flex-1 text-sm border-gray-300 text-gray-700">
+                <Button variant="outline" onClick={() => setSelectedOrder(null)} className="flex-1 text-sm">
                   Yopish
                 </Button>
               </div>

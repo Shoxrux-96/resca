@@ -1,3 +1,5 @@
+import { Money } from "@/components/money";
+import { formatMoney } from "@/lib/money";
 import { useGetVenueSummary, getGetVenueSummaryQueryKey } from "@workspace/api-client-react";
 import { useAuth } from "@/hooks/use-auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -5,9 +7,7 @@ import { TrendingUp, AlertCircle, ShoppingBag, Clock, QrCode } from "lucide-reac
 import { QRCodeSVG } from "qrcode.react";
 import ProductAnalytics from "./product-analytics";
 
-function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n) + " so'm";
-}
+const fmt = formatMoney;
 
 function timeAgo(dateStr: string) {
   const d = new Date(dateStr);
@@ -41,21 +41,21 @@ export default function AdminDashboard() {
         <p className="text-muted-foreground text-sm mt-1">{user?.venueName}</p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 md:gap-4">
         <Card className="bg-card border-border">
           <CardHeader className="flex flex-row items-center justify-between pb-1 sm:pb-2 px-3 sm:px-6 pt-3 sm:pt-6">
             <CardTitle className="text-[10px] sm:text-xs text-muted-foreground">Bugungi daromad</CardTitle>
             <TrendingUp className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-green-500" />
           </CardHeader>
           <CardContent className="px-3 sm:px-6 pb-3 sm:pb-6">
-            <p className="text-base sm:text-xl font-bold text-green-400">{fmt(data?.todayRevenue ?? 0)}</p>
+            <Money value={data?.todayRevenue ?? 0} className="text-green-400" />
           </CardContent>
         </Card>
 
         <Card className="bg-card border-border">
           <CardHeader className="flex flex-row items-center justify-between pb-1 sm:pb-2 px-3 sm:px-6 pt-3 sm:pt-6">
             <CardTitle className="text-[10px] sm:text-xs text-muted-foreground">Bugungi buyurtmalar</CardTitle>
-            <ShoppingBag className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-blue-500" />
+            <ShoppingBag className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-primary" />
           </CardHeader>
           <CardContent className="px-3 sm:px-6 pb-3 sm:pb-6">
             <p className="text-base sm:text-xl font-bold text-foreground">{data?.todayOrderCount ?? 0}</p>
@@ -68,17 +68,17 @@ export default function AdminDashboard() {
             <AlertCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-red-500" />
           </CardHeader>
           <CardContent className="px-3 sm:px-6 pb-3 sm:pb-6">
-            <p className="text-base sm:text-xl font-bold text-red-400">{fmt(data?.totalDebt ?? 0)}</p>
+            <Money value={data?.totalDebt ?? 0} className="text-red-400" />
           </CardContent>
         </Card>
 
         <Card className="bg-card border-border">
           <CardHeader className="flex flex-row items-center justify-between pb-1 sm:pb-2 px-3 sm:px-6 pt-3 sm:pt-6">
             <CardTitle className="text-[10px] sm:text-xs text-muted-foreground">To'lanmagan qarz</CardTitle>
-            <AlertCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-orange-500" />
+            <AlertCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-amber-500" />
           </CardHeader>
           <CardContent className="px-3 sm:px-6 pb-3 sm:pb-6">
-            <p className="text-base sm:text-xl font-bold text-orange-400">{data?.unpaidDebtCount ?? 0} ta</p>
+            <p className="text-base sm:text-xl font-bold text-amber-400">{data?.unpaidDebtCount ?? 0} ta</p>
           </CardContent>
         </Card>
       </div>
@@ -88,7 +88,7 @@ export default function AdminDashboard() {
         <Card className="bg-card border-border h-full">
           <CardHeader>
             <CardTitle className="text-foreground text-sm flex items-center gap-2">
-              <QrCode className="h-4 w-4 text-[#E0714F]" />
+              <QrCode className="h-4 w-4 text-primary" />
               Online Menyu QR Kodi
             </CardTitle>
           </CardHeader>
@@ -96,7 +96,7 @@ export default function AdminDashboard() {
             <p className="text-xs text-muted-foreground mb-3">
               Bu QR kodni bosib chiqarib, stol ustiga qo'ying. Mijozlar skanerlab menyuni ko'radi.
             </p>
-            <div className="flex flex-col items-center gap-3 bg-zinc-900/50 rounded-xl p-4">
+            <div className="flex flex-col items-center gap-3 bg-muted rounded-xl p-4">
               <QRCodeSVG value={menuUrl} size={130} level="M" className="shrink-0" />
               <div className="text-sm text-center">
                 <p className="text-foreground font-medium">{user?.venueName}</p>

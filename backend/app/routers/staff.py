@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 
-from fastapi import APIRouter, Depends, HTTPException, status, Response
+from fastapi import Depends, HTTPException, status, Response
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
 from .. import auth, models, schemas
+from ..routing import APIRouter
 from ..db import get_db
-from ..helpers import normalize_phone, require_venue_access, require_admin_or_owner
+from ..helpers import clean_phone, phone_owner, require_venue_access, require_admin_or_owner
 
 router = APIRouter(tags=["Staff"])
 
@@ -72,7 +73,7 @@ async def list_venue_users(
     return [
         schemas.WaiterUser(
             id=u.id, username=u.username, name=u.name, phone=u.phone,
-            role=u.role, venueId=u.venue_id, createdAt=u.created_at,
+            role=u.role, venueId=u.venue_id, salary=u.salary, createdAt=u.created_at,
         )
         for u in users
     ]
@@ -95,9 +96,9 @@ async def create_venue_user(
     allowed_roles = RETAIL_STAFF_ROLES if venue_vertical == "retail" else HORECA_STAFF_ROLES
     if payload.role and payload.role not in allowed_roles:
         raise HTTPException(status_code=422, detail=f"Bu yo'nalish uchun noto'g'ri rol: {payload.role}")
-    phone = normalize_phone(payload.phone) if payload.phone else None
+    phone = clean_phone(payload.phone)
     if phone:
-        existing = db.scalar(select(models.User).where(models.User.phone == phone))
+        existing = phone_owner(db, phone)
         if existing:
             raise HTTPException(status_code=400, detail="Bu telefon raqam allaqachon ro'yxatdan o'tgan")
     role = payload.role or ("shop_kassir" if venue_vertical == "retail" else "waiter")
@@ -110,6 +111,7 @@ async def create_venue_user(
         username=username, password_hash=hashed,
         role=role, venue_id=venueId,
         name=payload.name, phone=phone,
+        salary=getattr(payload, "salary", None),
     )
     db.add(u)
     db.flush()
@@ -117,7 +119,7 @@ async def create_venue_user(
     db.refresh(u)
     return schemas.WaiterUser(
         id=u.id, username=u.username, name=u.name, phone=u.phone,
-        role=u.role, venueId=u.venue_id, createdAt=u.created_at,
+        role=u.role, venueId=u.venue_id, salary=u.salary, createdAt=u.created_at,
     )
 
 
@@ -160,7 +162,10 @@ async def update_venue_user(
     if payload.name is not None:
         u.name = payload.name
     if payload.phone is not None:
-        u.phone = payload.phone
+        phone = clean_phone(payload.phone)
+        if phone and phone_owner(db, phone, u.id):
+            raise HTTPException(status_code=400, detail="Bu telefon raqam allaqachon ro'yxatdan o'tgan")
+        u.phone = phone
     if payload.role is not None:
         venue = db.get(models.Venue, venueId)
         venue_vertical = getattr(venue, "vertical", "horeca") if venue else "horeca"
@@ -175,12 +180,14 @@ async def update_venue_user(
         if existing:
             raise HTTPException(status_code=409, detail="Username already exists")
         u.username = payload.username
+    if payload.salary is not None:
+        u.salary = payload.salary
     db.flush()
     db.commit()
     db.refresh(u)
     return schemas.WaiterUser(
         id=u.id, username=u.username, name=u.name, phone=u.phone,
-        role=u.role, venueId=u.venue_id, createdAt=u.created_at,
+        role=u.role, venueId=u.venue_id, salary=u.salary, createdAt=u.created_at,
     )
 
 
@@ -236,9 +243,9 @@ async def create_staff(
 ) -> schemas.WaiterUser:
     require_venue_access(current_user, venueId)
     require_admin_or_owner(current_user)
-    phone = normalize_phone(payload.phone) if payload.phone else None
+    phone = clean_phone(payload.phone)
     if phone:
-        existing_phone = db.scalar(select(models.User).where(models.User.phone == phone))
+        existing_phone = phone_owner(db, phone)
         if existing_phone:
             raise HTTPException(status_code=409, detail="Bu telefon raqam allaqachon ro'yxatdan o'tgan")
     username = payload.username if payload.username else (phone or f"staff_{venueId}")
@@ -294,7 +301,10 @@ async def update_staff(
     if payload.name is not None:
         w.name = payload.name
     if payload.phone is not None:
-        w.phone = payload.phone
+        phone = clean_phone(payload.phone)
+        if phone and phone_owner(db, phone, w.id):
+            raise HTTPException(status_code=400, detail="Bu telefon raqam allaqachon ro'yxatdan o'tgan")
+        w.phone = phone
     if payload.role is not None:
         if payload.role not in STAFF_ROLES:
             raise HTTPException(status_code=422, detail=f"Invalid staff role: {payload.role}")

@@ -47,11 +47,11 @@ function fmt(n: number) {
 }
 
 const ITEM_STATUS = {
-  draft: { label: "Qoralama", color: "text-gray-400 bg-gray-800/40 border-gray-700/50" },
-  sent: { label: "Oshxonada", color: "text-yellow-300 bg-yellow-900/30 border-yellow-700/50" },
-  preparing: { label: "Tayyorlanmoqda", color: "text-orange-300 bg-orange-900/30 border-orange-700/50" },
-  ready: { label: "Tayyor", color: "text-emerald-300 bg-emerald-900/30 border-emerald-700/50" },
-  served: { label: "Yetkazildi", color: "text-blue-300 bg-blue-900/30 border-blue-700/50" },
+  draft: { label: "Qoralama", color: "text-muted-foreground bg-muted border-border/50" },
+  sent: { label: "Oshxonada", color: "text-yellow-400 bg-yellow-500/10 border-yellow-500/40" },
+  preparing: { label: "Tayyorlanmoqda", color: "text-orange-400 bg-orange-500/10 border-orange-500/40" },
+  ready: { label: "Tayyor", color: "text-emerald-400 bg-emerald-500/10 border-emerald-500/40" },
+  served: { label: "Yetkazildi", color: "text-blue-400 bg-blue-500/10 border-blue-500/40" },
 } as const;
 
 export default function WaiterOrder() {
@@ -365,7 +365,7 @@ export default function WaiterOrder() {
 
   if (saved) {
     return (
-      <div className="fixed inset-0 flex flex-col items-center justify-center bg-zinc-950 z-50">
+      <div className="fixed inset-0 flex flex-col items-center justify-center bg-background z-50">
         <div className="w-20 h-20 rounded-full bg-emerald-500/20 flex items-center justify-center mb-5">
           <CheckCircle className="h-12 w-12 text-emerald-400" />
         </div>
@@ -377,8 +377,8 @@ export default function WaiterOrder() {
 
   if (existingOrder && !isWaiterOwner) {
     return (
-      <div className="fixed inset-0 flex flex-col items-center justify-center bg-zinc-950 z-50">
-        <div className="w-20 h-20 rounded-full bg-red-900/30 flex items-center justify-center mb-5">
+      <div className="fixed inset-0 flex flex-col items-center justify-center bg-background z-50">
+        <div className="w-20 h-20 rounded-full bg-red-500/10 flex items-center justify-center mb-5">
           <Ban className="h-12 w-12 text-red-400" />
         </div>
         <p className="text-2xl font-bold text-foreground">Bu sizning mijozingiz emas</p>
@@ -387,7 +387,7 @@ export default function WaiterOrder() {
         </p>
         <button
           onClick={() => setLocation("/waiter/orders")}
-          className="mt-6 px-6 py-2.5 bg-blue-600 hover:bg-blue-700 rounded-xl text-white text-sm font-semibold active:scale-95 transition-all"
+          className="mt-6 px-6 py-2.5 bg-primary hover:bg-primary/90 rounded-xl text-primary-foreground text-sm font-semibold active:scale-95 transition-all"
         >
           Ortga qaytish
         </button>
@@ -423,7 +423,7 @@ export default function WaiterOrder() {
                 onClick={() => setActiveRoundIdx(i)}
                 className={`text-xs font-bold px-2 py-1 rounded-lg transition-all ${
                   i === activeRoundIdx
-                    ? "bg-orange-600 text-white"
+                    ? "bg-primary text-primary-foreground"
                     : "bg-card border border-border text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -438,7 +438,7 @@ export default function WaiterOrder() {
         >
           <ShoppingCart className="h-5 w-5" />
           {cartCount > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 w-4.5 h-4.5 bg-blue-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none px-1">
+            <span className="absolute -top-0.5 -right-0.5 w-4.5 h-4.5 bg-primary text-primary-foreground text-[10px] font-bold rounded-full flex items-center justify-center leading-none px-1">
               {cartCount}
             </span>
           )}
@@ -447,7 +447,7 @@ export default function WaiterOrder() {
 
       {/* Round selector bar */}
       {orderCount > 1 && (
-        <div className="bg-zinc-900/60 border-b border-border px-4 py-2 flex items-center gap-2 overflow-x-auto shrink-0">
+        <div className="bg-muted border-b border-border px-4 py-2 flex items-center gap-2 overflow-x-auto shrink-0">
           <span className="text-xs text-muted-foreground shrink-0">Turlar:</span>
           {allTableOrders.map((o, i) => (
             <button
@@ -455,7 +455,7 @@ export default function WaiterOrder() {
               onClick={() => setActiveRoundIdx(i)}
               className={`shrink-0 text-xs font-semibold px-3 py-1.5 rounded-lg transition-all ${
                 i === activeRoundIdx
-                  ? "bg-orange-600 text-white"
+                  ? "bg-primary text-primary-foreground"
                   : "bg-card border border-border text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -465,7 +465,7 @@ export default function WaiterOrder() {
           <button
             onClick={handleNewRound}
             disabled={cart.length === 0 || createOpenOrder.isPending}
-            className="shrink-0 flex items-center gap-1 text-xs font-medium px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white transition-all ml-auto"
+            className="shrink-0 flex items-center gap-1 text-xs font-medium px-3 py-1.5 rounded-lg bg-primary hover:bg-primary/90 disabled:opacity-50 text-primary-foreground transition-all ml-auto"
           >
             <Plus className="h-3 w-3" />
             Yangi tur
@@ -474,10 +474,10 @@ export default function WaiterOrder() {
       )}
 
       {tableBooking && !existingOrder && (
-        <div className="bg-yellow-900/30 border-b border-yellow-600/30 px-4 py-2.5 flex items-center gap-2.5 shrink-0">
+        <div className="bg-yellow-500/10 border-b border-yellow-600/30 px-4 py-2.5 flex items-center gap-2.5 shrink-0">
           <Ban className="h-4 w-4 text-yellow-400 shrink-0" />
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-medium text-yellow-300">Stol bron qilingan</p>
+            <p className="text-xs font-medium text-yellow-400">Stol bron qilingan</p>
             <p className="text-xs text-yellow-200/80">
               {tableBooking.customerName}
               {tableBooking.customerPhone && <> · {tableBooking.customerPhone}</>}
@@ -501,7 +501,7 @@ export default function WaiterOrder() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Mahsulot qidiring..."
-                className="w-full pl-9 pr-9 py-2.5 bg-card border border-border text-foreground rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600/50 transition"
+                className="w-full pl-9 pr-9 py-2.5 bg-card border border-input text-foreground rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 transition"
               />
               {search && (
                 <button onClick={() => setSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
@@ -518,7 +518,7 @@ export default function WaiterOrder() {
                   onClick={() => setActiveCategory(cat)}
                   className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium transition-all active:scale-95 ${
                     activeCategory === cat
-                      ? "bg-blue-600 text-white shadow-sm"
+                      ? "bg-primary text-primary-foreground shadow-sm"
                       : "bg-card border border-border text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -545,12 +545,12 @@ export default function WaiterOrder() {
                       onClick={() => addProduct(product)}
                       className={`relative flex flex-col items-start p-3 rounded-xl border text-left transition-all active:scale-[0.97] ${
                         inCart
-                          ? "border-blue-500/50 bg-blue-600/10"
+                          ? "border-primary/50 bg-primary/10"
                           : "border-border bg-card hover:border-border/80 hover:bg-accent/50"
                       }`}
                     >
                       {inCart && (
-                        <span className="absolute top-2 right-2 w-5 h-5 bg-blue-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none">
+                        <span className="absolute top-2 right-2 w-5 h-5 bg-primary text-primary-foreground text-[10px] font-bold rounded-full flex items-center justify-center leading-none">
                           {inCart.quantity}
                         </span>
                       )}
@@ -565,7 +565,7 @@ export default function WaiterOrder() {
                       {product.category && (
                         <p className="text-xs text-muted-foreground mt-0.5">{product.category}</p>
                       )}
-                      <p className="text-sm font-bold text-blue-400 mt-1.5">{fmt(product.price)} so'm</p>
+                      <p className="text-sm font-bold text-primary mt-1.5">{fmt(product.price)} so'm</p>
                     </button>
                   );
                 })}
@@ -604,7 +604,7 @@ export default function WaiterOrder() {
           <button
             onClick={handleCancel}
             disabled={cancelOpenOrder.isPending}
-            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-red-800/60 text-red-400 text-sm font-medium hover:bg-red-900/20 active:scale-95 transition-all disabled:opacity-50"
+            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-red-500/40 text-red-400 text-sm font-medium hover:bg-red-500/10 active:scale-95 transition-all disabled:opacity-50"
           >
             <Trash2 className="h-4 w-4" />
             Bekor
@@ -624,7 +624,7 @@ export default function WaiterOrder() {
           <button
             onClick={handleNewRound}
             disabled={cart.length === 0 || createOpenOrder.isPending}
-            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-semibold active:scale-[0.98] transition-all"
+            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-primary hover:bg-primary/90 disabled:opacity-50 text-primary-foreground text-sm font-semibold active:scale-[0.98] transition-all"
           >
             <Plus className="h-4 w-4" />
             {createOpenOrder.isPending ? "..." : "Yangi tur"}
@@ -633,7 +633,7 @@ export default function WaiterOrder() {
         <button
           onClick={handleSave}
           disabled={cart.length === 0 || isBusy}
-          className="flex-1 flex items-center justify-between px-4 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-xl text-white text-sm font-semibold active:scale-[0.98] transition-all"
+          className="flex-1 flex items-center justify-between px-4 py-2.5 bg-primary hover:bg-primary/90 disabled:opacity-50 rounded-xl text-primary-foreground text-sm font-semibold active:scale-[0.98] transition-all"
         >
           <span className="flex items-center gap-2">
             <Save className="h-4 w-4" />
@@ -734,7 +734,7 @@ function BatchPanel({
               </button>
             </div>
             {draftItems.map((item) => (
-              <div key={`d-${item.id}`} className="flex items-center gap-2 bg-zinc-800/60 rounded-xl px-3 py-2">
+              <div key={`d-${item.id}`} className="flex items-center gap-2 bg-muted rounded-xl px-3 py-2">
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-foreground truncate">{item.productName}</p>
                   <p className="text-xs text-muted-foreground">
@@ -750,7 +750,7 @@ function BatchPanel({
         {batches.map((batch) => {
           const st = ITEM_STATUS[batch.status as keyof typeof ITEM_STATUS] ?? ITEM_STATUS.sent;
           return (
-            <div key={batch.batchNumber} className="space-y-1.5 rounded-xl border border-border/50 bg-zinc-900/40 p-2.5">
+            <div key={batch.batchNumber} className="space-y-1.5 rounded-xl border border-border/50 bg-muted p-2.5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-bold text-foreground">#{batch.batchNumber}</span>
@@ -770,7 +770,7 @@ function BatchPanel({
                 )}
               </div>
               {batch.items.map((item) => (
-                <div key={`b${batch.batchNumber}-${item.id}`} className="flex items-center gap-2 bg-zinc-800/40 rounded-lg px-2.5 py-1.5">
+                <div key={`b${batch.batchNumber}-${item.id}`} className="flex items-center gap-2 bg-muted rounded-lg px-2.5 py-1.5">
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-foreground truncate">{item.productName}</p>
                     <p className="text-xs text-muted-foreground">
@@ -788,7 +788,7 @@ function BatchPanel({
           <div className="space-y-1.5">
             <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Yangi</p>
             {cart.map((item) => (
-              <div key={`c-${item.product.id}`} className="flex items-center gap-2 bg-zinc-900/60 rounded-xl px-3 py-2.5">
+              <div key={`c-${item.product.id}`} className="flex items-center gap-2 bg-muted rounded-xl px-3 py-2.5">
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-foreground truncate">{item.product.name}</p>
                   <p className="text-xs text-muted-foreground">
@@ -796,14 +796,14 @@ function BatchPanel({
                   </p>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
-                  <button onClick={() => onChangeQty(item.product.id, -1)} className="w-7 h-7 flex items-center justify-center bg-zinc-800 hover:bg-zinc-700 rounded-lg text-foreground active:scale-90 transition-transform">
+                  <button onClick={() => onChangeQty(item.product.id, -1)} className="w-7 h-7 flex items-center justify-center bg-muted hover:bg-accent rounded-lg text-foreground active:scale-90 transition-transform">
                     <Minus className="h-3.5 w-3.5" />
                   </button>
                   <span className="w-6 text-center text-sm font-bold text-foreground">{item.quantity}</span>
-                  <button onClick={() => onChangeQty(item.product.id, 1)} className="w-7 h-7 flex items-center justify-center bg-zinc-800 hover:bg-zinc-700 rounded-lg text-foreground active:scale-90 transition-transform">
+                  <button onClick={() => onChangeQty(item.product.id, 1)} className="w-7 h-7 flex items-center justify-center bg-muted hover:bg-accent rounded-lg text-foreground active:scale-90 transition-transform">
                     <Plus className="h-3.5 w-3.5" />
                   </button>
-                  <button onClick={() => onRemove(item.product.id)} className="w-7 h-7 flex items-center justify-center bg-red-900/30 hover:bg-red-900/60 rounded-lg text-red-400 ml-0.5 active:scale-90 transition-transform">
+                  <button onClick={() => onRemove(item.product.id)} className="w-7 h-7 flex items-center justify-center bg-red-500/10 hover:bg-red-500/10 rounded-lg text-red-400 ml-0.5 active:scale-90 transition-transform">
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
@@ -830,7 +830,7 @@ function BatchPanel({
           <button
             onClick={onSave}
             disabled={isBusy}
-            className="w-full flex items-center justify-center gap-2 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-xl text-white text-sm font-bold active:scale-[0.98] transition-all"
+            className="w-full flex items-center justify-center gap-2 py-3 bg-primary hover:bg-primary/90 disabled:opacity-50 rounded-xl text-primary-foreground text-sm font-bold active:scale-[0.98] transition-all"
           >
             <Save className="h-4 w-4" />
             {isBusy ? "Saqlanmoqda..." : "Savatni saqlash"}
@@ -848,7 +848,7 @@ function BatchPanel({
             <button
               onClick={onCancel}
               disabled={cancelPending}
-              className="w-full flex items-center justify-center gap-2 py-2.5 border border-red-800/60 text-red-400 rounded-xl text-sm font-medium hover:bg-red-900/20 active:scale-[0.98] transition-all disabled:opacity-50"
+              className="w-full flex items-center justify-center gap-2 py-2.5 border border-red-500/40 text-red-400 rounded-xl text-sm font-medium hover:bg-red-500/10 active:scale-[0.98] transition-all disabled:opacity-50"
             >
               <Trash2 className="h-4 w-4" />
               Bekor qilish

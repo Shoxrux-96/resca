@@ -48,15 +48,15 @@ type OnlineOrder = {
 };
 
 const BATCH_STATUS_META: Record<string, { label: string; color: string }> = {
-  sent: { label: "Yangi", color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300" },
+  sent: { label: "Yangi", color: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300" },
   preparing: { label: "Tayyorlanmoqda", color: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300" },
-  ready: { label: "Tayyor", color: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300" },
-  served: { label: "Yetkazildi", color: "bg-gray-100 text-gray-500 dark:bg-gray-800/40 dark:text-gray-400" },
+  ready: { label: "Tayyor", color: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" },
+  served: { label: "Yetkazildi", color: "bg-muted text-muted-foreground " },
 };
 
 const ONLINE_STATUS_META: Record<string, { label: string; color: string }> = {
   preparing: { label: "Tayyorlanmoqda", color: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300" },
-  ready: { label: "Tayyor", color: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300" },
+  ready: { label: "Tayyor", color: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" },
 };
 
 function fmt(n: number) {
@@ -340,7 +340,7 @@ export default function OshpazOrders() {
             onClick={toggleAutoPrint}
             className={`flex items-center gap-1.5 px-3 py-2 rounded-lg border text-sm font-medium transition-colors ${
               autoPrint
-                ? "bg-blue-50 border-blue-200 text-blue-700 dark:bg-blue-900/20 dark:border-blue-700/30 dark:text-blue-400"
+                ? "bg-primary/10 border-primary/30 text-primary "
                 : "bg-muted border-border text-muted-foreground"
             }`}
             title={autoPrint ? "Avtomatik chop etish yoqilgan" : "Avtomatik chop etish o'chirilgan"}
@@ -356,7 +356,7 @@ export default function OshpazOrders() {
         <button
           onClick={() => setTab("offline")}
           className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-            tab === "offline" ? "bg-blue-600 text-white" : "bg-muted text-muted-foreground hover:text-foreground"
+            tab === "offline" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"
           }`}
         >
           <Package className="h-4 w-4" />
@@ -366,7 +366,7 @@ export default function OshpazOrders() {
         <button
           onClick={() => setTab("online")}
           className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-            tab === "online" ? "bg-blue-600 text-white" : "bg-muted text-muted-foreground hover:text-foreground"
+            tab === "online" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"
           }`}
         >
           <Globe className="h-4 w-4" />
@@ -393,7 +393,7 @@ export default function OshpazOrders() {
                 return (
                   <div key={o.id} className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm">
                     {/* Order header */}
-                    <div className="bg-[#1c1816] text-white px-4 py-3">
+                    <div className="bg-muted text-foreground px-4 py-3">
                       <div className="flex items-center justify-between">
                         <span className="text-lg font-bold tracking-wider">BUYURTMA #{o.id}</span>
                         <span className="text-xs opacity-70">{timeAgo(o.createdAt)}</span>
@@ -409,7 +409,7 @@ export default function OshpazOrders() {
                         )}
                       </div>
                       {o.notes && (
-                        <div className="mt-1 text-xs bg-yellow-400/20 text-yellow-300 px-2 py-0.5 rounded inline-block">
+                        <div className="mt-1 text-xs bg-yellow-400/20 text-yellow-400 px-2 py-0.5 rounded inline-block">
                           📝 {o.notes}
                         </div>
                       )}
@@ -449,7 +449,7 @@ export default function OshpazOrders() {
                                       })
                                     }
                                     disabled={updateBatchStatus.isPending}
-                                    className="text-xs px-2.5 py-1 rounded-lg bg-orange-500 text-white hover:bg-orange-600 disabled:opacity-50 flex items-center gap-1"
+                                    className="text-xs px-2.5 py-1 rounded-lg bg-primary text-primary-foreground hover:bg-primary disabled:opacity-50 flex items-center gap-1"
                                   >
                                     <Clock className="h-3 w-3" />
                                     Boshlash
@@ -472,13 +472,13 @@ export default function OshpazOrders() {
                                   </button>
                                 )}
                                 {batch.status === "ready" && (
-                                  <span className="text-xs px-2.5 py-1 rounded-lg bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300 font-medium flex items-center gap-1">
+                                  <span className="text-xs px-2.5 py-1 rounded-lg bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300 font-medium flex items-center gap-1">
                                     <Check className="h-3 w-3" />
                                     Tayyor
                                   </span>
                                 )}
                                 {batch.status === "served" && (
-                                  <span className="text-xs px-2.5 py-1 rounded-lg bg-gray-100 text-gray-500 dark:bg-gray-800/40 dark:text-gray-400 font-medium">
+                                  <span className="text-xs px-2.5 py-1 rounded-lg bg-muted text-muted-foreground font-medium">
                                     Yetkazildi
                                   </span>
                                 )}
@@ -547,11 +547,11 @@ export default function OshpazOrders() {
                       <div className="flex items-center gap-2 mt-1">
                         <span className="text-sm font-medium">{o.customerName}</span>
                         {o.deliveryType === "delivery" ? (
-                          <span className="text-xs bg-purple-400/20 text-purple-300 px-1.5 py-0.5 rounded">
+                          <span className="text-xs bg-purple-400/20 text-purple-400 px-1.5 py-0.5 rounded">
                             Yetkazish
                           </span>
                         ) : (
-                          <span className="text-xs bg-blue-400/20 text-blue-300 px-1.5 py-0.5 rounded">
+                          <span className="text-xs bg-primary/20 text-primary px-1.5 py-0.5 rounded">
                             Olib ketish
                           </span>
                         )}
@@ -596,7 +596,7 @@ export default function OshpazOrders() {
                           </button>
                         )}
                         {o.status === "ready" && (
-                          <span className="text-xs px-3 py-1.5 rounded-lg bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300 font-medium flex items-center gap-1">
+                          <span className="text-xs px-3 py-1.5 rounded-lg bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300 font-medium flex items-center gap-1">
                             <Check className="h-3.5 w-3.5" />
                             Tayyor
                           </span>

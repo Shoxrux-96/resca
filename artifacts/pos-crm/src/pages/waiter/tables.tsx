@@ -198,7 +198,7 @@ export default function WaiterTables() {
           <div className="w-2.5 h-2.5 rounded-full bg-red-500" />
           <span className="text-muted-foreground">{occupiedCount} band</span>
         </div>
-        <span className="flex items-center gap-1 text-xs text-muted-foreground/70 ml-auto">
+        <span className="flex items-center gap-1 text-xs text-muted-foreground ml-auto">
           <Clock className="h-3 w-3" />
           {`${String(lastRefresh.getHours()).padStart(2, "0")}:${String(lastRefresh.getMinutes()).padStart(2, "0")}`}
         </span>
@@ -213,7 +213,7 @@ export default function WaiterTables() {
       {!rooms || !tables ? (
         <div className="flex items-center justify-center py-20 text-muted-foreground">
           <div className="space-y-3 text-center">
-            <div className="w-10 h-10 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin mx-auto" />
+            <div className="w-10 h-10 border-2 border-primary/30 border-t-primary rounded-full animate-spin mx-auto" />
             <p className="text-sm">Yuklanmoqda...</p>
           </div>
         </div>
@@ -233,14 +233,14 @@ export default function WaiterTables() {
               <div key={room.id} className="bg-card border border-border rounded-2xl overflow-hidden">
                 {/* Room header */}
                 <div className="flex items-center gap-2.5 px-4 py-3 border-b border-border/60 bg-card/80">
-                  <DoorOpen className="h-4 w-4 text-blue-400 shrink-0" />
+                  <DoorOpen className="h-4 w-4 text-primary shrink-0" />
                   <span className="font-semibold text-foreground text-sm">{room.name}</span>
                   {room.description && (
                     <span className="text-xs text-muted-foreground hidden sm:inline truncate">— {room.description}</span>
                   )}
                   <div className="ml-auto flex items-center gap-3 text-xs">
                     <span className="text-emerald-400 font-medium">{roomFree} bo'sh</span>
-                    <span className="text-muted-foreground/40">·</span>
+                    <span className="text-muted-foreground">·</span>
                     <span className="text-red-400 font-medium">{roomBusy} band</span>
                   </div>
                 </div>
@@ -275,15 +275,15 @@ function WaiterTableCard({ table, onClick }: { table: TableWithStatus; onClick: 
       className={`relative flex flex-col items-center justify-center rounded-2xl border-2 transition-all active:scale-95 cursor-pointer touch-manipulation
         h-28 sm:h-32
         ${isOccupied
-          ? "border-red-500/60 bg-red-950/30 hover:border-red-400 hover:bg-red-950/50"
-          : "border-emerald-600/50 bg-emerald-950/20 hover:border-emerald-400 hover:bg-emerald-950/40"
+          ? "border-red-500/60 bg-red-500/10 hover:border-red-400 hover:bg-red-500/10"
+          : "border-emerald-600/50 bg-emerald-500/10 hover:border-emerald-400 hover:bg-emerald-500/10"
         }`}
     >
       {/* Status dot */}
       <div className={`absolute top-2 right-2 w-2 h-2 rounded-full ${isOccupied ? "bg-red-500 animate-pulse" : "bg-emerald-500"}`} />
 
       {/* Table number */}
-      <span className={`text-xl sm:text-2xl font-bold ${isOccupied ? "text-red-200" : "text-emerald-200"}`}>
+      <span className={`text-xl sm:text-2xl font-bold ${isOccupied ? "text-red-400" : "text-emerald-200"}`}>
         #{table.number}
       </span>
 
@@ -293,25 +293,25 @@ function WaiterTableCard({ table, onClick }: { table: TableWithStatus; onClick: 
 
       {table.capacity && (
         <div className="flex items-center gap-0.5 mt-0.5">
-          <Users className="h-2.5 w-2.5 text-muted-foreground/70" />
-          <span className="text-[10px] text-muted-foreground/70">{table.capacity}</span>
+          <Users className="h-2.5 w-2.5 text-muted-foreground" />
+          <span className="text-[10px] text-muted-foreground">{table.capacity}</span>
         </div>
       )}
 
       {/* Order total badge */}
       {hasOrder && table.openOrderTotal ? (
         <div className="absolute bottom-1.5 left-0 right-0 px-1 text-center">
-          <span className="text-[10px] sm:text-xs font-semibold text-red-300 bg-red-900/60 px-1.5 py-0.5 rounded-full whitespace-nowrap">
+          <span className="text-[10px] sm:text-xs font-semibold text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded-full whitespace-nowrap">
             {new Intl.NumberFormat("uz-UZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(table.openOrderTotal)} s'm
           </span>
         </div>
       ) : !hasOrder && table.isBooked ? (
         <div className="absolute bottom-1 left-0 right-0 px-1 text-center space-y-0.5">
-          <span className="text-[10px] font-medium text-yellow-400 bg-yellow-900/50 px-1.5 py-0.5 rounded-full inline-block">
+          <span className="text-[10px] font-medium text-yellow-400 bg-yellow-500/10 px-1.5 py-0.5 rounded-full inline-block">
             {table.bookingInfo?.customerName ?? "Bron"}
           </span>
           {table.bookingInfo && (
-            <div className="text-[9px] text-yellow-300/70 leading-tight">
+            <div className="text-[9px] text-yellow-400/70 leading-tight">
               {formatDateTime24(table.bookingInfo.startAt)}
             </div>
           )}

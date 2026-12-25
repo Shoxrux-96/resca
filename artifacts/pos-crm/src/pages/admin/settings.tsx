@@ -158,7 +158,7 @@ export default function AdminSettings() {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-foreground flex items-center gap-2">
-            <Settings2 className="h-5 w-5 sm:h-6 sm:w-6 text-blue-500" />
+            <Settings2 className="h-5 w-5 sm:h-6 sm:w-6 text-primary" />
             Funksiyalar
           </h1>
           <p className="text-muted-foreground text-sm mt-1">
@@ -199,7 +199,7 @@ export default function AdminSettings() {
                       checked={pushSubbed}
                       onCheckedChange={togglePush}
                       disabled={pushBusy}
-                      className="data-[state=checked]:bg-blue-600 shrink-0"
+                      className="data-[state=checked]:bg-primary shrink-0"
                     />
                   </div>
                   {pushSubbed && (
@@ -222,14 +222,14 @@ export default function AdminSettings() {
               <h2 className="font-semibold text-foreground text-sm">Telegram bildirishnoma</h2>
             </div>
             <div className="px-4 sm:px-5 py-4 space-y-3">
-              <p className="text-xs text-muted-foreground">Botga <code className="text-blue-500 bg-muted px-1 rounded">/myid</code> yozib olingan ID ni kiriting:</p>
+              <p className="text-xs text-muted-foreground">Botga <code className="text-primary bg-muted px-1 rounded">/myid</code> yozib olingan ID ni kiriting:</p>
               <div className="flex items-center gap-2">
                 <input
                   type="number"
                   value={tgChatId}
                   onChange={(e) => setTgChatId(e.target.value)}
                   placeholder="Chat ID"
-                  className="flex-1 bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-blue-500"
+                  className="flex-1 bg-muted border border-input rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
                 />
                 <Button size="sm" onClick={linkTelegram} disabled={tgBusy || !tgChatId}>
                   <Send className="h-3.5 w-3.5 mr-1.5" /> Bog'lash
@@ -267,7 +267,7 @@ export default function AdminSettings() {
                         key={item.key}
                         className="flex items-center gap-3 sm:gap-4 px-4 sm:px-5 py-3.5 sm:py-4 hover:bg-muted/20 transition-colors"
                       >
-                        <div className={`shrink-0 w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center ${enabled ? "bg-blue-500/10" : "bg-muted"}`}>
+                        <div className={`shrink-0 w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center ${enabled ? "bg-primary/10" : "bg-muted"}`}>
                           <Icon className={`h-4 w-4 sm:h-5 sm:w-5 ${enabled ? item.iconColor : "text-muted-foreground"}`} />
                         </div>
                         <div className="flex-1 min-w-0">
@@ -278,7 +278,7 @@ export default function AdminSettings() {
                           checked={enabled}
                           onCheckedChange={() => toggle(item.key)}
                           disabled={updateSetting.isPending}
-                          className="data-[state=checked]:bg-blue-600 shrink-0"
+                          className="data-[state=checked]:bg-primary shrink-0"
                         />
                       </div>
                     );

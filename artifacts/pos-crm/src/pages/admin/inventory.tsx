@@ -1,3 +1,4 @@
+import { formatNumber } from "@/lib/money";
 import { useState, useMemo } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -68,9 +69,7 @@ const CATEGORIES = [
   { value: "boshqa", label: "📦 Boshqa", ru: "Другое" },
 ];
 
-function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ", { maximumFractionDigits: 2 }).format(n);
-}
+const fmt = formatNumber;
 
 function getCatLabel(val: string) {
   const c = CATEGORIES.find((cat) => cat.value === val);
@@ -288,7 +287,7 @@ export default function AdminInventory() {
             <ArrowUpCircle className="h-4 w-4 sm:mr-1.5 text-red-500" />
             <span className="hidden sm:inline">Chiqim</span>
           </Button>
-          <Button size="sm" className="bg-blue-600 hover:bg-blue-700" onClick={() => { setEditingItem(null); setItemForm(emptyItemForm); setItemModal(true); }}>
+          <Button size="sm" className="bg-primary hover:bg-primary/90" onClick={() => { setEditingItem(null); setItemForm(emptyItemForm); setItemModal(true); }}>
             <Plus className="h-4 w-4 sm:mr-1.5" />
             <span className="hidden sm:inline">Mahsulot</span>
           </Button>
@@ -336,12 +335,12 @@ export default function AdminInventory() {
             value={search}
             onChange={(e) => { setSearch(e.target.value); resetPage(); }}
             placeholder="Mahsulot nomini izlash..."
-            className="pl-10 bg-input border-border"
+            className="pl-10 bg-input border-input"
           />
         </div>
         <div className="flex gap-2">
           <Select value={filterCategory} onValueChange={setFilterCategory}>
-            <SelectTrigger className="flex-1 sm:w-[160px] sm:flex-none bg-input border-border text-sm">
+            <SelectTrigger className="flex-1 sm:w-[160px] sm:flex-none bg-input border-input text-sm">
               <SelectValue placeholder="Kategoriya" />
             </SelectTrigger>
             <SelectContent className="bg-card border-border !max-h-60" position="popper" sideOffset={4}>
@@ -353,7 +352,7 @@ export default function AdminInventory() {
             </SelectContent>
           </Select>
           <Select value={filterPrice} onValueChange={(v) => setFilterPrice(v as any)}>
-            <SelectTrigger className="flex-1 sm:w-[150px] sm:flex-none bg-input border-border text-sm">
+            <SelectTrigger className="flex-1 sm:w-[150px] sm:flex-none bg-input border-input text-sm">
               <SelectValue placeholder="Narx" />
             </SelectTrigger>
             <SelectContent className="bg-card border-border">
@@ -389,7 +388,7 @@ export default function AdminInventory() {
           )}
           <button
             onClick={() => { setSearch(""); setFilterCategory("all"); setFilterPrice("all"); }}
-            className="text-xs text-blue-500 hover:underline"
+            className="text-xs text-primary hover:underline"
           >
             Tozalash
           </button>
@@ -403,10 +402,10 @@ export default function AdminInventory() {
           <div className="flex items-center justify-between">
             <h2 className="font-semibold text-foreground text-sm">Ombordagi mahsulotlar</h2>
             <div className="flex gap-1 bg-muted rounded-md p-0.5">
-              <button onClick={() => setViewMode("grid")} className={`p-1.5 rounded transition-colors ${viewMode === "grid" ? "bg-blue-600 text-white" : "text-muted-foreground hover:text-foreground"}`}>
+              <button onClick={() => setViewMode("grid")} className={`p-1.5 rounded transition-colors ${viewMode === "grid" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
                 <LayoutGrid className="h-3.5 w-3.5" />
               </button>
-              <button onClick={() => setViewMode("list")} className={`p-1.5 rounded transition-colors ${viewMode === "list" ? "bg-blue-600 text-white" : "text-muted-foreground hover:text-foreground"}`}>
+              <button onClick={() => setViewMode("list")} className={`p-1.5 rounded transition-colors ${viewMode === "list" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
                 <List className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -423,8 +422,8 @@ export default function AdminInventory() {
               {paginatedFiltered.map((item) => {
                 const isLow = item.minQuantity > 0 && item.quantity <= item.minQuantity;
                 return (
-                  <div key={item.id} className={`group relative bg-card border rounded-xl overflow-hidden transition-all hover:border-zinc-600 hover:shadow-lg ${isLow ? "border-red-500/30" : "border-border"}`}>
-                    <div className="relative h-28 bg-zinc-800 flex items-center justify-center overflow-hidden">
+                  <div key={item.id} className={`group relative bg-card border rounded-xl overflow-hidden transition-all hover:border-border hover:shadow-lg ${isLow ? "border-red-500/30" : "border-border"}`}>
+                    <div className="relative h-28 bg-muted flex items-center justify-center overflow-hidden">
                       {item.imageUrl ? (
                         <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
                       ) : (
@@ -436,13 +435,13 @@ export default function AdminInventory() {
                         </div>
                       )}
                       <div className="absolute top-1.5 right-1.5">
-                        <span className={`text-[9px] px-1.5 py-0.5 rounded font-medium ${item.itemType === "direct" ? "bg-blue-500/80 text-white" : "bg-green-500/80 text-white"}`}>
+                        <span className={`text-[9px] px-1.5 py-0.5 rounded font-medium ${item.itemType === "direct" ? "bg-blue-500 text-white" : "bg-green-500 text-white"}`}>
                           {item.itemType === "direct" ? "Tayyor" : "Masalliq"}
                         </span>
                       </div>
                       {/* Hover actions */}
                       <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                        <button onClick={() => openEditItem(item)} className="p-2 bg-blue-600 rounded-lg text-white hover:bg-blue-700">
+                        <button onClick={() => openEditItem(item)} className="p-2 bg-primary rounded-lg text-primary-foreground hover:bg-primary/90">
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
                         <button onClick={() => { if (confirm(`"${item.name}" o'chirilsinmi?`)) deleteItem.mutate(item.id); }} className="p-2 bg-red-600 rounded-lg text-white hover:bg-red-700">
@@ -467,8 +466,8 @@ export default function AdminInventory() {
               {paginatedFiltered.map((item) => {
                 const isLow = item.minQuantity > 0 && item.quantity <= item.minQuantity;
                 return (
-                  <div key={item.id} className={`flex items-center gap-3 p-3 rounded-xl border transition-colors ${isLow ? "bg-red-500/5 border-red-500/20" : "bg-card border-border hover:border-zinc-600"}`}>
-                    <div className="w-10 h-10 rounded-lg bg-zinc-800 flex items-center justify-center shrink-0 overflow-hidden">
+                  <div key={item.id} className={`flex items-center gap-3 p-3 rounded-xl border transition-colors ${isLow ? "bg-red-500/5 border-red-500/20" : "bg-card border-border hover:border-border"}`}>
+                    <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center shrink-0 overflow-hidden">
                       {item.imageUrl ? (
                         <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
                       ) : (
@@ -612,7 +611,7 @@ export default function AdminInventory() {
             <div>
               <Label className="text-xs">Rasm (ixtiyoriy)</Label>
               <div className="mt-1.5 flex flex-col items-center gap-2">
-                <div className="w-32 h-32 rounded-xl border border-border bg-zinc-800 overflow-hidden flex items-center justify-center">
+                <div className="w-32 h-32 rounded-xl border border-border bg-muted overflow-hidden flex items-center justify-center">
                   {itemForm.imageUrl ? (
                     <img src={itemForm.imageUrl} alt="preview" className="w-full h-full object-cover" />
                   ) : (
@@ -620,7 +619,7 @@ export default function AdminInventory() {
                   )}
                 </div>
                 <div className="flex items-center gap-2">
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-dashed border-zinc-600 rounded-lg cursor-pointer hover:border-blue-500 hover:bg-blue-500/5 transition-colors text-xs text-muted-foreground hover:text-blue-400">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-dashed border-border rounded-lg cursor-pointer hover:border-primary hover:bg-primary/5 transition-colors text-xs text-muted-foreground hover:text-primary">
                     {itemForm.imageUrl ? "Boshqa rasm" : "Rasm yuklash"}
                     <input
                       type="file"
@@ -657,7 +656,7 @@ export default function AdminInventory() {
             <div>
               <Label>Turi *</Label>
               <Select value={itemForm.itemType} onValueChange={(v) => setItemForm((f) => ({ ...f, itemType: v }))}>
-                <SelectTrigger className="mt-1 bg-input border-border"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="mt-1 bg-input border-input"><SelectValue /></SelectTrigger>
                 <SelectContent className="bg-card border-border">
                   <SelectItem value="direct">To'g'ri sotiladigan (tayyor)</SelectItem>
                   <SelectItem value="ingredient">Masalliq (ovqat uchun)</SelectItem>
@@ -671,14 +670,14 @@ export default function AdminInventory() {
             {/* Nomi */}
             <div>
               <Label>Nomi *</Label>
-              <Input value={itemForm.name} onChange={(e) => setItemForm((f) => ({ ...f, name: e.target.value }))} placeholder="Masalan: Kartoshka" className="mt-1 bg-input border-border" />
+              <Input value={itemForm.name} onChange={(e) => setItemForm((f) => ({ ...f, name: e.target.value }))} placeholder="Masalan: Kartoshka" className="mt-1 bg-input border-input" />
             </div>
 
             {/* Kategoriya */}
             <div>
               <Label>Kategoriya</Label>
               <Select value={itemForm.category} onValueChange={(v) => setItemForm((f) => ({ ...f, category: v }))}>
-                <SelectTrigger className="mt-1 bg-input border-border"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="mt-1 bg-input border-input"><SelectValue /></SelectTrigger>
                 <SelectContent className="bg-card border-border !max-h-60" position="popper" sideOffset={4}>
                   {CATEGORIES.map((c) => <SelectItem key={c.value} value={c.value}>{c.label} · {c.ru}</SelectItem>)}
                 </SelectContent>
@@ -689,12 +688,12 @@ export default function AdminInventory() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label>Miqdor ({itemForm.packUnit.toUpperCase()}) *</Label>
-                <Input type="number" value={itemForm.quantity} onChange={(e) => setItemForm((f) => ({ ...f, quantity: e.target.value }))} placeholder="10" className="mt-1 bg-input border-border" />
+                <Input type="number" value={itemForm.quantity} onChange={(e) => setItemForm((f) => ({ ...f, quantity: e.target.value }))} placeholder="10" className="mt-1 bg-input border-input" />
               </div>
               <div>
                 <Label>Qabul qilish birligi</Label>
                 <Select value={itemForm.packUnit} onValueChange={(v) => setItemForm((f) => ({ ...f, packUnit: v }))}>
-                  <SelectTrigger className="mt-1 bg-input border-border"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="mt-1 bg-input border-input"><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-card border-border">
                     {PACK_UNITS.map((u) => <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>)}
                   </SelectContent>
@@ -707,7 +706,7 @@ export default function AdminInventory() {
               <div>
                 <Label>1 {itemForm.packUnit.toUpperCase()} tarkibi *</Label>
                 <Select value={itemForm.unit} onValueChange={(v) => setItemForm((f) => ({ ...f, unit: v }))}>
-                  <SelectTrigger className="mt-1 bg-input border-border"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="mt-1 bg-input border-input"><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-card border-border">
                     {UNITS.map((u) => <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>)}
                   </SelectContent>
@@ -716,7 +715,7 @@ export default function AdminInventory() {
               </div>
               <div>
                 <Label>1 {itemForm.packUnit.toUpperCase()} = ? {itemForm.unit.toUpperCase()}</Label>
-                <Input type="number" value={itemForm.packSize} onChange={(e) => setItemForm((f) => ({ ...f, packSize: e.target.value }))} placeholder="6" className="mt-1 bg-input border-border" />
+                <Input type="number" value={itemForm.packSize} onChange={(e) => setItemForm((f) => ({ ...f, packSize: e.target.value }))} placeholder="6" className="mt-1 bg-input border-input" />
               </div>
             </div>
             <p className="text-xs text-green-500 -mt-1">
@@ -728,24 +727,24 @@ export default function AdminInventory() {
             {/* Min miqdor */}
             <div>
                 <Label>Min. miqdor ({itemForm.unit.toUpperCase()}, ogohlantirish)</Label>
-              <Input type="number" value={itemForm.minQuantity} onChange={(e) => setItemForm((f) => ({ ...f, minQuantity: e.target.value }))} placeholder="10" className="mt-1 bg-input border-border" />
+              <Input type="number" value={itemForm.minQuantity} onChange={(e) => setItemForm((f) => ({ ...f, minQuantity: e.target.value }))} placeholder="10" className="mt-1 bg-input border-input" />
             </div>
 
             {/* Narxlar */}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label>Tan narxi ({itemForm.unit.toUpperCase()})</Label>
-                <Input type="number" value={itemForm.costPrice} onChange={(e) => setItemForm((f) => ({ ...f, costPrice: e.target.value }))} placeholder="5000" className="mt-1 bg-input border-border" />
+                <Input type="number" value={itemForm.costPrice} onChange={(e) => setItemForm((f) => ({ ...f, costPrice: e.target.value }))} placeholder="5000" className="mt-1 bg-input border-input" />
               </div>
               <div>
                 <Label>Sotuv narxi ({itemForm.unit.toUpperCase()})</Label>
-                <Input type="number" value={itemForm.sellPrice} onChange={(e) => setItemForm((f) => ({ ...f, sellPrice: e.target.value }))} placeholder="8000" className="mt-1 bg-input border-border" />
+                <Input type="number" value={itemForm.sellPrice} onChange={(e) => setItemForm((f) => ({ ...f, sellPrice: e.target.value }))} placeholder="8000" className="mt-1 bg-input border-input" />
               </div>
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setItemModal(false)}>Bekor</Button>
-            <Button onClick={handleSaveItem} disabled={createItem.isPending || updateItem.isPending} className="bg-blue-600 hover:bg-blue-700">
+            <Button onClick={handleSaveItem} disabled={createItem.isPending || updateItem.isPending} className="bg-primary hover:bg-primary/90">
               {createItem.isPending || updateItem.isPending ? "..." : editingItem ? "Saqlash" : "Qo'shish"}
             </Button>
           </DialogFooter>
@@ -762,7 +761,7 @@ export default function AdminInventory() {
             <div>
               <Label>Mahsulot *</Label>
               <Select value={txForm.itemId} onValueChange={(v) => setTxForm((f) => ({ ...f, itemId: v }))}>
-                <SelectTrigger className="mt-1 bg-input border-border"><SelectValue placeholder="Tanlang" /></SelectTrigger>
+                <SelectTrigger className="mt-1 bg-input border-input"><SelectValue placeholder="Tanlang" /></SelectTrigger>
                 <SelectContent className="bg-card border-border max-h-60">
                   {items.map((i) => (
                     <SelectItem key={i.id} value={String(i.id)}>
@@ -774,11 +773,11 @@ export default function AdminInventory() {
             </div>
             <div>
               <Label>Miqdor *</Label>
-              <Input type="number" value={txForm.quantity} onChange={(e) => setTxForm((f) => ({ ...f, quantity: e.target.value }))} placeholder="0" className="mt-1 bg-input border-border" />
+              <Input type="number" value={txForm.quantity} onChange={(e) => setTxForm((f) => ({ ...f, quantity: e.target.value }))} placeholder="0" className="mt-1 bg-input border-input" />
             </div>
             <div>
               <Label>Izoh (ixtiyoriy)</Label>
-              <Input value={txForm.note} onChange={(e) => setTxForm((f) => ({ ...f, note: e.target.value }))} placeholder="Masalan: Bozordan olib kelindi" className="mt-1 bg-input border-border" />
+              <Input value={txForm.note} onChange={(e) => setTxForm((f) => ({ ...f, note: e.target.value }))} placeholder="Masalan: Bozordan olib kelindi" className="mt-1 bg-input border-input" />
             </div>
           </div>
           <DialogFooter>

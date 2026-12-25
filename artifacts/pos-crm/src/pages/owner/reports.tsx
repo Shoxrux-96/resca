@@ -1,3 +1,6 @@
+import { Money } from "@/components/money";
+import { compact, exactSum, formatMoney } from "@/lib/money";
+import { useLive } from "@/lib/live";
 import { useState, useEffect, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -11,15 +14,9 @@ import {
   ChevronLeft, ChevronRight, CalendarDays, Activity,
 } from "lucide-react";
 
-function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ").format(n) + " so'm";
-}
+const fmt = formatMoney;
 
-function fmtShort(n: number) {
-  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + " mln";
-  if (n >= 1_000) return (n / 1_000).toFixed(1) + " ming";
-  return String(n);
-}
+const fmtShort = compact;
 
 function monthName(m: number) {
   const names = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"];
@@ -64,7 +61,7 @@ async function apiFetch<T>(url: string): Promise<T> {
 const COLORS = ["#22c55e", "#3b82f6", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899", "#14b8a6", "#f97316"];
 const STATUS_COLORS = { paid: "#22c55e", pending: "#f59e0b", failed: "#ef4444" };
 
-function sum(arr: number[]) { return arr.reduce((a, b) => a + b, 0); }
+function sum(arr: number[]) { return Number(exactSum(arr)); }
 
 function CustomTooltip({ active, payload, label }: any) {
   if (active && payload?.length) {
@@ -150,7 +147,7 @@ function DailyChart({ data, year, month, onPrev, onNext }: {
           </div>
           <div className="bg-muted/50 rounded-lg px-3 py-2">
             <p className="text-muted-foreground">O'rtacha</p>
-            <p className="text-foreground font-bold">{avg ? fmt(Math.round(avg)) : "0 so'm"}</p>
+            <p className="text-foreground font-bold">{avg ? fmt(avg) : "0 so'm"}</p>
           </div>
           <div className="bg-muted/50 rounded-lg px-3 py-2">
             <p className="text-muted-foreground">Eng yuqori</p>
@@ -243,7 +240,7 @@ function MonthlyChart({ data, year, onPrev, onNext }: {
           </div>
           <div className="bg-muted/50 rounded-lg px-3 py-2">
             <p className="text-muted-foreground">O'rtacha oylik</p>
-            <p className="text-foreground font-bold">{avg ? fmt(Math.round(avg)) : "0 so'm"}</p>
+            <p className="text-foreground font-bold">{avg ? fmt(avg) : "0 so'm"}</p>
           </div>
         </div>
         {!data.length ? (
@@ -253,8 +250,8 @@ function MonthlyChart({ data, year, onPrev, onNext }: {
             <BarChart data={data} margin={{ top: 5, right: 5, left: -15, bottom: 5 }}>
               <defs>
                 <linearGradient id="monthlyGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#3b82f6" stopOpacity={1} />
-                  <stop offset="100%" stopColor="#3b82f6" stopOpacity={0.6} />
+                  <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity={1} />
+                  <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity={0.6} />
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" strokeOpacity={0.5} vertical={false} />
@@ -296,12 +293,13 @@ export default function OwnerReports() {
   const [dayMonth, setDayMonth] = useState(now.getMonth() + 1);
   const [monthYear, setMonthYear] = useState(now.getFullYear());
 
+  const live = useLive();
   useEffect(() => {
     apiFetch<ReportData>("/api/owner/reports")
       .then(setData)
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, []);
+  }, [live]);
 
   const dailyData = useMemo(
     () => fillDays(
@@ -391,7 +389,7 @@ export default function OwnerReports() {
       {/* Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         {[
-          { label: "Umumiy daromad", value: fmt(data?.totalRevenue || 0), color: "text-green-400" },
+          { label: "Umumiy daromad", value: <Money value={data?.totalRevenue || 0} size={1.125} />, color: "text-green-400" },
           { label: "Jami to'lovlar", value: `${data?.totalPayments || 0} ta`, color: "text-foreground" },
           { label: "To'langan", value: `${data?.paidCount || 0} ta`, color: "text-foreground" },
           { label: "Kutilmoqda", value: `${data?.pendingCount || 0} ta`, color: "text-yellow-400" },

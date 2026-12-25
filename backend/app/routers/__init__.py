@@ -4,9 +4,11 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from . import (
+    ai_advice,
     ai_analytics,
     auth,
     websocket as ws_router,
+    customer_orders,
     customers,
     debts,
     expenses,
@@ -23,6 +25,7 @@ from . import (
     rooms,
     settings,
     staff,
+    supplier_portal,
     tariffs,
     telegram,
     users,
@@ -50,7 +53,10 @@ ALL_ROUTERS: list[APIRouter] = [
     push.router,
     public.router,
     retail.router,
+    supplier_portal.router,
+    customer_orders.router,
     users.router,
     ai_analytics.router,
+    ai_advice.router,
     ws_router.router,
 ]

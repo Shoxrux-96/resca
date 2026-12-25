@@ -30,18 +30,19 @@ type FormState = {
 const emptyForm: FormState = { username: "", password: "", name: "", role: "admin", venueId: "" };
 
 const roleBadge = (role: string) => {
-  if (role === "owner") return { label: "Egasi", cls: "bg-purple-600/20 text-purple-400 border-purple-800" };
-  if (role === "admin") return { label: "Admin", cls: "bg-blue-600/20 text-blue-400 border-blue-800" };
-  if (role === "waiter") return { label: "Afitsiant", cls: "bg-green-600/20 text-green-400 border-green-800" };
-  if (role === "kassir") return { label: "Kassir", cls: "bg-yellow-600/20 text-yellow-400 border-yellow-800" };
-  if (role === "oshpaz") return { label: "Oshpaz", cls: "bg-orange-600/20 text-orange-400 border-orange-800" };
-  if (role === "dastavkachi") return { label: "Dastavkachi", cls: "bg-cyan-600/20 text-cyan-400 border-cyan-800" };
-  if (role === "shop_admin") return { label: "Do'kon Admin", cls: "bg-emerald-600/20 text-emerald-400 border-emerald-800" };
-  if (role === "shop_kassir") return { label: "Do'kon Kassir", cls: "bg-teal-600/20 text-teal-400 border-teal-800" };
-  if (role === "warehouse_manager") return { label: "Ombor mudiri", cls: "bg-indigo-600/20 text-indigo-400 border-indigo-800" };
-  if (role === "warehouse_delivery") return { label: "Do'kon dastavkachisi", cls: "bg-sky-600/20 text-sky-400 border-sky-800" };
-  if (role === "shop_worker") return { label: "Ishchi", cls: "bg-slate-600/20 text-slate-400 border-slate-800" };
-  return { label: role, cls: "bg-zinc-600/20 text-zinc-400 border-zinc-800" };
+  if (role === "owner") return { label: "Egasi", cls: "bg-purple-600/20 text-purple-400 border-purple-500/40" };
+  if (role === "admin") return { label: "Admin", cls: "bg-blue-600/20 text-blue-400 border-blue-500/40" };
+  if (role === "waiter") return { label: "Afitsiant", cls: "bg-green-600/20 text-green-400 border-green-500/40" };
+  if (role === "kassir") return { label: "Kassir", cls: "bg-yellow-600/20 text-yellow-400 border-yellow-500/40" };
+  if (role === "oshpaz") return { label: "Oshpaz", cls: "bg-orange-600/20 text-orange-400 border-orange-500/40" };
+  if (role === "dastavkachi") return { label: "Dastavkachi", cls: "bg-cyan-600/20 text-cyan-400 border-cyan-500/40" };
+  if (role === "shop_admin") return { label: "Do'kon Admin", cls: "bg-emerald-600/20 text-emerald-400 border-emerald-500/40" };
+  if (role === "shop_kassir") return { label: "Do'kon Kassir", cls: "bg-teal-600/20 text-teal-400 border-teal-500/40" };
+  if (role === "warehouse_manager") return { label: "Ombor mudiri", cls: "bg-indigo-600/20 text-indigo-400 border-indigo-500/40" };
+  if (role === "warehouse_delivery") return { label: "Do'kon dastavkachisi", cls: "bg-sky-600/20 text-sky-400 border-sky-500/40" };
+  if (role === "supplier") return { label: "Ta'minotchi", cls: "bg-amber-600/20 text-amber-500 border-amber-500/40" };
+  if (role === "shop_worker") return { label: "Ishchi", cls: "bg-slate-600/20 text-muted-foreground border-border" };
+  return { label: role, cls: "bg-zinc-600/20 text-muted-foreground border-border" };
 };
 
 const HORECA_ROLES = ["admin", "kassir", "waiter", "oshpaz", "dastavkachi"];
@@ -178,7 +179,7 @@ export default function OwnerUsers() {
           <h1 className="text-xl sm:text-2xl font-bold text-foreground">Foydalanuvchilar</h1>
           <p className="text-muted-foreground mt-1 text-sm">Barcha foydalanuvchilar</p>
         </div>
-        <Button onClick={openCreate} className="bg-[#E0714F] hover:bg-[#D06040] shrink-0" size="sm">
+        <Button onClick={openCreate} className="bg-primary hover:bg-primary/90 shrink-0" size="sm">
           <Plus className="h-4 w-4 sm:mr-2" />
           <span className="hidden sm:inline">Yangi Foydalanuvchi</span>
         </Button>
@@ -192,14 +193,14 @@ export default function OwnerUsers() {
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             placeholder="Ism yoki username bo'yicha..."
-            className="bg-input border-border pl-9 h-9 text-sm"
+            className="bg-input border-input pl-9 h-9 text-sm"
           />
         </div>
         <Select value={roleFilter} onValueChange={(v) => { setRoleFilter(v); setPage(1); }}>
-          <SelectTrigger className="bg-input border-border h-9 w-[130px] text-sm">
+          <SelectTrigger className="bg-input border-input h-9 w-[130px] text-sm">
             <SelectValue placeholder="Rol" />
           </SelectTrigger>
-          <SelectContent className="bg-input border-border">
+          <SelectContent className="bg-input border-input">
             <SelectItem value="all">Barcha rollar</SelectItem>
             {ALL_ROLES.map((r) => (
               <SelectItem key={r} value={r}>{roleBadge(r).label}</SelectItem>
@@ -207,10 +208,10 @@ export default function OwnerUsers() {
           </SelectContent>
         </Select>
         <Select value={venueFilter} onValueChange={(v) => { setVenueFilter(v); setPage(1); }}>
-          <SelectTrigger className="bg-input border-border h-9 w-[170px] text-sm">
+          <SelectTrigger className="bg-input border-input h-9 w-[170px] text-sm">
             <SelectValue placeholder="Korxona" />
           </SelectTrigger>
-          <SelectContent className="bg-input border-border">
+          <SelectContent className="bg-input border-input">
             <SelectItem value="all">Barcha korxonalar</SelectItem>
             <SelectItem value="none">Biriktirilmagan</SelectItem>
             {venues?.map((v) => (
@@ -226,7 +227,7 @@ export default function OwnerUsers() {
             <div className="text-muted-foreground text-center py-12">Yuklanmoqda...</div>
           ) : !paginated.length ? (
             <div className="text-center py-16">
-              <Users className="h-12 w-12 text-zinc-700 mx-auto mb-4" />
+              <Users className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
               <p className="text-muted-foreground">Foydalanuvchi topilmadi</p>
             </div>
           ) : (
@@ -249,7 +250,7 @@ export default function OwnerUsers() {
                         <tr key={u.id} className="border-b border-border hover:bg-muted/20 transition-colors">
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-3">
-                              <div className="w-8 h-8 rounded-full bg-zinc-800 flex items-center justify-center shrink-0">
+                              <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center shrink-0">
                                 <span className="text-xs font-bold text-muted-foreground">
                                   {(u.name || u.username).charAt(0).toUpperCase()}
                                 </span>
@@ -265,7 +266,7 @@ export default function OwnerUsers() {
                           <td className="px-4 py-3 text-right">
                             {u.role !== "owner" && (
                               <div className="flex items-center justify-end gap-1">
-                                <button onClick={() => openEdit(u)} className="p-1.5 text-muted-foreground hover:text-[#E0714F] transition-colors" title="Tahrirlash">
+                                <button onClick={() => openEdit(u)} className="p-1.5 text-muted-foreground hover:text-primary transition-colors" title="Tahrirlash">
                                   <Pencil className="h-3.5 w-3.5" />
                                 </button>
                                 <button
@@ -302,17 +303,17 @@ export default function OwnerUsers() {
             <div>
               <Label>Ism</Label>
               <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="To'liq ism" className="bg-input border-border mt-1" />
+                placeholder="To'liq ism" className="bg-input border-input mt-1" />
             </div>
             <div>
               <Label>Foydalanuvchi nomi</Label>
               <Input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })}
-                placeholder="username" className="bg-input border-border mt-1" />
+                placeholder="username" className="bg-input border-input mt-1" />
             </div>
             <div>
               <Label>{editingUser ? "Yangi parol (bo'sh qoldirilsa o'zgarmaydi)" : "Parol"}</Label>
               <Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })}
-                placeholder={editingUser ? "Yangi parol" : "Parol"} className="bg-input border-border mt-1" />
+                placeholder={editingUser ? "Yangi parol" : "Parol"} className="bg-input border-input mt-1" />
             </div>
             {form.role !== "owner" && (
               <div>
@@ -322,10 +323,10 @@ export default function OwnerUsers() {
                   const defaultRole = vertical === "retail" ? "shop_kassir" : "admin";
                   setForm({ ...form, venueId: v, role: defaultRole as UserInputRole });
                 }}>
-                  <SelectTrigger className="bg-input border-border mt-1">
+                  <SelectTrigger className="bg-input border-input mt-1">
                     <SelectValue placeholder="Korxona tanlang" />
                   </SelectTrigger>
-                  <SelectContent className="bg-input border-border">
+                  <SelectContent className="bg-input border-input">
                     <SelectItem value="none">Biriktirilmagan</SelectItem>
                     {venues?.map((v) => (
                       <SelectItem key={v.id} value={String(v.id)}>{v.name} ({(v as any).vertical === "retail" ? "Retail" : "HoReCa"})</SelectItem>
@@ -337,10 +338,10 @@ export default function OwnerUsers() {
             <div>
               <Label>Roli</Label>
               <Select value={form.role} onValueChange={(v) => setForm({ ...form, role: v as UserInputRole })}>
-                <SelectTrigger className="bg-input border-border mt-1">
+                <SelectTrigger className="bg-input border-input mt-1">
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent className="bg-input border-border">
+                <SelectContent className="bg-input border-input">
                   {formRoleOptions.map((r) => (
                     <SelectItem key={r} value={r}>{roleBadge(r).label}</SelectItem>
                   ))}
@@ -353,7 +354,7 @@ export default function OwnerUsers() {
             <Button
               onClick={handleSave}
               disabled={!form.username || (!editingUser && !form.password) || createUser.isPending || updateUser.isPending}
-              className="bg-[#E0714F] hover:bg-[#D06040]"
+              className="bg-primary hover:bg-primary/90"
             >
               {createUser.isPending || updateUser.isPending ? "Saqlanmoqda..." : "Saqlash"}
             </Button>

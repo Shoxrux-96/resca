@@ -1,3 +1,6 @@
+import { Money } from "@/components/money";
+import { compact, exactSum, formatMoney } from "@/lib/money";
+import { useLive } from "@/lib/live";
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,15 +16,9 @@ import {
 } from "lucide-react";
 import * as XLSX from "xlsx";
 
-function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ").format(n) + " so'm";
-}
+const fmt = formatMoney;
 
-function fmtShort(n: number) {
-  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + " mln";
-  if (n >= 1_000) return (n / 1_000).toFixed(1) + " ming";
-  return String(n);
-}
+const fmtShort = compact;
 
 function fmtDate(d: string) {
   return new Date(d).toLocaleDateString("uz-UZ", { day: "2-digit", month: "short", year: "numeric" });
@@ -42,7 +39,7 @@ function dayName(year: number, month: number, day: number) {
   return names[new Date(year, month - 1, day).getDay()];
 }
 
-function sum(arr: number[]) { return arr.reduce((a, b) => a + b, 0); }
+function sum(arr: number[]) { return Number(exactSum(arr)); }
 
 type TariffPlan = {
   id: number; name: string; description: string | null;
@@ -102,7 +99,7 @@ const COLORS = ["#22c55e", "#3b82f6", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899"
 function StatusBadge({ status }: { status: string }) {
   const styles: Record<string, string> = {
     active: "bg-green-500/10 text-green-400", expired: "bg-red-500/10 text-red-400",
-    cancelled: "bg-zinc-500/10 text-zinc-400", trial: "bg-blue-500/10 text-blue-400",
+    cancelled: "bg-zinc-500/10 text-muted-foreground", trial: "bg-blue-500/10 text-blue-400",
     paid: "bg-green-500/10 text-green-400", pending: "bg-yellow-500/10 text-yellow-400",
     failed: "bg-red-500/10 text-red-400", refunded: "bg-purple-500/10 text-purple-400",
   };
@@ -112,7 +109,7 @@ function StatusBadge({ status }: { status: string }) {
     failed: "Muvaffaqiyatsiz", refunded: "Qaytarilgan",
   };
   return (
-    <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${styles[status] || "bg-zinc-500/10 text-zinc-400"}`}>
+    <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${styles[status] || "bg-zinc-500/10 text-muted-foreground"}`}>
       {labels[status] || status}
     </span>
   );
@@ -189,12 +186,13 @@ export default function OwnerDashboard() {
   const [dayMonth, setDayMonth] = useState(now.getMonth() + 1);
   const [monthYear, setMonthYear] = useState(now.getFullYear());
 
+  const live = useLive();
   useEffect(() => {
     apiFetch<DashboardData>("/api/owner/dashboard")
       .then(setData)
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, []);
+  }, [live]);
 
   const dailyData = useMemo(
     () => fillDays(
@@ -256,9 +254,9 @@ export default function OwnerDashboard() {
   }
 
   const statsCards = [
-    { title: "Jami Korxonalar", value: data?.totalVenues ?? 0, suffix: "ta", icon: Store, color: "text-blue-500", bg: "bg-blue-500/10" },
-    { title: "Oylik daromad", value: fmt(data?.totalMonthlyRevenue ?? 0), suffix: "", icon: DollarSign, color: "text-green-500", bg: "bg-green-500/10" },
-    { title: "Yillik daromad", value: fmt(data?.totalYearlyRevenue ?? 0), suffix: "", icon: TrendingUp, color: "text-emerald-500", bg: "bg-emerald-500/10" },
+    { title: "Jami Korxonalar", value: data?.totalVenues ?? 0, suffix: "ta", icon: Store, color: "text-primary", bg: "bg-primary/10" },
+    { title: "Oylik daromad", value: <Money value={data?.totalMonthlyRevenue ?? 0} size={1.125} />, suffix: "", icon: DollarSign, color: "text-green-500", bg: "bg-green-500/10" },
+    { title: "Yillik daromad", value: <Money value={data?.totalYearlyRevenue ?? 0} size={1.125} />, suffix: "", icon: TrendingUp, color: "text-emerald-500", bg: "bg-emerald-500/10" },
     { title: "Faol obunalar", value: data?.activeSubscriptions ?? 0, suffix: "ta", icon: CheckCircle, color: "text-green-500", bg: "bg-green-500/10" },
     { title: "Muddati o'tgan", value: data?.expiredSubscriptions ?? 0, suffix: "ta", icon: XCircle, color: "text-red-500", bg: "bg-red-500/10" },
   ];
@@ -418,7 +416,7 @@ export default function OwnerDashboard() {
             </div>
             <div className="bg-muted/50 rounded-lg px-3 py-2">
               <p className="text-muted-foreground">O'rtacha</p>
-              <p className="text-foreground font-bold">{dailyAvg ? fmt(Math.round(dailyAvg)) : "0 so'm"}</p>
+              <p className="text-foreground font-bold">{dailyAvg ? fmt(dailyAvg) : "0 so'm"}</p>
             </div>
             <div className="bg-muted/50 rounded-lg px-3 py-2">
               <p className="text-muted-foreground">Eng yuqori</p>
@@ -461,7 +459,7 @@ export default function OwnerDashboard() {
             <div className="flex bg-muted rounded-lg p-0.5">
               {(["bar", "line"] as const).map((t) => (
                 <button key={t} onClick={() => setMonthlyStyle(t)}
-                  className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${monthlyStyle === t ? "bg-blue-600 text-white" : "text-muted-foreground hover:text-foreground"}`}
+                  className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${monthlyStyle === t ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
                 >{t === "bar" ? "Ustunli" : "Chiziqli"}</button>
               ))}
             </div>
@@ -491,7 +489,7 @@ export default function OwnerDashboard() {
             </div>
             <div className="bg-muted/50 rounded-lg px-3 py-2">
               <p className="text-muted-foreground">O'rtacha oylik</p>
-              <p className="text-foreground font-bold">{monthlyAvg ? fmt(Math.round(monthlyAvg)) : "0 so'm"}</p>
+              <p className="text-foreground font-bold">{monthlyAvg ? fmt(monthlyAvg) : "0 so'm"}</p>
             </div>
           </div>
           <ResponsiveContainer width="100%" height={300}>
@@ -499,8 +497,8 @@ export default function OwnerDashboard() {
               <BarChart data={monthlyData} margin={{ top: 5, right: 5, left: -15, bottom: 5 }}>
                 <defs>
                   <linearGradient id="mGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#3b82f6" stopOpacity={1} />
-                    <stop offset="100%" stopColor="#3b82f6" stopOpacity={0.6} />
+                    <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity={1} />
+                    <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity={0.6} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" strokeOpacity={0.5} vertical={false} />
@@ -520,9 +518,9 @@ export default function OwnerDashboard() {
                 <XAxis dataKey="name" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
                 <YAxis tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} tickFormatter={(v: number) => fmtShort(v)} />
                 <Tooltip content={<CustomTooltip />} />
-                <Line type="monotone" dataKey="daromad" name="Daromad" stroke="#3b82f6" strokeWidth={3}
-                  dot={{ fill: "#3b82f6", r: 4, stroke: "white", strokeWidth: 2 }}
-                  activeDot={{ r: 6, fill: "#3b82f6", stroke: "white", strokeWidth: 2 }}
+                <Line type="monotone" dataKey="daromad" name="Daromad" stroke="hsl(var(--primary))" strokeWidth={3}
+                  dot={{ fill: "hsl(var(--primary))", r: 4, stroke: "white", strokeWidth: 2 }}
+                  activeDot={{ r: 6, fill: "hsl(var(--primary))", stroke: "white", strokeWidth: 2 }}
                 />
               </LineChart>
             )}
@@ -541,7 +539,7 @@ export default function OwnerDashboard() {
             <div className="flex bg-muted rounded-lg p-0.5">
               {(["bar", "line"] as const).map((t) => (
                 <button key={t} onClick={() => setYearlyStyle(t)}
-                  className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${yearlyStyle === t ? "bg-blue-600 text-white" : "text-muted-foreground hover:text-foreground"}`}
+                  className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${yearlyStyle === t ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
                 >{t === "bar" ? "Ustunli" : "Chiziqli"}</button>
               ))}
             </div>
@@ -561,7 +559,7 @@ export default function OwnerDashboard() {
             </div>
             <div className="bg-muted/50 rounded-lg px-3 py-2">
               <p className="text-muted-foreground">O'rtacha yillik</p>
-              <p className="text-foreground font-bold">{yearlyAvg ? fmt(Math.round(yearlyAvg)) : "0 so'm"}</p>
+              <p className="text-foreground font-bold">{yearlyAvg ? fmt(yearlyAvg) : "0 so'm"}</p>
             </div>
           </div>
           <ResponsiveContainer width="100%" height={300}>

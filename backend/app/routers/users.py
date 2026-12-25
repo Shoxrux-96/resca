@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 
-from fastapi import APIRouter, Depends, HTTPException, status, Response
-from sqlalchemy import select
+from fastapi import Depends, HTTPException, status, Response
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from .. import auth, models, schemas
+from ..routing import APIRouter
 from ..db import get_db
-from ..helpers import user_to_schema
+from ..helpers import clean_phone, user_to_schema
 
 router = APIRouter(tags=["Users"])
 
@@ -45,7 +46,7 @@ async def create_user(
         username=payload.username,
         password_hash=auth.hash_password(payload.password),
         name=payload.name,
-        phone=payload.phone,
+        phone=clean_phone(payload.phone),
         role=payload.role,
         venue_id=payload.venueId,
     )
@@ -81,7 +82,7 @@ async def update_user(
     if payload.name is not None:
         u.name = payload.name
     if payload.phone is not None:
-        u.phone = payload.phone
+        u.phone = clean_phone(payload.phone)
     if payload.role is not None:
         u.role = payload.role
     if payload.venueId is not None:
@@ -108,6 +109,7 @@ async def delete_user(
         return Response(status_code=status.HTTP_204_NO_CONTENT)
     if u.role == "owner":
         return Response(status_code=status.HTTP_204_NO_CONTENT)
+    db.execute(update(models.Supplier).where(models.Supplier.user_id == u.id).values(user_id=None))
     db.delete(u)
     db.flush()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -1,5 +1,6 @@
 import { useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
+import { useThemeColors } from "@/hooks/use-theme-colors";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
@@ -91,6 +92,7 @@ function CheckIcon({ color }: { color: string }) {
 }
 
 export default function Pricing() {
+  useThemeColors();
   useEffect(() => { document.title = "Tariflar — resca.uz"; }, []);
   const [, setLocation] = useLocation();
   const { isAuthenticated, user } = useAuth();
@@ -124,7 +126,7 @@ export default function Pricing() {
           <nav className="flex items-center gap-2">
             <button
               onClick={isAuthenticated ? handleGoToDashboard : () => setLocation("/login")}
-              className="px-5 py-2.5 text-[18px] font-semibold bg-[#fa6705] hover:bg-[#e05a00] text-white rounded-xl transition-all"
+              className="px-5 py-2.5 text-[18px] font-semibold bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl transition-all"
             >
               {isAuthenticated ? "Boshqaruv paneli" : "Kirish"}
             </button>
@@ -136,15 +138,15 @@ export default function Pricing() {
       {/* Hero */}
       <section className="relative py-16 sm:py-20 overflow-hidden">
         <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute top-0 left-1/3 w-[500px] h-[400px] bg-[#fa6705]/8 rounded-full blur-3xl" />
-          <div className="absolute top-10 right-1/3 w-[400px] h-[300px] bg-[#fa6705]/5 rounded-full blur-3xl" />
+          <div className="absolute top-0 left-1/3 w-[500px] h-[400px] bg-primary/8 rounded-full blur-3xl" />
+          <div className="absolute top-10 right-1/3 w-[400px] h-[300px] bg-primary/5 rounded-full blur-3xl" />
         </div>
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 text-center">
           <motion.h1
             initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}
             className="text-4xl sm:text-5xl font-bold mb-4"
           >
-            Oddiy va <span className="bg-gradient-to-r from-[#fa6705] to-[#ff8c33] bg-clip-text text-transparent">shaffof</span> tariflar
+            Oddiy va <span className="text-primary">shaffof</span> tariflar
           </motion.h1>
           <motion.p
             initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.1 }}
@@ -165,7 +167,7 @@ export default function Pricing() {
               }`}
             >
               {billing === "monthly" && (
-                <motion.div layoutId="billingTab" className="absolute inset-0 rounded-full bg-[#fa6705]" transition={{ type: "spring", bounce: 0.2, duration: 0.5 }} />
+                <motion.div layoutId="billingTab" className="absolute inset-0 rounded-full bg-primary" transition={{ type: "spring", bounce: 0.2, duration: 0.5 }} />
               )}
               <span className="relative z-10">Oylik</span>
             </button>
@@ -176,11 +178,11 @@ export default function Pricing() {
               }`}
             >
               {billing === "yearly" && (
-                <motion.div layoutId="billingTab" className="absolute inset-0 rounded-full bg-[#e05a00]" transition={{ type: "spring", bounce: 0.2, duration: 0.5 }} />
+                <motion.div layoutId="billingTab" className="absolute inset-0 rounded-full bg-primary" transition={{ type: "spring", bounce: 0.2, duration: 0.5 }} />
               )}
               <span className="relative z-10">Yillik</span>
               {billing !== "yearly" && (
-                <span className="relative z-10 ml-1.5 text-xs text-[#fa6705] font-semibold">-{yearlyDiscount}%</span>
+                <span className="relative z-10 ml-1.5 text-xs text-primary font-semibold">-{yearlyDiscount}%</span>
               )}
             </button>
           </motion.div>
@@ -205,13 +207,13 @@ export default function Pricing() {
                 initial="hidden" whileInView="visible" viewport={{ once: true }} custom={i + 1} variants={fadeUp}
                 className={`relative rounded-2xl p-7 transition-all duration-300 hover:-translate-y-1 ${
                   plan.popular
-                    ? "bg-gradient-to-b from-[#fa6705]/10 to-card border-2 border-[#fa6705]/40 shadow-xl shadow-[#fa6705]/10"
-                    : "bg-card border border-border hover:border-[#fa6705]/30 hover:shadow-lg"
+                    ? "bg-gradient-to-b from-primary/10 to-card border-2 border-primary/40 shadow-xl shadow-primary/10"
+                    : "bg-card border border-border hover:border-primary/30 hover:shadow-lg"
                 }`}
               >
                 {plan.popular && (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                    <span className="px-4 py-1 rounded-full bg-[#fa6705] text-white text-xs font-semibold shadow-lg">Mashhur</span>
+                    <span className="px-4 py-1 rounded-full bg-primary text-primary-foreground text-xs font-semibold shadow-lg">Mashhur</span>
                   </div>
                 )}
                 <h3 className="text-lg font-bold mb-1">{plan.name}</h3>
@@ -219,13 +221,13 @@ export default function Pricing() {
                 <div className="mb-5">
                   <span className="text-3xl font-bold">{formatPrice(billing === "yearly" ? plan.yearly : plan.monthly)}</span>
                   {plan.monthly > 0 && <span className="text-sm text-muted-foreground ml-1">/ {billing === "yearly" ? "yil" : "oy"}</span>}
-                  {plan.trial && <div className="text-xs text-[#fa6705] font-medium mt-1">{plan.trial} kun bepul sinov</div>}
+                  {plan.trial && <div className="text-xs text-primary font-medium mt-1">{plan.trial} kun bepul sinov</div>}
                 </div>
                 <div className="text-xs text-muted-foreground mb-4 px-3 py-1.5 rounded-lg bg-muted/50 inline-block">{plan.limits}</div>
                 <ul className="space-y-2.5 mb-6">
                   {plan.features.map((f) => (
                     <li key={f} className="flex items-start gap-2 text-sm">
-                      <CheckIcon color="#fa6705" />
+                      <CheckIcon color="hsl(var(--primary-text))" />
                       <span className="text-muted-foreground">{f}</span>
                     </li>
                   ))}
@@ -234,7 +236,7 @@ export default function Pricing() {
                   onClick={() => setLocation("/login")}
                   className={`w-full py-2.5 rounded-xl text-sm font-semibold transition-all ${
                     plan.popular
-                      ? "bg-[#fa6705] hover:bg-[#e05a00] text-white shadow-md"
+                      ? "bg-primary hover:bg-primary/90 text-primary-foreground shadow-md"
                       : "bg-muted hover:bg-muted/80 text-foreground"
                   }`}
                 >
@@ -264,13 +266,13 @@ export default function Pricing() {
                 initial="hidden" whileInView="visible" viewport={{ once: true }} custom={i + 1} variants={fadeUp}
                 className={`relative rounded-2xl p-7 transition-all duration-300 hover:-translate-y-1 ${
                   plan.popular
-                    ? "bg-gradient-to-b from-[#e05a00]/10 to-card border-2 border-[#e05a00]/40 shadow-xl shadow-[#e05a00]/10"
-                    : "bg-card border border-border hover:border-[#e05a00]/30 hover:shadow-lg"
+                    ? "bg-gradient-to-b from-primary/10 to-card border-2 border-primary/40 shadow-xl shadow-primary/10"
+                    : "bg-card border border-border hover:border-primary/30 hover:shadow-lg"
                 }`}
               >
                 {plan.popular && (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                    <span className="px-4 py-1 rounded-full bg-[#e05a00] text-white text-xs font-semibold shadow-lg">Mashhur</span>
+                    <span className="px-4 py-1 rounded-full bg-primary text-primary-foreground text-xs font-semibold shadow-lg">Mashhur</span>
                   </div>
                 )}
                 <h3 className="text-lg font-bold mb-1">{plan.name}</h3>
@@ -278,13 +280,13 @@ export default function Pricing() {
                 <div className="mb-5">
                   <span className="text-3xl font-bold">{formatPrice(billing === "yearly" ? plan.yearly : plan.monthly)}</span>
                   {plan.monthly > 0 && <span className="text-sm text-muted-foreground ml-1">/ {billing === "yearly" ? "yil" : "oy"}</span>}
-                  {plan.trial && <div className="text-xs text-[#e05a00] font-medium mt-1">{plan.trial} kun bepul sinov</div>}
+                  {plan.trial && <div className="text-xs text-primary font-medium mt-1">{plan.trial} kun bepul sinov</div>}
                 </div>
                 <div className="text-xs text-muted-foreground mb-4 px-3 py-1.5 rounded-lg bg-muted/50 inline-block">{plan.limits}</div>
                 <ul className="space-y-2.5 mb-6">
                   {plan.features.map((f) => (
                     <li key={f} className="flex items-start gap-2 text-sm">
-                      <CheckIcon color="#e05a00" />
+                      <CheckIcon color="hsl(var(--primary-text))" />
                       <span className="text-muted-foreground">{f}</span>
                     </li>
                   ))}
@@ -293,7 +295,7 @@ export default function Pricing() {
                   onClick={() => setLocation("/login")}
                   className={`w-full py-2.5 rounded-xl text-sm font-semibold transition-all ${
                     plan.popular
-                      ? "bg-[#e05a00] hover:bg-[#c85200] text-white shadow-md"
+                      ? "bg-primary hover:bg-primary/90 text-primary-foreground shadow-md"
                       : "bg-muted hover:bg-muted/80 text-foreground"
                   }`}
                 >
@@ -341,7 +343,7 @@ export default function Pricing() {
                 <a href="https://t.me/webtexnogroup" target="_blank" rel="noopener noreferrer" className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center hover:bg-blue-500/20 transition-colors">
                   <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M11.944 0A12 12 0 1 0 24 12 12.017 12.017 0 0 0 11.944 0Zm4.96 8.284-2.085 9.818c-.157.709-.57.88-1.154.548l-3.18-2.34-1.534 1.476c-.169.17-.312.311-.64.311l.228-3.221 5.879-5.313c.256-.228-.055-.354-.397-.126L8.29 14.5l-3.099-.97c-.674-.21-.686-.674.14-.998l12.09-4.665c.562-.204 1.054.138.483 1.417Z" /></svg>
                 </a>
-                <a href="tel:+998999649695" className="w-10 h-10 rounded-xl bg-[#fa6705]/10 text-[#fa6705] flex items-center justify-center hover:bg-[#fa6705]/20 transition-colors">
+                <a href="tel:+998999649695" className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center hover:bg-primary/20 transition-colors">
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>
                 </a>
                 <a href="mailto:webtexnogroup@gmail.com" className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-500 flex items-center justify-center hover:bg-purple-500/20 transition-colors">
@@ -352,7 +354,7 @@ export default function Pricing() {
 
             <div>
               <h4 className="font-semibold text-sm mb-4 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#fa6705]" /> Restoran & Kafe
+                <span className="w-2 h-2 rounded-full bg-primary" /> Restoran & Kafe
               </h4>
               <ul className="space-y-2.5 text-sm text-muted-foreground">
                 {["POS Terminal", "Menyu boshqaruvi", "Zal va stollar", "Qarz daftar", "Hisobotlar"].map((item) => (
@@ -363,7 +365,7 @@ export default function Pricing() {
 
             <div>
               <h4 className="font-semibold text-sm mb-4 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#e05a00]" /> Supermarket
+                <span className="w-2 h-2 rounded-full bg-primary" /> Supermarket
               </h4>
               <ul className="space-y-2.5 text-sm text-muted-foreground">
                 {["Barcode skanerlash", "Ombor boshqaruvi", "Ta'minotchilar", "Narx tarixi", "Kassa POS"].map((item) => (
@@ -390,9 +392,9 @@ export default function Pricing() {
             <div className="flex items-center gap-4">
               <span>O'zbek tilida</span>
               <span className="w-1 h-1 rounded-full bg-border" />
-              <span className="text-[#fa6705] font-medium">Restoran</span>
+              <span className="text-primary font-medium">Restoran</span>
               <span>+</span>
-              <span className="text-[#e05a00] font-medium">Do'kon</span>
+              <span className="text-primary font-medium">Do'kon</span>
               <span className="w-1 h-1 rounded-full bg-border" />
               <span>v3.0</span>
             </div>

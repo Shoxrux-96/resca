@@ -165,7 +165,7 @@ export function NotificationsBell() {
               {unreadCount > 0 && (
                 <button
                   onClick={markAllAsRead}
-                  className="text-xs text-blue-500 hover:text-blue-400 flex items-center gap-1 px-2 py-1 rounded hover:bg-accent"
+                  className="text-xs text-primary hover:text-primary flex items-center gap-1 px-2 py-1 rounded hover:bg-accent"
                   title="Barchasini o'qilgan deb belgilash"
                 >
                   <Check className="h-3 w-3" />
@@ -248,7 +248,7 @@ export function NotificationsBell() {
                         <button
                           key={a.id}
                           onClick={() => handleClick("/admin/inventory", id)}
-                          className={`w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-accent/50 transition-colors ${isUnread ? "bg-blue-500/5" : ""}`}
+                          className={`w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-accent/50 transition-colors ${isUnread ? "bg-primary/5" : ""}`}
                         >
                           <div className={`shrink-0 w-9 h-9 rounded-xl flex items-center justify-center ${isEmpty ? "bg-red-500/10" : "bg-amber-500/10"}`}>
                             {isEmpty ? (
@@ -260,7 +260,7 @@ export function NotificationsBell() {
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-medium text-foreground truncate">
                               {a.name}
-                              {isUnread && <span className="ml-2 inline-block w-1.5 h-1.5 bg-blue-500 rounded-full" />}
+                              {isUnread && <span className="ml-2 inline-block w-1.5 h-1.5 bg-primary rounded-full" />}
                             </p>
                             <p className={`text-xs mt-0.5 ${isEmpty ? "text-red-500" : "text-amber-500"}`}>
                               {isEmpty ? "Tugagan!" : `Faqat ${a.quantity} ${a.unit} qoldi`}
@@ -281,7 +281,7 @@ export function NotificationsBell() {
             <div className="px-4 py-2.5 border-t border-border bg-muted/20">
               <button
                 onClick={() => { setOpen(false); setLocation("/admin/inventory"); }}
-                className="w-full text-xs text-blue-500 hover:text-blue-400 font-medium"
+                className="w-full text-xs text-primary hover:text-primary font-medium"
               >
                 Omborxona sahifasiga o'tish →
               </button>

@@ -1,5 +1,6 @@
 import { useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
+import { useThemeColors } from "@/hooks/use-theme-colors";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
@@ -18,12 +19,12 @@ const fadeUp = {
 };
 
 const allFeatures = [
-  { icon: "📊", title: "Real vaqtda tahlillar", desc: "Savdo dinamikasi va foyda haqida soniyali hisobotlar oling.", color: "#fa6705" },
-  { icon: "☁️", title: "Bulutli kassa", desc: "Savdo va to'lov ma'lumotlarini serverda saqlang. Ishlash uchun internet aloqasi kerak.", color: "#e05a00" },
-  { icon: "📱", title: "Mobil boshqaruv", desc: "Istalgan joydan turib do'koningizni telefon orqali boshqaring.", color: "#fa6705" },
-  { icon: "📦", title: "Ombor va inventarizatsiya", desc: "Mahsulotlar qoldiqini avtomatik nazorat qiling va kamayganda xabar oling.", color: "#ff8c33" },
-  { icon: "👥", title: "Mijozlar sadoqati", desc: "Keshbeklar, promokodlar va sovg'a voucherlari bilan mijozlarni ushlab qoling.", color: "#c85200" },
-  { icon: "👤", title: "Xodimlar va rollar", desc: "Kassir, menejer kabi rollarni boshqaring va ularning harakatlarini kuzating.", color: "#fa6705" },
+  { icon: "📊", title: "Real vaqtda tahlillar", desc: "Savdo dinamikasi va foyda haqida soniyali hisobotlar oling.", color: "hsl(var(--primary))" },
+  { icon: "☁️", title: "Bulutli kassa", desc: "Savdo va to'lov ma'lumotlarini serverda saqlang. Ishlash uchun internet aloqasi kerak.", color: "hsl(var(--primary))" },
+  { icon: "📱", title: "Mobil boshqaruv", desc: "Istalgan joydan turib do'koningizni telefon orqali boshqaring.", color: "hsl(var(--primary))" },
+  { icon: "📦", title: "Ombor va inventarizatsiya", desc: "Mahsulotlar qoldiqini avtomatik nazorat qiling va kamayganda xabar oling.", color: "hsl(var(--primary))" },
+  { icon: "👥", title: "Mijozlar sadoqati", desc: "Keshbeklar, promokodlar va sovg'a voucherlari bilan mijozlarni ushlab qoling.", color: "hsl(var(--primary))" },
+  { icon: "👤", title: "Xodimlar va rollar", desc: "Kassir, menejer kabi rollarni boshqaring va ularning harakatlarini kuzating.", color: "hsl(var(--primary))" },
 ];
 
 const horecaSolutions = [
@@ -55,6 +56,7 @@ const testimonials = [
 type SolutionTab = "horeca" | "retail";
 
 export default function Home() {
+  useThemeColors();
   useEffect(() => { document.title = "resca.uz — Restoran, Kafe va Supermarket uchun CRM va POS tizimi"; }, []);
   const [, setLocation] = useLocation();
   const { isAuthenticated, user } = useAuth();
@@ -94,7 +96,7 @@ export default function Home() {
           <nav className="flex items-center gap-2">
             <button
               onClick={isAuthenticated ? handleGoToDashboard : () => setLocation("/login")}
-              className="px-5 py-2.5 text-[18px] font-semibold bg-[#fa6705] hover:bg-[#e05a00] text-white rounded-xl transition-all"
+              className="px-5 py-2.5 text-[18px] font-semibold bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl transition-all"
             >
               {isAuthenticated ? "Boshqaruv paneli" : "Kirish"}
             </button>
@@ -106,12 +108,12 @@ export default function Home() {
       {/* ─── Hero ─── */}
       <section className="relative overflow-hidden py-20 sm:py-28 lg:py-32">
         <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute top-0 left-1/4 w-[600px] h-[500px] bg-[#fa6705]/8 rounded-full blur-[100px]" />
-          <div className="absolute top-20 right-1/4 w-[500px] h-[400px] bg-[#fa6705]/5 rounded-full blur-[100px]" />
+          <div className="absolute top-0 left-1/4 w-[600px] h-[500px] bg-primary/8 rounded-full blur-[100px]" />
+          <div className="absolute top-20 right-1/4 w-[500px] h-[400px] bg-primary/5 rounded-full blur-[100px]" />
         </div>
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 text-center">
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
-            <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#fa6705]/10 text-[#fa6705] text-xs font-semibold tracking-wide uppercase mb-8">
+            <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary text-xs font-semibold tracking-wide uppercase mb-8">
               Biznesingizni avtomatlashtiring
             </span>
           </motion.div>
@@ -123,7 +125,7 @@ export default function Home() {
             Restoran va do'konlarni
             <br />
             avtomatlashtirish —{" "}
-            <span className="bg-gradient-to-r from-[#fa6705] to-[#ff8c33] bg-clip-text text-transparent">
+            <span className="text-primary">
               resca bilan
             </span>
           </motion.h1>
@@ -142,7 +144,7 @@ export default function Home() {
           >
             <button
               onClick={isAuthenticated ? handleGoToDashboard : () => setLocation("/login")}
-              className="w-full sm:w-auto px-8 py-4 bg-[#fa6705] hover:bg-[#e05a00] text-white font-semibold rounded-xl transition-all text-base shadow-lg shadow-[#fa6705]/20 hover:shadow-xl hover:shadow-[#fa6705]/30 flex items-center justify-center gap-2"
+              className="w-full sm:w-auto px-8 py-4 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-xl transition-all text-base shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/30 flex items-center justify-center gap-2"
             >
               Bepul boshlash
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
@@ -163,15 +165,15 @@ export default function Home() {
             {/* AI Savdo Tahlili */}
             <div className="bg-card border border-border rounded-2xl p-5 text-left shadow-lg group hover:-translate-y-1 transition-all duration-300">
               <div className="flex items-center gap-2 mb-3">
-                <div className="w-9 h-9 rounded-xl bg-[#fa6705]/10 flex items-center justify-center">
-                  <svg className="w-5 h-5 text-[#fa6705]" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
+                <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center">
+                  <svg className="w-5 h-5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
                 </div>
-                <span className="text-xs bg-[#fa6705]/10 text-[#fa6705] px-2.5 py-1 rounded-full font-semibold">AI Tahlil</span>
+                <span className="text-xs bg-primary/10 text-primary px-2.5 py-1 rounded-full font-semibold">AI Tahlil</span>
               </div>
               <h3 className="font-bold text-sm mb-2">Savdo va ombor tahlili</h3>
               <p className="text-xs text-muted-foreground leading-relaxed mb-3">AI yordamida savdo dinamikasi, mahsulot aylanmasi va ombor samaradorligini chuqur tahlil qiling.</p>
-              <div className="flex items-center gap-2 text-[10px] text-[#fa6705] font-medium">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#fa6705] animate-pulse" />
+              <div className="flex items-center gap-2 text-[10px] text-primary font-medium">
+                <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
                 Real vaqtda ishlaydi
               </div>
             </div>
@@ -179,20 +181,20 @@ export default function Home() {
             {/* ML Bashoratlar */}
             <div className="bg-card border border-border rounded-2xl p-5 text-left shadow-lg group hover:-translate-y-1 transition-all duration-300">
               <div className="flex items-center gap-2 mb-3">
-                <div className="w-9 h-9 rounded-xl bg-[#ff8c33]/10 flex items-center justify-center">
-                  <svg className="w-5 h-5 text-[#ff8c33]" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
+                <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center">
+                  <svg className="w-5 h-5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
                 </div>
-                <span className="text-xs bg-[#ff8c33]/10 text-[#ff8c33] px-2.5 py-1 rounded-full font-semibold">ML Prognoz</span>
+                <span className="text-xs bg-primary/10 text-primary px-2.5 py-1 rounded-full font-semibold">ML Prognoz</span>
               </div>
               <h3 className="font-bold text-sm mb-2">Savdo prognozlari</h3>
               <p className="text-xs text-muted-foreground leading-relaxed mb-3">Machine Learning algoritmlari orqali kelgusi hafta va oylik savdo hajmini, talab va taklifni oldindan bashorat qiling.</p>
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[10px]">
                   <span className="text-muted-foreground">Kelgusi hafta prognozi</span>
-                  <span className="font-bold text-[#ff8c33]">+18%</span>
+                  <span className="font-bold text-primary">+18%</span>
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-muted overflow-hidden">
-                  <div className="h-full w-[72%] rounded-full bg-gradient-to-r from-[#ff8c33] to-[#fa6705]" />
+                  <div className="h-full w-[72%] rounded-full bg-primary" />
                 </div>
               </div>
             </div>
@@ -233,15 +235,15 @@ export default function Home() {
             {/* Ombor AI */}
             <div className="bg-card border border-border rounded-2xl p-5 text-left shadow-lg group hover:-translate-y-1 transition-all duration-300">
               <div className="flex items-center gap-2 mb-3">
-                <div className="w-9 h-9 rounded-xl bg-[#e05a00]/10 flex items-center justify-center">
-                  <svg className="w-5 h-5 text-[#e05a00]" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
+                <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center">
+                  <svg className="w-5 h-5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
                 </div>
-                <span className="text-xs bg-[#e05a00]/10 text-[#e05a00] px-2.5 py-1 rounded-full font-semibold">Ombor AI</span>
+                <span className="text-xs bg-primary/10 text-primary px-2.5 py-1 rounded-full font-semibold">Ombor AI</span>
               </div>
               <h3 className="font-bold text-sm mb-2">Ombor aqlli boshqaruvi</h3>
               <p className="text-xs text-muted-foreground leading-relaxed mb-3">Qolmagan mahsulotlar avtomatik aniqlanadi, buyurtma takliflari beriladi va minimum stock darajasi AI tomonidan optimallashtiriladi.</p>
-              <div className="flex items-center gap-2 text-[10px] text-[#e05a00] font-medium">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#e05a00]" />
+              <div className="flex items-center gap-2 text-[10px] text-primary font-medium">
+                <span className="w-1.5 h-1.5 rounded-full bg-primary" />
                 Avtomatik ogohlantirish
               </div>
             </div>
@@ -268,7 +270,7 @@ export default function Home() {
       <section id="solutions" className="py-20 sm:py-28">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} custom={0} variants={fadeUp} className="text-center mb-14">
-            <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#fa6705]/10 text-[#fa6705] text-xs font-semibold tracking-wide uppercase mb-6">
+            <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary text-xs font-semibold tracking-wide uppercase mb-6">
               Yechimlar
             </span>
             <h2 className="text-3xl sm:text-4xl font-bold mb-4">
@@ -282,8 +284,8 @@ export default function Home() {
           {/* Tabs */}
           <div className="flex items-center justify-center gap-3 flex-wrap mb-12">
             {[
-              { key: "horeca" as SolutionTab, label: "Restoran / Kafe", emoji: "🍽️", color: "#fa6705" },
-              { key: "retail" as SolutionTab, label: "Market / Do'kon", emoji: "🛒", color: "#e05a00" },
+              { key: "horeca" as SolutionTab, label: "Restoran / Kafe", emoji: "🍽️", color: "hsl(var(--primary))" },
+              { key: "retail" as SolutionTab, label: "Market / Do'kon", emoji: "🛒", color: "hsl(var(--primary))" },
             ].map((tab) => (
               <button
                 key={tab.key}
@@ -293,7 +295,7 @@ export default function Home() {
                     ? "text-white shadow-lg"
                     : "bg-card border border-border text-muted-foreground hover:text-foreground"
                 }`}
-                style={activeTab === tab.key ? { background: tab.color, boxShadow: `0 8px 24px ${tab.color}30` } : undefined}
+                style={activeTab === tab.key ? { background: tab.color, boxShadow: `0 8px 24px hsl(var(--primary) / 0.2)` } : undefined}
               >
                 <span>{tab.emoji}</span>
                 {tab.label}
@@ -316,8 +318,8 @@ export default function Home() {
               <div className="space-y-3 mb-8">
                 {(activeTab === "horeca" ? horecaSolutions : retailSolutions).map((item) => (
                   <div key={item} className="flex items-center gap-3 text-sm">
-                    <div className="w-5 h-5 rounded-full flex items-center justify-center shrink-0" style={{ background: activeTab === "horeca" ? "#fa670520" : "#e05a0020" }}>
-                      <CheckIcon className="w-3 h-3" style={{ color: activeTab === "horeca" ? "#fa6705" : "#e05a00" } as any} />
+                    <div className="w-5 h-5 rounded-full flex items-center justify-center shrink-0" style={{ background: "hsl(var(--primary) / 0.12)" }}>
+                      <CheckIcon className="w-3 h-3 text-primary" />
                     </div>
                     <span className="text-foreground">{item}</span>
                   </div>
@@ -327,7 +329,7 @@ export default function Home() {
                 <button
                   onClick={() => setLocation("/login")}
                   className="px-6 py-3 rounded-xl text-sm font-semibold text-white transition-all"
-                  style={{ background: activeTab === "horeca" ? "#fa6705" : "#e05a00" }}
+                  style={{ background: "hsl(var(--primary))" }}
                 >
                   Bepul boshlash
                 </button>
@@ -346,7 +348,7 @@ export default function Home() {
                 <div className="bg-card border border-border rounded-3xl p-6 shadow-xl">
                   <div className="flex items-center justify-between pb-4 border-b border-border mb-4">
                     <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-lg bg-[#fa6705]/10 flex items-center justify-center text-sm">🍽️</div>
+                      <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-sm">🍽️</div>
                       <span className="font-bold text-sm">Buyurtma #48 — 3-stol</span>
                     </div>
                     <span className="text-xs bg-green-600/15 text-green-500 px-3 py-1 rounded-full font-medium">Faol</span>
@@ -365,7 +367,7 @@ export default function Home() {
                   ))}
                   <div className="flex items-center justify-between font-bold mt-4 pt-4 border-t border-border text-lg">
                     <span>Jami</span>
-                    <span className="text-[#fa6705]">74 000 so'm</span>
+                    <span className="text-primary">74 000 so'm</span>
                   </div>
                   <div className="grid grid-cols-2 gap-3 mt-4">
                     <button className="py-3 rounded-xl bg-green-600/10 text-green-500 text-center text-sm font-semibold border border-green-500/20">Naqd to'lov</button>
@@ -376,11 +378,11 @@ export default function Home() {
                 <div className="bg-card border border-border rounded-3xl p-6 shadow-xl">
                   <div className="flex items-center justify-between pb-4 border-b border-border mb-4">
                     <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-lg bg-[#e05a00]/10 flex items-center justify-center text-sm">🛒</div>
+                      <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-sm">🛒</div>
                       <span className="font-bold text-sm">Kassa #1 — Sotuv</span>
                     </div>
-                    <span className="text-xs bg-[#e05a00]/15 text-[#e05a00] px-3 py-1 rounded-full font-medium flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#e05a00] animate-pulse" />
+                    <span className="text-xs bg-primary/15 text-primary px-3 py-1 rounded-full font-medium flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
                       Skanerlash
                     </span>
                   </div>
@@ -394,14 +396,14 @@ export default function Home() {
                     <div key={item.name} className="flex items-center justify-between text-sm py-2.5 border-b border-border/30 last:border-0">
                       <div>
                         <div className="text-foreground">{item.name}</div>
-                        <div className="text-[10px] text-muted-foreground/60 font-mono">{item.code}</div>
+                        <div className="text-[10px] text-muted-foreground font-mono">{item.code}</div>
                       </div>
                       <span className="font-medium">{item.price} so'm</span>
                     </div>
                   ))}
                   <div className="flex items-center justify-between font-bold mt-4 pt-4 border-t border-border text-lg">
                     <span>Jami (5 dona)</span>
-                    <span className="text-[#e05a00]">57 000 so'm</span>
+                    <span className="text-primary">57 000 so'm</span>
                   </div>
                   <div className="grid grid-cols-3 gap-2 mt-4">
                     <button className="py-3 rounded-xl bg-green-600/10 text-green-500 text-center text-xs font-semibold border border-green-500/20">Naqd</button>
@@ -419,7 +421,7 @@ export default function Home() {
       <section id="features" className="py-20 sm:py-24 bg-muted/30 border-y border-border/50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} custom={0} variants={fadeUp} className="text-center mb-14">
-            <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#fa6705]/10 text-[#fa6705] text-xs font-semibold tracking-wide uppercase mb-6">
+            <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary text-xs font-semibold tracking-wide uppercase mb-6">
               Imkoniyatlar
             </span>
             <h2 className="text-3xl sm:text-4xl font-bold mb-4">
@@ -439,7 +441,7 @@ export default function Home() {
               >
                 <div
                   className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl mb-4 transition-transform group-hover:scale-110"
-                  style={{ background: `${f.color}15` }}
+                  style={{ background: `hsl(var(--primary) / 0.1)` }}
                 >
                   {f.icon}
                 </div>
@@ -456,7 +458,7 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} custom={0} variants={fadeUp} className="text-center mb-14">
             <h2 className="text-3xl sm:text-4xl font-bold mb-4">
-              Turli yo'nalishdagi <span className="text-[#fa6705]">bizneslarga</span> mos keladi
+              Turli yo'nalishdagi <span className="text-primary">bizneslarga</span> mos keladi
             </h2>
             <p className="text-muted-foreground max-w-2xl mx-auto text-lg">
               Restoran, kafe, supermarket va boshqa ko'plab yo'nalishlar uchun moslashtirilgan yechimlar.
@@ -465,10 +467,10 @@ export default function Home() {
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {[
-              { emoji: "🍽️", title: "Restoran & Kafe", desc: "POS terminal, menyu, stollar xaritasi va buyurtma boshqaruvi", color: "#fa6705", bg: "from-[#fa6705]/10 to-[#fa6705]/5" },
-              { emoji: "🛒", title: "Market & Do'kon", desc: "Barcode skanerlash, ombor nazorati va kassa tizimi", color: "#e05a00", bg: "from-[#e05a00]/10 to-[#e05a00]/5" },
-              { emoji: "🍕", title: "Fastfood", desc: "Tezkor buyurtma, yetkazib berish va paketli savdo", color: "#ff8c33", bg: "from-[#ff8c33]/10 to-[#ff8c33]/5" },
-              { emoji: "📦", title: "Ulgurji savdo", desc: "Partiyaviy sotuv, ta'minotchilar bilan hisob-kitob va narx boshqaruvi", color: "#c85200", bg: "from-[#c85200]/10 to-[#c85200]/5" },
+              { emoji: "🍽️", title: "Restoran & Kafe", desc: "POS terminal, menyu, stollar xaritasi va buyurtma boshqaruvi", color: "hsl(var(--primary))", bg: "from-primary/10 to-primary/5" },
+              { emoji: "🛒", title: "Market & Do'kon", desc: "Barcode skanerlash, ombor nazorati va kassa tizimi", color: "hsl(var(--primary))", bg: "from-primary/10 to-primary/5" },
+              { emoji: "🍕", title: "Fastfood", desc: "Tezkor buyurtma, yetkazib berish va paketli savdo", color: "hsl(var(--primary))", bg: "from-primary/10 to-primary/5" },
+              { emoji: "📦", title: "Ulgurji savdo", desc: "Partiyaviy sotuv, ta'minotchilar bilan hisob-kitob va narx boshqaruvi", color: "hsl(var(--primary))", bg: "from-primary/10 to-primary/5" },
             ].map((item, i) => (
               <motion.div
                 key={item.title}
@@ -485,7 +487,7 @@ export default function Home() {
       </section>
 
       {/* ─── Telegram Bot ─── */}
-      <section className="py-20 sm:py-24 bg-white dark:bg-zinc-950 text-foreground border-y border-border/50">
+      <section className="py-20 sm:py-24 bg-background text-foreground border-y border-border/50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <div className="grid lg:grid-cols-2 gap-12 items-center">
             <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} custom={0} variants={fadeUp}>
@@ -521,7 +523,7 @@ export default function Home() {
                   </div>
                   <span className="ml-auto text-xs bg-blue-500/20 text-blue-500 dark:text-blue-400 px-3 py-1 rounded-full">Telegram</span>
                 </div>
-                <div className="bg-white dark:bg-zinc-900 rounded-xl p-4 space-y-3">
+                <div className="bg-background rounded-xl p-4 space-y-3">
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Lag'mon x2</span>
                     <span className="text-foreground font-medium">28 000</span>
@@ -577,7 +579,7 @@ export default function Home() {
                 "{testimonials[currentTestimonial].text}"
               </p>
               <div className="flex items-center justify-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-[#fa6705]/10 text-[#fa6705] flex items-center justify-center font-bold text-sm">
+                <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-sm">
                   {testimonials[currentTestimonial].name.charAt(0)}
                 </div>
                 <div className="text-left">
@@ -592,7 +594,7 @@ export default function Home() {
                 <button
                   key={i}
                   onClick={() => setCurrentTestimonial(i)}
-                  className={`w-2.5 h-2.5 rounded-full transition-all ${i === currentTestimonial ? "bg-[#fa6705] w-6" : "bg-border hover:bg-muted-foreground/50"}`}
+                  className={`w-2.5 h-2.5 rounded-full transition-all ${i === currentTestimonial ? "bg-primary w-6" : "bg-border hover:bg-muted-foreground/50"}`}
                 />
               ))}
             </div>
@@ -605,7 +607,7 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6">
           <motion.div
             initial="hidden" whileInView="visible" viewport={{ once: true }} custom={0} variants={fadeUp}
-            className="relative rounded-3xl overflow-hidden p-10 sm:p-16 text-center bg-gradient-to-br from-[#fa6705] via-[#e05a00] to-[#c85200]"
+            className="relative rounded-3xl overflow-hidden p-10 sm:p-16 text-center bg-primary"
           >
             <div className="absolute inset-0 pointer-events-none opacity-20">
               <div className="absolute top-0 right-0 w-72 h-72 rounded-full blur-3xl bg-white/30" />
@@ -613,21 +615,21 @@ export default function Home() {
             </div>
             <div className="relative">
               <h2 className="text-3xl sm:text-4xl font-bold mb-4 text-white">Hoziroq boshlang</h2>
-              <p className="text-white/80 max-w-lg mx-auto mb-8 text-lg">
+              <p className="text-white max-w-lg mx-auto mb-8 text-lg">
                 10 kunlik bepul sinov — karta ma'lumotlari talab qilinmaydi.
                 Restoran yoki do'kon — qaysi yo'nalish bo'lmasin.
               </p>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
                 <button
                   onClick={() => setLocation("/login")}
-                  className="w-full sm:w-auto px-8 py-4 bg-white text-[#fa6705] font-bold rounded-xl transition-all text-base hover:shadow-xl shadow-lg flex items-center justify-center gap-2"
+                  className="w-full sm:w-auto px-8 py-4 bg-white text-primary font-bold rounded-xl transition-all text-base hover:shadow-xl shadow-lg flex items-center justify-center gap-2"
                 >
                   Bepul boshlash
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
                 </button>
                 <a
                   href="tel:+998999649695"
-                  className="w-full sm:w-auto px-8 py-4 bg-white/10 hover:bg-white/20 border border-white/30 text-white font-semibold rounded-xl transition-colors text-base text-center"
+                  className="w-full sm:w-auto px-8 py-4 bg-black/15 hover:bg-black/25 border border-white/60 text-white font-semibold rounded-xl transition-colors text-base text-center"
                 >
                   Bog'lanish: +998 99 964 96 95
                 </a>
@@ -653,7 +655,7 @@ export default function Home() {
                 <a href="https://t.me/webtexnogroup" target="_blank" rel="noopener noreferrer" className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center hover:bg-blue-500/20 transition-colors">
                   <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M11.944 0A12 12 0 1 0 24 12 12.017 12.017 0 0 0 11.944 0Zm4.96 8.284-2.085 9.818c-.157.709-.57.88-1.154.548l-3.18-2.34-1.534 1.476c-.169.17-.312.311-.64.311l.228-3.221 5.879-5.313c.256-.228-.055-.354-.397-.126L8.29 14.5l-3.099-.97c-.674-.21-.686-.674.14-.998l12.09-4.665c.562-.204 1.054.138.483 1.417Z" /></svg>
                 </a>
-                <a href="tel:+998999649695" className="w-10 h-10 rounded-xl bg-[#fa6705]/10 text-[#fa6705] flex items-center justify-center hover:bg-[#fa6705]/20 transition-colors">
+                <a href="tel:+998999649695" className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center hover:bg-primary/20 transition-colors">
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>
                 </a>
                 <a href="mailto:webtexnogroup@gmail.com" className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-500 flex items-center justify-center hover:bg-purple-500/20 transition-colors">
@@ -664,7 +666,7 @@ export default function Home() {
 
             <div>
               <h4 className="font-semibold text-sm mb-4 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#fa6705]" /> Restoran & Kafe
+                <span className="w-2 h-2 rounded-full bg-primary" /> Restoran & Kafe
               </h4>
               <ul className="space-y-2.5 text-sm text-muted-foreground">
                 {["POS Terminal", "Menyu boshqaruvi", "Zal va stollar", "Qarz daftar", "Hisobotlar"].map((item) => (
@@ -675,7 +677,7 @@ export default function Home() {
 
             <div>
               <h4 className="font-semibold text-sm mb-4 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#e05a00]" /> Supermarket
+                <span className="w-2 h-2 rounded-full bg-primary" /> Supermarket
               </h4>
               <ul className="space-y-2.5 text-sm text-muted-foreground">
                 {["Barcode skanerlash", "Ombor boshqaruvi", "Ta'minotchilar", "Narx tarixi", "Kassa POS"].map((item) => (
@@ -702,9 +704,9 @@ export default function Home() {
             <div className="flex items-center gap-4">
               <span>O'zbek tilida</span>
               <span className="w-1 h-1 rounded-full bg-border" />
-              <span className="text-[#fa6705] font-medium">Restoran</span>
+              <span className="text-primary font-medium">Restoran</span>
               <span>+</span>
-              <span className="text-[#e05a00] font-medium">Do'kon</span>
+              <span className="text-primary font-medium">Do'kon</span>
               <span className="w-1 h-1 rounded-full bg-border" />
               <span>v3.0</span>
             </div>

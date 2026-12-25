@@ -27,12 +27,13 @@ from __future__ import annotations
 import json
 import logging
 
-from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
+from fastapi import Depends, Query, WebSocket, WebSocketDisconnect
 from jose import JWTError, jwt
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import models, schemas
+from ..routing import APIRouter
 from ..db import get_db, session_scope
 from ..settings import settings
 from ..websocket_manager import manager

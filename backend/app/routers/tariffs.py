@@ -3,11 +3,12 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import auth, models, schemas
+from ..routing import APIRouter
 from ..db import get_db
 from ..helpers import now_utc, require_venue_access
 
@@ -20,12 +21,14 @@ router = APIRouter(tags=["Tariffs & Subscriptions"])
 )
 async def list_tariff_plans(
     db: Session = Depends(get_db),
-    _: schemas.User = Depends(auth.require_role("owner")),
+    current_user: schemas.User = Depends(auth.require_role("owner", "admin", "shop_admin")),
     vertical: Optional[str] = None,
 ) -> list[schemas.TariffPlan]:
     q = select(models.TariffPlan).order_by(models.TariffPlan.monthly_price)
     if vertical:
         q = q.where(models.TariffPlan.vertical == vertical)
+    if current_user.role != "owner":
+        q = q.where(models.TariffPlan.is_active.is_(True))
     plans = db.scalars(q).all()
     return [plan_to_schema(p) for p in plans]
 

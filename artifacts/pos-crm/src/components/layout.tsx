@@ -1,8 +1,10 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
+import { useThemeColors } from "@/hooks/use-theme-colors";
 import { useVenueSettings } from "@/hooks/use-venue-settings";
 import { useLogout } from "@workspace/api-client-react";
+import { useWaitingOrders } from "@/pages/retail/orders-tabs";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { NotificationsBell } from "@/components/notifications-bell";
@@ -11,8 +13,9 @@ import {
   Receipt, LogOut, DoorOpen, BarChart3, Table2, Menu, X,
   ChefHat, Truck, Wallet, Warehouse, Settings2,
   TrendingDown, TrendingUp, UtensilsCrossed, Globe, ClipboardList,
-  CreditCard, Building2, FileBarChart, Camera, BookOpen, User, Brain,
+  CreditCard, Building2, FileBarChart, User, Brain, ShoppingCart, KeyRound,
 } from "lucide-react";
+import { ChangePasswordDialog } from "@/components/change-password-dialog";
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
@@ -20,7 +23,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const logoutMutation = useLogout();
   const userRole = (user?.role as string) ?? "";
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const { data: settings } = useVenueSettings();
+  const orders = useWaitingOrders();
+  const waiting = orders.supplier + orders.customer;
 
   const ownerLinks = [
     { href: "/owner/dashboard", label: "Ko'rinish", icon: LayoutDashboard, setting: undefined as string | undefined },
@@ -45,6 +51,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       oshpaz: "Oshpaz paneli",
       dastavkachi: "Dastavkachi paneli",
       retail: "Do'kon paneli",
+      supplier: "Ta'minotchi kabineti",
     };
     document.title = `${roleLabel[path] ?? "Panel"} — resca.uz`;
   }, [location]);
@@ -54,6 +61,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
     document.addEventListener("keydown", handleKey);
     return () => document.removeEventListener("keydown", handleKey);
   }, []);
+
+  useThemeColors();
 
   const handleLogout = () => {
     logoutMutation.mutate(undefined, { onSuccess: () => logout() });
@@ -106,46 +115,63 @@ export function Layout({ children }: { children: React.ReactNode }) {
   ];
 
   const shopAdminLinks = [
-    { href: "/retail/dashboard", label: "Boshqaruv", icon: LayoutDashboard, setting: undefined as string | undefined },
+    { href: "/retail/dashboard", label: "Dashboard", icon: LayoutDashboard, setting: undefined as string | undefined },
     { href: "/retail/pos", label: "Kassa POS", icon: MonitorSmartphone, setting: undefined },
     { href: "/retail/products", label: "Mahsulotlar", icon: Package, setting: undefined },
     { href: "/retail/inventory", label: "Omborxona", icon: Warehouse, setting: undefined },
-    { href: "/retail/suppliers", label: "Ta'minotchilar", icon: Truck, setting: undefined },
+    { href: "/retail/daily-sales", label: "Kunlik sotuvlar", icon: ShoppingCart, setting: undefined },
     { href: "/retail/supplier-orders", label: "Buyurtmalar", icon: ClipboardList, setting: undefined },
-    { href: "/retail/customers", label: "Mijozlar", icon: User, setting: undefined },
-    { href: "/retail/debts", label: "Qarz daftar", icon: BookOpen, setting: undefined },
+    { href: "/retail/debts", label: "Mijozlar", icon: Users, setting: undefined },
+    { href: "/retail/suppliers", label: "Ta'minotchilar", icon: Truck, setting: undefined },
     { href: "/retail/expenses", label: "Xarajatlar", icon: TrendingDown, setting: undefined },
-    { href: "/retail/price-history", label: "Narx tarixi", icon: TrendingUp, setting: undefined },
-    { href: "/retail/scan-product", label: "Rasm orqali", icon: Camera, setting: undefined },
+    { href: "/retail/ai-analytics", label: "AI Analytics", icon: Brain, setting: undefined },
     { href: "/retail/reports", label: "Hisobotlar", icon: BarChart3, setting: undefined },
     { href: "/retail/staff", label: "Hodimlar", icon: Users, setting: undefined },
-    { href: "/retail/ai-analytics", label: "AI Analytics", icon: Brain, setting: undefined },
     { href: "/retail/settings", label: "Sozlamalar", icon: Settings2, setting: undefined },
   ];
 
   const shopKassirLinks = [
-    { href: "/retail/pos", label: "Kassa POS", icon: MonitorSmartphone, setting: undefined as string | undefined },
+    { href: "/retail/cashier", label: "Kassa paneli", icon: LayoutDashboard, setting: undefined as string | undefined },
+    { href: "/retail/pos", label: "Kassa POS", icon: MonitorSmartphone, setting: undefined },
+    { href: "/retail/daily-sales", label: "Kunlik sotuvlar", icon: ShoppingCart, setting: undefined },
+    { href: "/retail/supplier-orders", label: "Buyurtmalar", icon: ClipboardList, setting: undefined },
+    { href: "/retail/debts", label: "Mijozlar", icon: Users, setting: undefined },
     { href: "/retail/products", label: "Mahsulotlar", icon: Package, setting: undefined },
-    { href: "/retail/customers", label: "Mijozlar", icon: User, setting: undefined },
-    { href: "/retail/dashboard", label: "Boshqaruv", icon: LayoutDashboard, setting: undefined },
   ];
 
+  const productsLink = { href: "/retail/products", label: "Mahsulotlar", icon: Package, setting: undefined as string | undefined };
+  const ordersLink = { href: "/retail/customer-orders", label: "Buyurtmalar", icon: ClipboardList, setting: undefined as string | undefined };
+  const myReportLink = { href: "/retail/my-report", label: "Hisobotlarim", icon: BarChart3, setting: undefined as string | undefined };
+  const shopWorkerLinks = [{ href: "/retail/worker", label: "Dashboard", icon: LayoutDashboard, setting: undefined }, productsLink, ordersLink, myReportLink];
+  const courierLinks = [{ href: "/retail/courier", label: "Dashboard", icon: LayoutDashboard, setting: undefined }, ordersLink, productsLink, myReportLink];
+
   const warehouseLinks = [
-    { href: "/retail/inventory", label: "Omborxona", icon: Warehouse, setting: undefined as string | undefined },
-    { href: "/retail/suppliers", label: "Ta'minotchilar", icon: Truck, setting: undefined },
+    { href: "/retail/warehouse", label: "Ombor paneli", icon: LayoutDashboard, setting: undefined as string | undefined },
+    { href: "/retail/inventory", label: "Omborxona", icon: Warehouse, setting: undefined },
+    productsLink,
     { href: "/retail/supplier-orders", label: "Buyurtmalar", icon: ClipboardList, setting: undefined },
-    { href: "/retail/dashboard", label: "Boshqaruv", icon: LayoutDashboard, setting: undefined },
+    { href: "/retail/suppliers", label: "Ta'minotchilar", icon: Truck, setting: undefined },
+  ];
+
+  const supplierLinks = [
+    { href: "/supplier/dashboard", label: "Dashboard", icon: LayoutDashboard, setting: undefined as string | undefined },
+    { href: "/supplier/shops", label: "Korxonalarim", icon: Store, setting: undefined },
+    { href: "/supplier/waybills", label: "Yuk xatlarim", icon: Truck, setting: undefined },
+    { href: "/supplier/reports", label: "Hisobotlarim", icon: BarChart3, setting: undefined },
   ];
 
   const links =
-    (userRole === "owner" ? ownerLinks :
+    (userRole === "supplier" ? supplierLinks :
+    userRole === "owner" ? ownerLinks :
     userRole === "waiter" ? waiterLinks :
     userRole === "kassir" ? kassirLinks :
     userRole === "oshpaz" ? oshpazLinks :
     userRole === "dastavkachi" ? dastavkachiLinks :
     userRole === "shop_admin" ? shopAdminLinks :
-    userRole === "shop_kassir" || userRole === "shop_worker" ? shopKassirLinks :
-    userRole === "warehouse_manager" || userRole === "warehouse_delivery" ? warehouseLinks :
+    userRole === "shop_kassir" ? shopKassirLinks :
+    userRole === "shop_worker" ? shopWorkerLinks :
+    userRole === "warehouse_manager" ? warehouseLinks :
+    userRole === "warehouse_delivery" ? courierLinks :
     adminLinks).filter((l) => {
       if (!l.setting || !settings) return true;
       return settings[l.setting as keyof typeof settings] === true;
@@ -161,6 +187,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     userRole === "shop_kassir" ? "Do'kon Kassir" :
     userRole === "warehouse_manager" ? "Ombor Mudiri" :
     userRole === "warehouse_delivery" ? "Do'kon Dastavkachisi" :
+    userRole === "supplier" ? "Ta'minotchi" :
     userRole === "shop_worker" ? "Ishchi" : "Admin";
 
   const SidebarContent = () => (
@@ -188,16 +215,20 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
         {links.map((link) => {
-          const isActive = location === link.href || location.startsWith(`${link.href}/`);
+          const isActive = location === link.href || location.startsWith(`${link.href}/`)
+            || (link.href === "/retail/supplier-orders" && location === "/retail/customer-orders");
           return (
             <Link key={link.href} href={link.href} className="block">
               <div className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm ${
                 isActive
-                  ? "bg-[#E0714F]/10 text-[#E0714F] font-medium"
+                  ? "bg-primary/10 text-primary font-medium"
                   : "text-muted-foreground hover:text-foreground hover:bg-accent"
               }`}>
                 <link.icon className="h-4 w-4 shrink-0" />
                 {link.label}
+                {(link.href === "/retail/supplier-orders" || link.href === "/retail/customer-orders") && waiting > 0 && (
+                  <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs font-bold text-primary-foreground" title="Ko'rib chiqilmagan buyurtmalar">{waiting}</span>
+                )}
               </div>
             </Link>
           );
@@ -206,7 +237,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       <div className="p-4 border-t border-border">
         <div className="flex items-center gap-3 px-2 py-2 mb-2 rounded-xl">
-          <div className="w-8 h-8 rounded-full bg-[#E0714F]/20 flex items-center justify-center text-sm font-bold text-[#E0714F] shrink-0">
+          <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-sm font-bold text-primary shrink-0">
             {user?.username.charAt(0).toUpperCase()}
           </div>
           <div className="flex-1 min-w-0">
@@ -214,6 +245,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <p className="text-xs text-muted-foreground">{roleLabel}</p>
           </div>
         </div>
+        {(userRole === "owner" || userRole === "supplier") && (
+          <Button variant="ghost" className="w-full justify-start text-muted-foreground text-sm" onClick={() => setPasswordOpen(true)}>
+            <KeyRound className="h-4 w-4 mr-2" />
+            Parolni almashtirish
+          </Button>
+        )}
         <Button
           variant="ghost"
           className="w-full justify-start text-muted-foreground hover:text-red-500 hover:bg-red-500/10 text-sm"
@@ -229,6 +266,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-screen w-full bg-background text-foreground overflow-hidden">
+      {(userRole === "owner" || userRole === "supplier") && <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />}
       {/* ── Desktop sidebar ── */}
       <aside className="hidden md:flex w-64 border-r border-border bg-card flex-col shrink-0">
         <SidebarContent />
@@ -255,9 +293,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <header className="md:hidden flex items-center gap-3 px-4 h-14 border-b border-border bg-card shrink-0">
           <button
             onClick={() => setSidebarOpen(true)}
-            className="p-2 -ml-1 rounded-xl text-muted-foreground hover:text-foreground hover:bg-accent active:scale-95 transition-all"
+            aria-label="Menyu"
+            className="relative p-2 -ml-1 rounded-xl text-muted-foreground hover:text-foreground hover:bg-accent active:scale-95 transition-all"
           >
             <Menu className="h-5 w-5" />
+            {waiting > 0 && <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-primary" />}
           </button>
           <div className="flex-1 min-w-0">
             <span className="font-semibold text-foreground text-sm">
@@ -269,7 +309,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </div>
           <div className="shrink-0 flex items-center gap-1">
             <NotificationsBell />
-            <div className="w-7 h-7 rounded-full bg-[#E0714F]/20 flex items-center justify-center text-xs font-bold text-[#E0714F]">
+            <div className="w-7 h-7 rounded-full bg-primary/20 flex items-center justify-center text-xs font-bold text-primary">
               {user?.username.charAt(0).toUpperCase()}
             </div>
           </div>

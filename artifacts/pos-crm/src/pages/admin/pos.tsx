@@ -23,6 +23,7 @@ import { useVenueSettings } from "@/hooks/use-venue-settings";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PhoneInput, phoneValid, PHONE_ERROR } from "@/components/phone-input";
 import { Label } from "@/components/ui/label";
 import {
   Search, Plus, Minus, Trash2, Printer, CheckCircle, ChevronUp, X,
@@ -307,11 +308,11 @@ function ThermalReceipt({ data, onClose, showQr, showLogo }: { data: ReceiptData
         </div>
 
         <div className="flex gap-2 p-3 border-t border-gray-200">
-          <Button onClick={handlePrint} className="flex-1 bg-blue-600 hover:bg-blue-700 text-sm gap-1.5">
+          <Button onClick={handlePrint} className="flex-1 text-sm gap-1.5">
             <Printer className="h-3.5 w-3.5" />
             Chop etish
           </Button>
-          <Button variant="outline" onClick={onClose} className="flex-1 text-sm border-gray-300 text-gray-700">
+          <Button variant="outline" onClick={onClose} className="flex-1 text-sm">
             Yopish
           </Button>
         </div>
@@ -367,6 +368,7 @@ function SplitPaymentPanel({
         customer = { id: c?.id, name: c?.name ?? "", phone: c?.phone ?? "" };
       } else {
         if (!newName.trim()) { toast({ title: "Ism kiriting", variant: "destructive" }); return; }
+        if (!phoneValid(newPhone)) { toast({ title: PHONE_ERROR, variant: "destructive" }); return; }
         try {
           const newC = await new Promise<{ id: number; name: string; phone?: string | null }>((resolve, reject) => {
             createCustomer.mutate(
@@ -387,7 +389,7 @@ function SplitPaymentPanel({
   return (
     <div className="fixed inset-0 z-40 flex flex-col justify-end" onClick={onCancel}>
       <div
-        className="bg-zinc-200 dark:bg-zinc-900 border-t border-border rounded-t-2xl shadow-2xl p-5 max-w-lg mx-auto w-full max-h-[90vh] overflow-y-auto"
+        className="bg-muted border-t border-border rounded-t-2xl shadow-2xl p-5 max-w-lg mx-auto w-full max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
         style={{ animation: "slideUp 0.25s ease-out" }}
       >
@@ -410,33 +412,33 @@ function SplitPaymentPanel({
           ].map(({ key, label, color, val, set }) => (
             <div key={key} className="flex items-center gap-3">
               <span className={`text-sm font-medium w-28 shrink-0 ${color}`}>{label}</span>
-              <Input type="number" value={val} onChange={(e) => set(e.target.value)} className="bg-input border-border text-foreground" placeholder="0" />
-              <button onClick={() => set(String(Math.round(autoBalance(key, 0))))} className="text-xs text-muted-foreground hover:text-zinc-300 shrink-0 whitespace-nowrap">
+              <Input type="number" value={val} onChange={(e) => set(e.target.value)} className="bg-input border-input text-foreground" placeholder="0" />
+              <button onClick={() => set(String(Math.round(autoBalance(key, 0))))} className="text-xs text-muted-foreground hover:text-foreground shrink-0 whitespace-nowrap">
                 Avto
               </button>
             </div>
           ))}
         </div>
-        <div className={`flex justify-between text-sm p-2 rounded-lg mb-4 ${Math.abs(remaining) < 1 ? "bg-green-900/30 text-green-400" : "bg-red-900/30 text-red-400"}`}>
+        <div className={`flex justify-between text-sm p-2 rounded-lg mb-4 ${Math.abs(remaining) < 1 ? "bg-green-500/10 text-green-400" : "bg-red-500/10 text-red-400"}`}>
           <span>{Math.abs(remaining) < 1 ? "✓ Balans to'g'ri" : "Farq:"}</span>
           {Math.abs(remaining) >= 1 && <span>{remaining > 0 ? `+${fmt(remaining)}` : fmt(remaining)} so'm</span>}
         </div>
         {hasDebt && (
-          <div className="border border-red-900/50 rounded-xl p-3 mb-4 space-y-3">
+          <div className="border border-red-500/40 rounded-xl p-3 mb-4 space-y-3">
             <p className="text-sm text-red-400 font-medium">Qarz uchun mijoz tanlang ({fmt(debt)} so'm)</p>
             <div className="flex gap-2">
-              <button onClick={() => setDebtMode("existing")} className={`flex-1 py-1.5 rounded-lg text-xs font-medium transition-colors ${debtMode === "existing" ? "bg-blue-600 text-foreground" : "bg-muted text-muted-foreground"}`}>Mavjud</button>
-              <button onClick={() => setDebtMode("new")} className={`flex-1 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center justify-center gap-1 ${debtMode === "new" ? "bg-blue-600 text-foreground" : "bg-muted text-muted-foreground"}`}><UserPlus className="h-3 w-3" />Yangi</button>
+              <button onClick={() => setDebtMode("existing")} className={`flex-1 py-1.5 rounded-lg text-xs font-medium transition-colors ${debtMode === "existing" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>Mavjud</button>
+              <button onClick={() => setDebtMode("new")} className={`flex-1 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center justify-center gap-1 ${debtMode === "new" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}><UserPlus className="h-3 w-3" />Yangi</button>
             </div>
             {debtMode === "existing" ? (
-              <select value={selectedCustomerId} onChange={(e) => setSelectedCustomerId(e.target.value)} className="w-full bg-input border border-border text-foreground rounded-lg px-3 py-2 text-sm focus:outline-none">
+              <select value={selectedCustomerId} onChange={(e) => setSelectedCustomerId(e.target.value)} className="w-full bg-input border border-input text-foreground rounded-lg px-3 py-2 text-sm focus:outline-none">
                 <option value="">— Mijozni tanlang —</option>
                 {customers.map((c) => <option key={c.id} value={String(c.id)}>{c.name} {c.phone ? `(${c.phone})` : ""}</option>)}
               </select>
             ) : (
               <>
-                <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Ism *" className="bg-input border-border text-foreground" />
-                <Input value={newPhone} onChange={(e) => setNewPhone(e.target.value)} placeholder="Telefon" className="bg-input border-border text-foreground" />
+                <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Ism *" className="bg-input border-input text-foreground" />
+                <PhoneInput value={newPhone} onChange={setNewPhone} />
               </>
             )}
           </div>
@@ -483,6 +485,7 @@ function DebtPanel({
       onConfirm({ customerId: Number(selectedId), customerName: selectedCustomer?.name ?? "", phone: selectedCustomer?.phone ?? "", deadline });
     } else {
       if (!name.trim()) { toast({ title: "Ism kiriting", variant: "destructive" }); return; }
+      if (!phoneValid(phone)) { toast({ title: PHONE_ERROR, variant: "destructive" }); return; }
       createCustomer.mutate(
         { venueId, data: { name: name.trim(), phone: phone.trim() || undefined } },
         {
@@ -499,7 +502,7 @@ function DebtPanel({
   return (
     <div className="fixed inset-0 z-40 flex flex-col justify-end" onClick={onCancel}>
       <div
-        className="bg-zinc-200 dark:bg-zinc-900 border-t border-border rounded-t-2xl shadow-2xl p-5 max-w-lg mx-auto w-full"
+        className="bg-muted border-t border-border rounded-t-2xl shadow-2xl p-5 max-w-lg mx-auto w-full"
         onClick={(e) => e.stopPropagation()}
         style={{ animation: "slideUp 0.25s ease-out" }}
       >
@@ -512,19 +515,19 @@ function DebtPanel({
           <span className="text-xl font-bold text-red-400">{fmt(total)} so'm</span>
         </div>
         <div className="flex gap-2 mb-4">
-          <button onClick={() => setMode("existing")} className={`flex-1 py-2 rounded-lg text-sm font-medium ${mode === "existing" ? "bg-blue-600 text-foreground" : "bg-muted text-muted-foreground"}`}>Mavjud mijoz</button>
-          <button onClick={() => setMode("new")} className={`flex-1 py-2 rounded-lg text-sm font-medium flex items-center justify-center gap-1 ${mode === "new" ? "bg-blue-600 text-foreground" : "bg-muted text-muted-foreground"}`}><UserPlus className="h-4 w-4" />Yangi</button>
+          <button onClick={() => setMode("existing")} className={`flex-1 py-2 rounded-lg text-sm font-medium ${mode === "existing" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>Mavjud mijoz</button>
+          <button onClick={() => setMode("new")} className={`flex-1 py-2 rounded-lg text-sm font-medium flex items-center justify-center gap-1 ${mode === "new" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}><UserPlus className="h-4 w-4" />Yangi</button>
         </div>
         <div className="space-y-3">
           {mode === "existing" ? (
-            <select value={selectedId} onChange={(e) => setSelectedId(e.target.value)} className="w-full bg-input border border-border text-foreground rounded-lg px-3 py-2 text-sm focus:outline-none">
+            <select value={selectedId} onChange={(e) => setSelectedId(e.target.value)} className="w-full bg-input border border-input text-foreground rounded-lg px-3 py-2 text-sm focus:outline-none">
               <option value="">— Mijozni tanlang —</option>
               {customers.map((c) => <option key={c.id} value={String(c.id)}>{c.name} {c.phone ? `(${c.phone})` : ""}</option>)}
             </select>
           ) : (
             <>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ism *" className="bg-input border-border text-foreground" />
-              <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+998901234567" className="bg-input border-border text-foreground" />
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ism *" className="bg-input border-input text-foreground" />
+              <PhoneInput value={phone} onChange={setPhone} />
             </>
           )}
           <div>
@@ -533,7 +536,7 @@ function DebtPanel({
               type="date"
               value={deadline}
               onChange={(e) => setDeadline(e.target.value)}
-              className="bg-input border-border text-foreground mt-1"
+              className="bg-input border-input text-foreground mt-1"
             />
           </div>
           <Button onClick={handleConfirm} disabled={createCustomer.isPending} className="w-full bg-red-600 hover:bg-red-700 font-semibold">
@@ -898,11 +901,11 @@ export default function AdminPos() {
     <div className="flex flex-col h-[calc(100svh-56px)] md:h-[calc(100vh-0px)] gap-0 overflow-hidden -m-4 md:-m-6 lg:-m-8">
       {/* Top bar */}
       <div className="bg-card border-b border-border px-3 md:px-4 py-2.5 flex items-center gap-2 md:gap-3">
-        <ShoppingBag className="h-5 w-5 text-blue-500 shrink-0" />
+        <ShoppingBag className="h-5 w-5 text-primary shrink-0" />
         <h1 className="text-foreground font-bold text-base md:text-lg">Kassa POS</h1>
         {/* Active open order badge */}
         {activeOpenOrderId && (
-          <span className="text-xs bg-red-900/50 text-red-300 border border-red-700 px-2 py-0.5 rounded-full font-medium">
+          <span className="text-xs bg-red-500/10 text-red-400 border border-red-500/40 px-2 py-0.5 rounded-full font-medium">
             Ochiq buyurtma #{activeOpenOrderId}
           </span>
         )}
@@ -915,8 +918,8 @@ export default function AdminPos() {
           }}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ml-2 cursor-pointer select-none ${
             tableSelection.tableNumber
-              ? "bg-blue-600/20 text-blue-400 border border-blue-600/40 hover:bg-blue-600/30"
-              : "bg-muted text-muted-foreground border border-border hover:bg-zinc-700 hover:text-zinc-300"
+              ? "bg-primary/20 text-primary border border-primary/40 hover:bg-primary/30"
+              : "bg-muted text-muted-foreground border border-border hover:bg-accent hover:text-foreground"
           }`}
         >
           <Table2 className="h-3.5 w-3.5" />
@@ -945,10 +948,10 @@ export default function AdminPos() {
       <div className="flex md:hidden border-b border-border bg-card shrink-0">
         <button
           onClick={() => setMobileTab("cart")}
-          className={`flex-1 py-2.5 text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 ${mobileTab === "cart" ? "text-blue-400 border-b-2 border-blue-500" : "text-muted-foreground"}`}
+          className={`flex-1 py-2.5 text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 ${mobileTab === "cart" ? "text-primary border-b-2 border-primary" : "text-muted-foreground"}`}
         >
           <ShoppingBag className="h-4 w-4" />
-          Savat {cart.length > 0 && <span className="bg-blue-600 text-white text-xs rounded-full px-1.5 py-0.5 leading-none">{cart.reduce((s, i) => s + i.quantity, 0)}</span>}
+          Savat {cart.length > 0 && <span className="bg-primary text-primary-foreground text-xs rounded-full px-1.5 py-0.5 leading-none">{cart.reduce((s, i) => s + i.quantity, 0)}</span>}
         </button>
         <button
           onClick={() => setMobileTab("payment")}
@@ -962,7 +965,7 @@ export default function AdminPos() {
       <div className="flex flex-1 overflow-hidden">
         {/* Left: Search + Cart */}
         <div
-          className={`flex flex-col flex-1 overflow-hidden bg-zinc-200 dark:bg-zinc-900 ${
+          className={`flex flex-col flex-1 overflow-hidden bg-muted ${
             mobileTab === "payment" ? "hidden md:flex" : "flex"
           }`}
         >
@@ -976,7 +979,7 @@ export default function AdminPos() {
                 onChange={(e) => { setSearch(e.target.value); setShowSuggestions(true); }}
                 onFocus={() => setShowSuggestions(true)}
                 placeholder="Mahsulot nomini yozing..."
-                className="pl-9 bg-input border-border text-foreground placeholder-zinc-500 text-base"
+                className="pl-9 bg-input border-input text-foreground placeholder:text-muted-foreground text-base"
                 autoComplete="off"
               />
               {search && (
@@ -991,13 +994,13 @@ export default function AdminPos() {
                   <button
                     key={p.id}
                     onClick={() => addProduct(p)}
-                    className="w-full flex items-center justify-between px-4 py-3 hover:bg-zinc-300 dark:hover:bg-zinc-700 transition-colors text-left"
+                    className="w-full flex items-center justify-between px-4 py-3 hover:bg-accent transition-colors text-left"
                   >
                     <div>
                       <p className="text-foreground font-medium">{p.name}</p>
                       <p className="text-xs text-muted-foreground">{p.category}</p>
                     </div>
-                    <span className="text-blue-400 font-semibold text-sm">{fmt(p.price)} so'm</span>
+                    <span className="text-primary font-semibold text-sm">{fmt(p.price)} so'm</span>
                   </button>
                 ))}
               </div>
@@ -1011,14 +1014,14 @@ export default function AdminPos() {
 
           {/* Cart items — between search and products */}
           {cart.length > 0 && (
-            <div className="border-b border-border bg-zinc-200 dark:bg-zinc-900">
+            <div className="border-b border-border bg-muted ">
               <div className="px-4 py-2.5 max-h-[30vh] overflow-y-auto">
                 <div className="flex items-center justify-between mb-1.5">
                   <h3 className="text-xs font-semibold text-foreground flex items-center gap-1">
                     <ShoppingBag className="h-3.5 w-3.5" />
                     Savat ({cartCount} ta)
                   </h3>
-                  <button onClick={clearCart} className="text-[11px] text-red-400 hover:text-red-300">Tozalash</button>
+                  <button onClick={clearCart} className="text-[11px] text-red-400 hover:text-red-400">Tozalash</button>
                 </div>
                 <div className="space-y-1.5">
                   {cart.map((item, idx) => {
@@ -1030,7 +1033,7 @@ export default function AdminPos() {
                             {(item.product as any).imageUrl ? (
                               <img src={(item.product as any).imageUrl} alt="" className="w-7 h-7 rounded object-cover shrink-0 mt-0.5" />
                             ) : (
-                              <div className="w-7 h-7 rounded bg-zinc-300 dark:bg-zinc-800 flex items-center justify-center shrink-0 mt-0.5">
+                              <div className="w-7 h-7 rounded bg-muted flex items-center justify-center shrink-0 mt-0.5">
                                 <span className="text-sm opacity-40">🍽️</span>
                               </div>
                             )}
@@ -1047,7 +1050,7 @@ export default function AdminPos() {
                           <div className="flex items-center bg-muted rounded overflow-hidden">
                             <button
                               onClick={() => updateItem(item.product.id, { quantity: Math.max(1, item.quantity - 1) })}
-                              className="px-1.5 py-1 text-foreground hover:bg-zinc-300 dark:hover:bg-zinc-700"
+                              className="px-1.5 py-1 text-foreground hover:bg-accent "
                             >
                               <Minus className="h-3 w-3" />
                             </button>
@@ -1059,7 +1062,7 @@ export default function AdminPos() {
                             />
                             <button
                               onClick={() => updateItem(item.product.id, { quantity: item.quantity + 1 })}
-                              className="px-1.5 py-1 text-foreground hover:bg-zinc-300 dark:hover:bg-zinc-700"
+                              className="px-1.5 py-1 text-foreground hover:bg-accent "
                             >
                               <Plus className="h-3 w-3" />
                             </button>
@@ -1088,7 +1091,7 @@ export default function AdminPos() {
                     onClick={() => { setActiveCategory(cat); setSearch(""); }}
                     className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium transition-all active:scale-95 ${
                       activeCategory === cat
-                        ? "bg-blue-600 text-white shadow-sm"
+                        ? "bg-primary text-primary-foreground shadow-sm"
                         : "bg-card border border-border text-muted-foreground hover:text-foreground"
                     }`}
                   >
@@ -1124,12 +1127,12 @@ export default function AdminPos() {
                                 onClick={() => addProduct(product)}
                                 className={`relative flex flex-col items-start p-2.5 rounded-xl border text-left transition-all active:scale-[0.97] ${
                                   inCart
-                                    ? "border-blue-500/50 bg-blue-600/10"
+                                    ? "border-primary/50 bg-primary/10"
                                     : "border-border bg-card hover:border-border/80 hover:bg-accent/50"
                                 }`}
                               >
                                 {inCart && (
-                                  <span className="absolute top-2 right-2 w-5 h-5 bg-blue-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none z-10">
+                                  <span className="absolute top-2 right-2 w-5 h-5 bg-primary text-primary-foreground text-[10px] font-bold rounded-full flex items-center justify-center leading-none z-10">
                                     {inCart.quantity}
                                   </span>
                                 )}
@@ -1140,13 +1143,13 @@ export default function AdminPos() {
                                     className="w-full aspect-square object-cover rounded-lg mb-2"
                                   />
                                 ) : (
-                                  <div className="w-full aspect-square rounded-lg bg-zinc-300 dark:bg-zinc-800 flex items-center justify-center mb-2">
+                                  <div className="w-full aspect-square rounded-lg bg-muted flex items-center justify-center mb-2">
                                     <span className="text-2xl opacity-40">{product._isDirect ? "📦" : "🍽️"}</span>
                                   </div>
                                 )}
                                 <p className="text-sm font-semibold text-foreground leading-tight line-clamp-2">{product.name}</p>
-                                {unit && <span className="text-[10px] px-1.5 py-0.5 bg-blue-500/10 text-blue-400 rounded font-medium mt-0.5">{unit}</span>}
-                                <p className="text-sm font-bold text-blue-400 mt-1">{fmt(product.price)} so'm</p>
+                                {unit && <span className="text-[10px] px-1.5 py-0.5 bg-primary/10 text-primary rounded font-medium mt-0.5">{unit}</span>}
+                                <p className="text-sm font-bold text-primary mt-1">{fmt(product.price)} so'm</p>
                               </button>
                             );
                           })}
@@ -1165,12 +1168,12 @@ export default function AdminPos() {
                           onClick={() => addProduct(product)}
                           className={`relative flex flex-col items-start p-2.5 rounded-xl border text-left transition-all active:scale-[0.97] ${
                             inCart
-                              ? "border-blue-500/50 bg-blue-600/10"
+                              ? "border-primary/50 bg-primary/10"
                               : "border-border bg-card hover:border-border/80 hover:bg-accent/50"
                           }`}
                         >
                           {inCart && (
-                            <span className="absolute top-2 right-2 w-5 h-5 bg-blue-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none z-10">
+                            <span className="absolute top-2 right-2 w-5 h-5 bg-primary text-primary-foreground text-[10px] font-bold rounded-full flex items-center justify-center leading-none z-10">
                               {inCart.quantity}
                             </span>
                           )}
@@ -1181,7 +1184,7 @@ export default function AdminPos() {
                               className="w-full aspect-square object-cover rounded-lg mb-2"
                             />
                           ) : (
-                            <div className="w-full aspect-square rounded-lg bg-zinc-300 dark:bg-zinc-800 flex items-center justify-center mb-2">
+                            <div className="w-full aspect-square rounded-lg bg-muted flex items-center justify-center mb-2">
                               <span className="text-2xl opacity-40">{product._isDirect ? "📦" : "🍽️"}</span>
                             </div>
                           )}
@@ -1189,8 +1192,8 @@ export default function AdminPos() {
                           <div className="flex items-center gap-1.5 mt-0.5">
                             <span className="text-[10px] px-1.5 py-0.5 bg-zinc-500/10 text-muted-foreground rounded font-medium">{product.category}</span>
                           </div>
-                          {unit && <span className="text-[10px] px-1.5 py-0.5 bg-blue-500/10 text-blue-400 rounded font-medium">{unit}</span>}
-                          <p className="text-sm font-bold text-blue-400 mt-1">{fmt(product.price)} so'm</p>
+                          {unit && <span className="text-[10px] px-1.5 py-0.5 bg-primary/10 text-primary rounded font-medium">{unit}</span>}
+                          <p className="text-sm font-bold text-primary mt-1">{fmt(product.price)} so'm</p>
                         </button>
                       );
                     })}
@@ -1212,7 +1215,7 @@ export default function AdminPos() {
             {totalDiscount > 0 && (
               <>
                 <div className="flex justify-between text-sm text-muted-foreground">
-                  <span>Chegirmasiz:</span><span className="text-zinc-300">{fmt(subtotal)} so'm</span>
+                  <span>Chegirmasiz:</span><span className="text-foreground">{fmt(subtotal)} so'm</span>
                 </div>
                 <div className="flex justify-between text-sm text-green-500">
                   <span>Chegirma:</span><span>−{fmt(totalDiscount)} so'm</span>
@@ -1240,7 +1243,7 @@ export default function AdminPos() {
               disabled={!cart.length || isPaying}
               className={`w-full py-3 rounded-xl font-bold text-base transition-all ${
                 cart.length
-                  ? "bg-zinc-300 hover:bg-zinc-400 text-zinc-900 dark:bg-blue-600 dark:hover:bg-blue-500 dark:text-foreground"
+                  ? "bg-primary hover:bg-primary/90 text-primary-foreground"
                   : "bg-muted text-muted-foreground cursor-not-allowed"
               }`}
             >
@@ -1249,14 +1252,14 @@ export default function AdminPos() {
             <button
               onClick={() => { if (!cart.length) return; setShowDebtPanel(true); }}
               disabled={!cart.length || isPaying}
-              className={`w-full py-3 rounded-xl font-bold text-base transition-all ${cart.length ? "bg-red-600 hover:bg-red-500 text-foreground" : "bg-muted text-muted-foreground cursor-not-allowed"}`}
+              className={`w-full py-3 rounded-xl font-bold text-base transition-all ${cart.length ? "bg-red-600 hover:bg-red-500 text-white" : "bg-muted text-muted-foreground cursor-not-allowed"}`}
             >
               📝 Qarzga
             </button>
             <button
               onClick={() => { if (!cart.length) return; setShowSplitPanel(true); }}
               disabled={!cart.length || isPaying}
-              className={`w-full py-3 rounded-xl font-bold text-base transition-all ${cart.length ? "bg-purple-600 hover:bg-purple-500 text-foreground" : "bg-muted text-muted-foreground cursor-not-allowed"}`}
+              className={`w-full py-3 rounded-xl font-bold text-base transition-all ${cart.length ? "bg-purple-600 hover:bg-purple-500 text-white" : "bg-muted text-muted-foreground cursor-not-allowed"}`}
             >
               🔀 Aralash
             </button>
@@ -1273,7 +1276,7 @@ export default function AdminPos() {
               <div className="px-4 pt-3 pb-1 flex items-center gap-1.5">
                 <ShoppingBag className="h-4 w-4 text-green-500" />
                 <span className="text-xs font-semibold text-green-500 uppercase tracking-wider">Onlayn Buyurtmalar</span>
-                <span className="bg-green-600 text-foreground text-xs rounded-full px-1.5 py-0.5 font-bold leading-none">
+                <span className="bg-green-600 text-white text-xs rounded-full px-1.5 py-0.5 font-bold leading-none">
                   {onlineOpenOrders.length}
                 </span>
               </div>
@@ -1281,7 +1284,7 @@ export default function AdminPos() {
                 {onlineOpenOrders.map((order) => (
                   <div
                     key={order.id}
-                    className="rounded-xl border border-green-700/40 bg-green-950/20 p-3 transition-all hover:border-green-600/60"
+                    className="rounded-xl border border-green-500/40 bg-green-500/10 p-3 transition-all hover:border-green-600/60"
                   >
                     <div className="flex items-start justify-between mb-1.5">
                       <div>
@@ -1323,14 +1326,14 @@ export default function AdminPos() {
                 <ClipboardList className="h-4 w-4 text-muted-foreground" />
                 <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Ochiq Buyurtmalar</span>
                 {(regularOpenOrders ?? []).length > 0 && (
-                  <span className="bg-red-600 text-foreground text-xs rounded-full px-1.5 py-0.5 font-bold leading-none">
+                  <span className="bg-red-600 text-white text-xs rounded-full px-1.5 py-0.5 font-bold leading-none">
                     {(regularOpenOrders ?? []).length}
                   </span>
                 )}
               </div>
               <button
                 onClick={() => refetchOpenOrders()}
-                className="text-xs text-muted-foreground hover:text-zinc-300 transition-colors"
+                className="text-xs text-muted-foreground hover:text-foreground transition-colors"
               >
                 ↺
               </button>
@@ -1338,15 +1341,15 @@ export default function AdminPos() {
 
             <div className="px-3 pb-3 space-y-2 mt-1">
               {(regularOpenOrders ?? []).length === 0 ? (
-                <p className="text-xs text-zinc-700 text-center py-3">Ochiq buyurtma yo'q</p>
+                <p className="text-xs text-muted-foreground text-center py-3">Ochiq buyurtma yo'q</p>
               ) : (
                 (regularOpenOrders ?? []).map((order) => (
                   <div
                     key={order.id}
                     className={`rounded-xl border p-3 transition-all ${
                       activeOpenOrderId === order.id
-                        ? "border-blue-500 bg-blue-600/10"
-                        : "border-border bg-zinc-900 hover:border-border"
+                        ? "border-primary bg-primary/10"
+                        : "border-border bg-muted hover:border-border"
                     }`}
                   >
                     <div className="flex items-start justify-between mb-1.5">
@@ -1383,8 +1386,8 @@ export default function AdminPos() {
                       disabled={!products}
                       className={`w-full py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                         activeOpenOrderId === order.id
-                          ? "bg-blue-600 text-white hover:bg-blue-500"
-                          : "bg-zinc-800 text-foreground hover:bg-zinc-700"
+                          ? "bg-primary text-primary-foreground hover:bg-primary/90"
+                          : "bg-muted text-foreground hover:bg-accent"
                       }`}
                     >
                       {activeOpenOrderId === order.id ? "✓ Yuklandi" : "Yuklash"}
@@ -1470,7 +1473,7 @@ function OnlinePayModal({
   return (
     <div className="fixed inset-0 z-40 flex flex-col justify-end" onClick={onCancel}>
       <div
-        className="bg-zinc-200 dark:bg-zinc-900 border-t border-border rounded-t-2xl shadow-2xl p-5 max-w-lg mx-auto w-full max-h-[85vh] overflow-y-auto"
+        className="bg-muted border-t border-border rounded-t-2xl shadow-2xl p-5 max-w-lg mx-auto w-full max-h-[85vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
         style={{ animation: "slideUp 0.25s ease-out" }}
       >
@@ -1513,28 +1516,28 @@ function OnlinePayModal({
           <button
             onClick={onCash}
             disabled={isPaying}
-            className="w-full py-3 rounded-xl font-bold text-base bg-green-600 hover:bg-green-500 text-foreground transition-all disabled:opacity-50"
+            className="w-full py-3 rounded-xl font-bold text-base bg-green-600 hover:bg-green-500 text-white transition-all disabled:opacity-50"
           >
             💵 Naqd Pul
           </button>
           <button
             onClick={onCard}
             disabled={isPaying}
-            className="w-full py-3 rounded-xl font-bold text-base bg-blue-600 hover:bg-blue-500 text-foreground transition-all disabled:opacity-50"
+            className="w-full py-3 rounded-xl font-bold text-base bg-primary hover:bg-primary/90 text-primary-foreground transition-all disabled:opacity-50"
           >
             💳 Karta
           </button>
           <button
             onClick={onDebt}
             disabled={isPaying}
-            className="w-full py-3 rounded-xl font-bold text-base bg-red-600 hover:bg-red-500 text-foreground transition-all disabled:opacity-50"
+            className="w-full py-3 rounded-xl font-bold text-base bg-red-600 hover:bg-red-500 text-white transition-all disabled:opacity-50"
           >
             📝 Qarzga
           </button>
           <button
             onClick={onSplit}
             disabled={isPaying}
-            className="w-full py-3 rounded-xl font-bold text-base bg-purple-600 hover:bg-purple-500 text-foreground transition-all disabled:opacity-50"
+            className="w-full py-3 rounded-xl font-bold text-base bg-purple-600 hover:bg-purple-500 text-white transition-all disabled:opacity-50"
           >
             🔀 Aralash
           </button>
@@ -1610,20 +1613,20 @@ function TableSelectionPanel({
   return (
     <div className="fixed inset-0 z-40 flex flex-col justify-end" onClick={onCancel}>
       <div
-        className="bg-zinc-900 border-t border-border rounded-t-2xl shadow-2xl max-w-4xl mx-auto w-full max-h-[85vh] flex flex-col"
+        className="bg-muted border-t border-border rounded-t-2xl shadow-2xl max-w-4xl mx-auto w-full max-h-[85vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
         style={{ animation: "slideUp 0.25s ease-out" }}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-border shrink-0">
           <div className="flex items-center gap-2">
-            <Table2 className="h-5 w-5 text-blue-400" />
+            <Table2 className="h-5 w-5 text-primary" />
             <h3 className="text-lg font-bold text-foreground">Xona va Stol tanlash</h3>
           </div>
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-3 text-xs text-muted-foreground">
               <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />{freeCount} bo'sh</span>
-              <span className="text-muted-foreground/40">·</span>
+              <span className="text-muted-foreground">·</span>
               <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block" />{occupiedCount} band</span>
             </div>
             <button onClick={onCancel} className="text-muted-foreground hover:text-foreground p-1"><X className="h-5 w-5" /></button>
@@ -1636,7 +1639,7 @@ function TableSelectionPanel({
             <div className="w-44 lg:w-52 border-r border-border overflow-y-auto py-2 shrink-0">
               <button
                 onClick={() => setSelectedRoomId(null)}
-                className={`w-full flex items-center gap-2 px-4 py-2.5 text-sm transition-colors text-left ${selectedRoomId === null ? "bg-blue-600/10 text-blue-400 font-medium" : "text-muted-foreground hover:text-foreground hover:bg-accent"}`}
+                className={`w-full flex items-center gap-2 px-4 py-2.5 text-sm transition-colors text-left ${selectedRoomId === null ? "bg-primary/10 text-primary font-medium" : "text-muted-foreground hover:text-foreground hover:bg-accent"}`}
               >
                 <Table2 className="h-4 w-4 shrink-0" />Barcha stollar
               </button>
@@ -1646,11 +1649,11 @@ function TableSelectionPanel({
         <button
           key={room.id}
           onClick={() => setSelectedRoomId(room.id)}
-          className={`w-full flex items-center gap-2 px-4 py-2.5 text-sm transition-colors text-left ${selectedRoomId === room.id ? "bg-blue-600/10 text-blue-400 font-medium" : "text-muted-foreground hover:text-foreground hover:bg-accent"}`}
+          className={`w-full flex items-center gap-2 px-4 py-2.5 text-sm transition-colors text-left ${selectedRoomId === room.id ? "bg-primary/10 text-primary font-medium" : "text-muted-foreground hover:text-foreground hover:bg-accent"}`}
         >
           <DoorOpen className="h-4 w-4 shrink-0" />
           <span className="truncate flex-1">{room.name}</span>
-          <span className="text-xs text-muted-foreground/70">{busy > 0 ? `${busy}/${rt.length}` : String(rt.length)}</span>
+          <span className="text-xs text-muted-foreground">{busy > 0 ? `${busy}/${rt.length}` : String(rt.length)}</span>
         </button>
       );
     })}
@@ -1678,15 +1681,15 @@ function TableSelectionPanel({
                       onClick={() => onSelect({ roomId: table.roomId ?? null, roomName, tableId: table.id, tableNumber: table.number })}
                       className={`relative flex flex-col items-start p-3 rounded-xl border-2 transition-all text-left ${
                         isSelected
-                          ? "border-blue-500 bg-blue-600/20"
+                          ? "border-primary bg-primary/20"
                           : isOccupied
-                          ? "border-red-600/60 bg-red-950/30 hover:border-red-500"
-                          : "border-border bg-zinc-800 hover:border-blue-600/50 hover:bg-zinc-700"
+                          ? "border-red-600/60 bg-red-500/10 hover:border-red-500"
+                          : "border-border bg-muted hover:border-primary/50 hover:bg-accent"
                       }`}
                     >
                       {/* Top row: table number + status dot */}
                       <div className="flex items-center gap-2 w-full">
-                        <span className={`text-lg font-bold ${isOccupied ? "text-red-200" : "text-white"}`}>#{table.number}</span>
+                        <span className={`text-lg font-bold ${isOccupied ? "text-red-400" : "text-white"}`}>#{table.number}</span>
                         <div className={`ml-auto w-2.5 h-2.5 rounded-full ${isOccupied ? "bg-red-500 animate-pulse" : "bg-emerald-500"}`} />
                       </div>
 
@@ -1712,9 +1715,9 @@ function TableSelectionPanel({
                               <p className="text-xs text-muted-foreground">+ {order.items.length - 4} ta mahsulot</p>
                             )}
                           </div>
-                          <div className="flex items-center justify-between pt-1 border-t border-red-900/40 mt-1">
+                          <div className="flex items-center justify-between pt-1 border-t border-red-500/40 mt-1">
                             <span className="text-xs text-muted-foreground">Jami:</span>
-                            <span className="text-xs font-bold text-red-300">
+                            <span className="text-xs font-bold text-red-400">
                               {new Intl.NumberFormat("uz-UZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(order.totalAmount)} so'm
                             </span>
                           </div>
@@ -1734,10 +1737,10 @@ function TableSelectionPanel({
                               {b.customerPhone && <span> · {b.customerPhone}</span>}
                             </div>
                           ))}
-                          <div className="text-[10px] text-muted-foreground/70 leading-tight">
+                          <div className="text-[10px] text-muted-foreground leading-tight">
                             {formatDateTime24(tableBookings[0].startAt)} - {formatDateTime24(tableBookings[0].endAt)}
                           </div>
-                          <div className="text-[9px] text-muted-foreground/50">
+                          <div className="text-[9px] text-muted-foreground">
                             Bron qilingan: {formatDateTime24(tableBookings[0].createdAt)}
                           </div>
                         </div>

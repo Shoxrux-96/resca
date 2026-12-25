@@ -101,7 +101,7 @@ export default function WaiterOrders() {
     return (
       <div className="max-w-4xl mx-auto">
         <h1 className="text-xl font-bold text-foreground flex items-center gap-2 mb-6">
-          <ClipboardList className="h-5 w-5 text-blue-500" />
+          <ClipboardList className="h-5 w-5 text-primary" />
           Mening buyurtmalarim
         </h1>
         <div className="text-center py-20 text-muted-foreground">
@@ -117,14 +117,14 @@ export default function WaiterOrders() {
     <div className="max-w-4xl mx-auto space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold text-foreground flex items-center gap-2">
-          <ClipboardList className="h-5 w-5 text-blue-500" />
+          <ClipboardList className="h-5 w-5 text-primary" />
           Mening buyurtmalarim
         </h1>
         <span className="text-sm text-muted-foreground">{myOrders.length} ta</span>
       </div>
 
       {myOrders.map((order) => {
-        const sl = statusLabel[order.status] ?? { label: order.status, color: "text-gray-600 bg-gray-100" };
+        const sl = statusLabel[order.status] ?? { label: order.status, color: "text-muted-foreground bg-muted" };
         const locationStr = [
           order.roomName || (order.roomId ? roomMap.get(order.roomId) : null),
           order.tableNumber ? `Stol #${order.tableNumber}` : (order.tableId ? tableMap.get(order.tableId) : null),

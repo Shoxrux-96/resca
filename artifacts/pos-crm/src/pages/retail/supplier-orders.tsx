@@ -1,51 +1,46 @@
+import { useLive } from "@/lib/live";
 import { useState, useEffect } from "react";
 import { useTablePagination, TablePagination } from "@/components/table-pagination";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
-import {
-  ClipboardList, Plus, Package, Truck, X, Save,
-  CheckCircle2, Clock, AlertTriangle, Search,
-} from "lucide-react";
+import { Plus, Truck, X, CheckCircle2, Clock, AlertTriangle, Search, FileText, Trash2 } from "lucide-react";
+import { apiFetch, formatId } from "@/lib/api";
+import { formatMoney, formatNumber } from "@/lib/money";
+import { WaybillDialog } from "./waybill-dialog";
+import { AcceptDialog } from "./accept-dialog";
+import { OrdersTabs } from "./orders-tabs";
 
-function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ").format(Math.round(n)) + " so'm";
-}
 
-function getToken(): string | null {
-  try {
-    const stored = localStorage.getItem("restoCrm_auth");
-    if (stored) return JSON.parse(stored).token ?? null;
-  } catch {}
-  return null;
-}
 
-async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
-  const token = getToken();
-  const headers: Record<string, string> = { ...(init?.headers as Record<string, string> || {}) };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  if (init?.body && !(init.body instanceof FormData)) headers["Content-Type"] = "application/json";
-  const res = await fetch(url, { ...init, headers });
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || await res.text());
-  if (res.status === 204) return undefined as T;
-  return res.json();
-}
-
-type Supplier = { id: number; name: string; phone: string; companyName: string | null };
-type Product = { id: number; name: string; price: number; barcode: string | null };
-type OrderItem = { productId: number; productName: string; quantity: number; unitPrice: number };
-type SupplierOrder = {
+export type Supplier = { id: number; name: string; phone: string; companyName: string | null };
+export type Product = {
+  id: number; name: string; price: number; costPrice?: number | null; lastCostPrice?: number | null; barcode: string | null;
+  unit: string; packUnit?: string | null; packSize?: number | null;
+};
+export type OrderItem = {
+  id: number; unitSize: number; barcode: string | null; expiryDate: string | null; productId: number | null; productName: string | null; unit: string | null; quantity: number; unitPrice: number; total: number;
+};
+type Waybill = { id: number; number: string; docDate: string; fromName: string; toName: string; releasedBy: string | null; receivedBy: string | null };
+export type SupplierOrder = {
   id: number;
-  supplierId: number;
-  supplierName: string;
+  supplierId: number | null;
+  supplierName: string | null;
   status: string;
   totalAmount: number;
   notes: string | null;
   createdAt: string;
   items: OrderItem[];
+  waybill: Waybill | null;
+  fromSupplier: boolean;
+  cancelReason: string | null;
 };
 
 export default function SupplierOrders() {
@@ -57,102 +52,101 @@ export default function SupplierOrders() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
+  // "new" — yangi yuk xati, buyurtma — saqlangan yuk xatini ko'rish
+  const [waybill, setWaybill] = useState<"new" | SupplierOrder | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
 
-  const [selectedSupplier, setSelectedSupplier] = useState("");
-  const [notes, setNotes] = useState("");
-  const [items, setItems] = useState<{ productId: string; quantity: string; unitPrice: string }[]>([]);
-  const [saving, setSaving] = useState(false);
+  const [confirm, setConfirm] = useState<{ order: SupplierOrder; status: "received" | "cancelled" } | null>(null);
+  const [updating, setUpdating] = useState(false);
+  const [accepting, setAccepting] = useState<SupplierOrder | null>(null);
+  const [reason, setReason] = useState("");
+  const [removing, setRemoving] = useState<SupplierOrder | null>(null);
 
+  const live = useLive();
   useEffect(() => {
     if (!venueId) return;
     Promise.all([
-      apiFetch<SupplierOrder[]>(`/api/retail/supplier-orders?venue_id=${venueId}`),
-      apiFetch<Supplier[]>(`/api/venues/${venueId}/suppliers`),
+      apiFetch<SupplierOrder[]>("/api/retail/supplier-orders"),
+      apiFetch<Supplier[]>("/api/retail/suppliers"),
       apiFetch<Product[]>(`/api/venues/${venueId}/products`),
     ]).then(([o, s, p]) => {
       setOrders(o);
       setSuppliers(s);
       setProducts(p);
+    }).catch((err: Error) => {
+      toast({ title: "Ma'lumotlar yuklanmadi", description: err.message, variant: "destructive" });
     }).finally(() => setLoading(false));
-  }, [venueId]);
+  }, [venueId, live]);
 
-  const addItem = () => setItems([...items, { productId: "", quantity: "1", unitPrice: "" }]);
-  const removeItem = (i: number) => setItems(items.filter((_, idx) => idx !== i));
-  const updateItem = (i: number, field: string, value: string) => {
-    setItems(items.map((it, idx) => {
-      if (idx !== i) return it;
-      const updated = { ...it, [field]: value };
-      if (field === "productId") {
-        const prod = products.find(p => p.id === Number(value));
-        if (prod) updated.unitPrice = String(prod.price);
-      }
-      return updated;
-    }));
-  };
+  // Qabul/bekor qilish qoldiq va tan narxga ta'sir qiladi: kassirga ochilmaydi
+  const canChangeStatus = user?.role !== "shop_kassir";
 
-  const handleSave = async () => {
-    if (!selectedSupplier || items.length === 0 || !venueId) return;
-    setSaving(true);
+  const handleStatus = async () => {
+    if (!confirm) return;
+    const { order, status } = confirm;
+    setUpdating(true);
     try {
-      const order = await apiFetch<SupplierOrder>("/api/retail/supplier-orders", {
-        method: "POST",
-        body: JSON.stringify({
-          venueId,
-          supplierId: Number(selectedSupplier),
-          notes: notes || undefined,
-          items: items.map(it => ({
-            productId: Number(it.productId),
-            quantity: Number(it.quantity),
-            unitPrice: Number(it.unitPrice),
-          })),
-        }),
+      const updated = await apiFetch<SupplierOrder>(`/api/retail/supplier-orders/${order.id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status, reason: status === "cancelled" ? reason.trim() || null : null }),
       });
-      setOrders([order, ...orders]);
-      toast({ title: "Buyurtma yaratildi" });
-      setShowForm(false);
-      setSelectedSupplier("");
-      setNotes("");
-      setItems([]);
+      setOrders(prev => prev.map(o => (o.id === updated.id ? updated : o)));
+      toast({ title: status === "received" ? "Buyurtma qabul qilindi, qoldiq oshirildi" : "Buyurtma bekor qilindi" });
+      setConfirm(null);
+      setReason("");
     } catch (err: any) {
       toast({ title: "Xato", description: err.message, variant: "destructive" });
     } finally {
-      setSaving(false);
+      setUpdating(false);
+    }
+  };
+
+  // Admin va kassir faqat bekor qilingan buyurtmani o'chira oladi
+  const handleDelete = async () => {
+    if (!removing) return;
+    setUpdating(true);
+    try {
+      await apiFetch(`/api/retail/supplier-orders/${removing.id}`, { method: "DELETE" });
+      setOrders(prev => prev.filter(o => o.id !== removing.id));
+      toast({ title: "Buyurtma o'chirildi" });
+      setRemoving(null);
+    } catch (err: any) {
+      toast({ title: "Xato", description: err.message, variant: "destructive" });
+    } finally {
+      setUpdating(false);
     }
   };
 
   const statusIcon = (s: string) => {
-    if (s === "delivered") return <CheckCircle2 className="h-4 w-4 text-emerald-500" />;
+    if (s === "received") return <CheckCircle2 className="h-4 w-4 text-emerald-500" />;
     if (s === "pending") return <Clock className="h-4 w-4 text-yellow-500" />;
-    return <AlertTriangle className="h-4 w-4 text-orange-500" />;
+    return <AlertTriangle className="h-4 w-4 text-amber-500" />;
   };
   const statusLabel = (s: string) => {
-    const map: Record<string, string> = { pending: "Kutilmoqda", shipped: "Yo'lda", delivered: "Yetkazildi", cancelled: "Bekor" };
+    const map: Record<string, string> = { pending: "Kutilmoqda", received: "Qabul qilindi", cancelled: "Bekor" };
     return map[s] || s;
   };
 
   const filtered = orders.filter(o => {
     if (statusFilter !== "all" && o.status !== statusFilter) return false;
-    if (search && !o.supplierName.toLowerCase().includes(search.toLowerCase()) && !String(o.id).includes(search)) return false;
+    if (search && !(o.supplierName ?? "").toLowerCase().includes(search.toLowerCase()) && !String(o.id).includes(search) && !(o.waybill?.number ?? "").includes(search)) return false;
     return true;
   });
 
   const pag = useTablePagination(filtered);
 
-  const orderTotal = items.reduce((sum, it) => sum + Number(it.quantity) * Number(it.unitPrice), 0);
-
   if (loading) return <div className="flex items-center justify-center h-64"><div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" /></div>;
 
   return (
     <div className="p-4 space-y-4">
+      <OrdersTabs />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-bold">Ta'minotchi Buyurtmalari</h1>
           <p className="text-sm text-muted-foreground">Ta'minotchilardan tovar buyurtma qilish</p>
         </div>
-        <Button onClick={() => { setShowForm(true); addItem(); }}>
+        <Button onClick={() => setWaybill("new")}>
           <Plus className="h-4 w-4 mr-2" /> Yangi buyurtma
         </Button>
       </div>
@@ -168,81 +162,11 @@ export default function SupplierOrders() {
           <SelectContent>
             <SelectItem value="all">Barchasi</SelectItem>
             <SelectItem value="pending">Kutilmoqda</SelectItem>
-            <SelectItem value="shipped">Yo'lda</SelectItem>
-            <SelectItem value="delivered">Yetkazildi</SelectItem>
+            <SelectItem value="received">Qabul qilindi</SelectItem>
             <SelectItem value="cancelled">Bekor</SelectItem>
           </SelectContent>
         </Select>
       </div>
-
-      {/* New order form */}
-      {showForm && (
-        <Card>
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-base flex items-center gap-2">
-                <ClipboardList className="h-4 w-4" /> Yangi buyurtma
-              </CardTitle>
-              <Button size="icon" variant="ghost" onClick={() => { setShowForm(false); setItems([]); }}>
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="text-sm font-medium">Ta'minotchi *</label>
-                <Select value={selectedSupplier} onValueChange={setSelectedSupplier}>
-                  <SelectTrigger className="mt-1"><SelectValue placeholder="Tanlang" /></SelectTrigger>
-                  <SelectContent>
-                    {suppliers.map(s => (
-                      <SelectItem key={s.id} value={String(s.id)}>{s.name} {s.companyName && `(${s.companyName})`}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <label className="text-sm font-medium">Izoh</label>
-                <Input value={notes} onChange={e => setNotes(e.target.value)} placeholder="Qo'shimcha ma'lumot" className="mt-1" />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-sm font-medium">Buyurtma mahsulotlari</label>
-                <Button size="sm" variant="outline" onClick={addItem}>
-                  <Plus className="h-3 w-3 mr-1" /> Qo'shish
-                </Button>
-              </div>
-              {items.map((it, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <Select value={it.productId} onValueChange={v => updateItem(i, "productId", v)}>
-                    <SelectTrigger className="flex-1"><SelectValue placeholder="Mahsulot" /></SelectTrigger>
-                    <SelectContent>
-                      {products.map(p => (
-                        <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Input type="number" value={it.quantity} onChange={e => updateItem(i, "quantity", e.target.value)} placeholder="Soni" className="w-20" />
-                  <Input type="number" value={it.unitPrice} onChange={e => updateItem(i, "unitPrice", e.target.value)} placeholder="Narxi" className="w-28" />
-                  <span className="text-sm font-medium w-28 text-right">{fmt(Number(it.quantity) * Number(it.unitPrice))}</span>
-                  <Button size="icon" variant="ghost" className="text-red-500 shrink-0" onClick={() => removeItem(i)}>
-                    <X className="h-4 w-4" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex items-center justify-between pt-2 border-t">
-              <span className="font-bold">Jami: {fmt(orderTotal)}</span>
-              <Button onClick={handleSave} disabled={saving || !selectedSupplier || items.length === 0}>
-                <Save className="h-4 w-4 mr-2" /> {saving ? "Saqlanmoqda..." : "Buyurtma berish"}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
 
       {/* Orders list */}
       {filtered.length === 0 ? (
@@ -252,41 +176,138 @@ export default function SupplierOrders() {
         </CardContent></Card>
       ) : (
         <>
-        <div className="space-y-3">
-          {pag.paginated.map(o => (
-            <Card key={o.id}>
-              <CardContent className="p-4">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      {statusIcon(o.status)}
-                      <span className="font-medium">#{o.id} — {o.supplierName}</span>
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-muted">{statusLabel(o.status)}</span>
-                    </div>
-                    <div className="text-xs text-muted-foreground mt-1">
-                      {new Date(o.createdAt).toLocaleString("uz-UZ")}
-                      {o.notes && ` • ${o.notes}`}
-                    </div>
-                  </div>
-                  <span className="font-bold">{fmt(o.totalAmount)}</span>
-                </div>
-                {o.items.length > 0 && (
-                  <div className="mt-3 border-t pt-2 space-y-1">
-                    {o.items.map((it, i) => (
-                      <div key={i} className="flex justify-between text-sm">
-                        <span>{it.productName} × {it.quantity}</span>
-                        <span>{fmt(it.unitPrice * it.quantity)}</span>
+        <Card><CardContent className="overflow-x-auto p-0">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="whitespace-nowrap border-b bg-muted/50 text-left">
+                <th className="p-3 font-medium">ID</th>
+                <th className="p-3 font-medium">Sana</th>
+                <th className="p-3 font-medium">Ta'minotchi</th>
+                <th className="p-3 font-medium">Mahsulotlar</th>
+                <th className="p-3 text-right font-medium">Summasi</th>
+                <th className="p-3 font-medium">Holati</th>
+                <th className="p-3 text-right font-medium">Amallar</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pag.paginated.map(o => {
+                // To'liq ro'yxat yuk xatida; yuk xati yo'q eski buyurtmada hammasi shu yerda ko'rinadi
+                const shown = o.waybill && o.items.length > 3 ? o.items.slice(0, 2) : o.items;
+                return (
+                  <tr key={o.id} className="border-b align-top last:border-0 hover:bg-muted/30">
+                    <td className="p-3 font-mono text-muted-foreground">{formatId(o.id)}</td>
+                    <td className="whitespace-nowrap p-3">
+                      {new Date(o.createdAt).toLocaleDateString("ru-RU")}
+                      <div className="text-xs text-muted-foreground">{new Date(o.createdAt).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}</div>
+                    </td>
+                    <td className="min-w-32 p-3">
+                      <div className="font-medium">{o.supplierName ?? "—"}</div>
+                      {o.fromSupplier && <div className="text-xs text-primary">Ta'minotchi yubordi</div>}
+                    </td>
+                    <td className="min-w-40 p-3">
+                      {shown.map(it => <div key={it.id}>{it.productName} <span className="whitespace-nowrap text-muted-foreground">× {formatNumber(it.quantity)} {it.unit}</span></div>)}
+                      {shown.length < o.items.length && <div className="text-xs text-muted-foreground">yana {o.items.length - shown.length} ta mahsulot</div>}
+                      {o.notes && <div className="mt-1 max-w-56 break-words text-xs text-muted-foreground">Izoh: {o.notes}</div>}
+                    </td>
+                    <td className="whitespace-nowrap p-3 text-right font-bold">{formatMoney(o.totalAmount)}</td>
+                    <td className="p-3">
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">{statusIcon(o.status)} {statusLabel(o.status)}</span>
+                      {o.cancelReason && <div className="mt-1 max-w-48 break-words text-xs text-muted-foreground">Sabab: {o.cancelReason}</div>}
+                    </td>
+                    <td className="p-3">
+                      <div className="flex flex-wrap justify-end gap-2">
+                        {o.waybill && (
+                          <Button size="sm" variant="outline" onClick={() => setWaybill(o)}>
+                            <FileText className="h-4 w-4 mr-1" /> Yuk xati № {o.waybill.number}
+                          </Button>
+                        )}
+                        {o.status === "cancelled" && (
+                          <Button size="sm" variant="outline" className="text-red-500 hover:text-red-500" onClick={() => setRemoving(o)}>
+                            <Trash2 className="h-4 w-4 mr-1" /> O'chirish
+                          </Button>
+                        )}
+                        {canChangeStatus && o.status === "pending" && (<>
+                          <Button size="sm" variant="outline" onClick={() => setConfirm({ order: o, status: "cancelled" })}>
+                            <X className="h-4 w-4 mr-1" /> {o.fromSupplier ? "Rad etish" : "Bekor qilish"}
+                          </Button>
+                          <Button size="sm" onClick={() => (o.fromSupplier ? setAccepting(o) : setConfirm({ order: o, status: "received" }))}>
+                            <CheckCircle2 className="h-4 w-4 mr-1" /> {o.fromSupplier ? "Ko'rib chiqish" : "Qabul qilish"}
+                          </Button>
+                        </>)}
                       </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </CardContent></Card>
         <TablePagination {...pag} />
         </>
       )}
+
+      <WaybillDialog
+        open={!!waybill}
+        order={waybill === "new" ? null : waybill}
+        onClose={() => setWaybill(null)}
+        suppliers={suppliers}
+        products={products}
+        onCreated={order => { setOrders(prev => [order, ...prev]); setWaybill(order); }}
+      />
+
+      {accepting && (
+        <AcceptDialog
+          key={accepting.id} order={accepting} orders={orders} products={products}
+          onClose={() => setAccepting(null)}
+          onAccepted={updated => {
+            setOrders(prev => prev.map(o => (o.id === updated.id ? updated : o)));
+            setAccepting(null);
+          }}
+        />
+      )}
+
+      <AlertDialog open={!!removing} onOpenChange={open => { if (!open && !updating) setRemoving(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Bekor qilingan buyurtma o'chirilsinmi?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {removing && `${formatId(removing.id)} — ${removing.supplierName ?? ""}, ${formatMoney(removing.totalAmount)}. `}
+              Buyurtma{removing?.waybill ? ` va yuk xati № ${removing.waybill.number}` : ""} butunlay o'chadi, qayta tiklab bo'lmaydi.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={updating}>Orqaga</AlertDialogCancel>
+            <AlertDialogAction disabled={updating} onClick={e => { e.preventDefault(); handleDelete(); }}>
+              {updating ? "O'chirilmoqda..." : "O'chirish"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!confirm} onOpenChange={open => { if (!open && !updating) { setConfirm(null); setReason(""); } }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {confirm?.status === "received" ? "Buyurtma qabul qilinsinmi?" : "Buyurtma bekor qilinsinmi?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirm && `${formatId(confirm.order.id)} — ${confirm.order.supplierName ?? ""}, ${formatMoney(confirm.order.totalAmount)}. `}
+              {confirm?.status === "received"
+                ? "Mahsulotlar qoldig'i oshadi. Kelgan tovar buyurtmadagi narx bilan alohida partiya bo'ladi, ombordagi eski tovarning tan narxi o'zgarmaydi. Buni ortga qaytarib bo'lmaydi."
+                : "Qoldiq o'zgarmaydi. Bekor qilingan buyurtmani qayta tiklab bo'lmaydi."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {confirm?.status === "cancelled" && confirm.order.fromSupplier && (
+            <Input aria-label="Rad etish sababi" placeholder="Sababi (ta'minotchi ko'radi, ixtiyoriy)" maxLength={300} value={reason} onChange={e => setReason(e.target.value)} />
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={updating}>Orqaga</AlertDialogCancel>
+            <AlertDialogAction disabled={updating} onClick={e => { e.preventDefault(); handleStatus(); }}>
+              {updating ? "Saqlanmoqda..." : confirm?.status === "received" ? "Qabul qilish" : "Bekor qilish"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

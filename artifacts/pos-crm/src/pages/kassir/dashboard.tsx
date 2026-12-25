@@ -1,3 +1,6 @@
+import { Money } from "@/components/money";
+import { formatMoney } from "@/lib/money";
+import { useLive } from "@/lib/live";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,9 +12,7 @@ import {
   Package, Warehouse, CreditCard,
 } from "lucide-react";
 
-function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ", { maximumFractionDigits: 0 }).format(n) + " so'm";
-}
+const fmt = formatMoney;
 
 function timeAgo(dateStr: string) {
   const d = new Date(dateStr);
@@ -50,6 +51,7 @@ export default function KassirDashboard() {
   const [data, setData] = useState<SummaryData | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const live = useLive();
   useEffect(() => {
     if (!venueId || !token) {
       setLoading(false);
@@ -62,7 +64,7 @@ export default function KassirDashboard() {
       .then(setData)
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [venueId, token]);
+  }, [venueId, token, live]);
 
   if (loading) {
     return (
@@ -73,10 +75,10 @@ export default function KassirDashboard() {
   }
 
   const quickActions = [
-    { label: "Kassa POS", icon: MonitorSmartphone, href: "/admin/pos", color: "text-[#fa6705]" },
+    { label: "Kassa POS", icon: MonitorSmartphone, href: "/admin/pos", color: "text-primary" },
     { label: "Qarz daftar", icon: Receipt, href: "/admin/debts", color: "text-red-400" },
     { label: "Xarajatlar", icon: Wallet, href: "/admin/expenses", color: "text-amber-400" },
-    { label: "Mahsulotlar", icon: Package, href: "/admin/products", color: "text-blue-400" },
+    { label: "Mahsulotlar", icon: Package, href: "/admin/products", color: "text-primary" },
     { label: "Omborxona", icon: Warehouse, href: "/admin/inventory", color: "text-teal-400" },
     { label: "Daromad", icon: TrendingUp, href: "/admin/revenue", color: "text-green-400" },
   ];
@@ -90,23 +92,21 @@ export default function KassirDashboard() {
         </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 md:gap-4">
         <Card className="bg-card border-border">
           <CardHeader className="flex flex-row items-center justify-between pb-1 px-3 sm:px-5 pt-3 sm:pt-5">
             <CardTitle className="text-[10px] sm:text-xs text-muted-foreground">Bugungi sotuv</CardTitle>
             <TrendingUp className="h-3.5 w-3.5 text-green-500" />
           </CardHeader>
           <CardContent className="px-3 sm:px-5 pb-3 sm:pb-5">
-            <p className="text-base sm:text-xl font-bold text-green-400">
-              {fmt(data?.todayRevenue ?? 0)}
-            </p>
+            <Money value={data?.todayRevenue ?? 0} className="text-green-400" />
           </CardContent>
         </Card>
 
         <Card className="bg-card border-border">
           <CardHeader className="flex flex-row items-center justify-between pb-1 px-3 sm:px-5 pt-3 sm:pt-5">
             <CardTitle className="text-[10px] sm:text-xs text-muted-foreground">Bugungi buyurtma</CardTitle>
-            <ShoppingBag className="h-3.5 w-3.5 text-blue-500" />
+            <ShoppingBag className="h-3.5 w-3.5 text-primary" />
           </CardHeader>
           <CardContent className="px-3 sm:px-5 pb-3 sm:pb-5">
             <p className="text-base sm:text-xl font-bold text-foreground">
@@ -121,19 +121,17 @@ export default function KassirDashboard() {
             <AlertCircle className="h-3.5 w-3.5 text-red-500" />
           </CardHeader>
           <CardContent className="px-3 sm:px-5 pb-3 sm:pb-5">
-            <p className="text-base sm:text-xl font-bold text-red-400">
-              {fmt(data?.totalDebt ?? 0)}
-            </p>
+            <Money value={data?.totalDebt ?? 0} className="text-red-400" />
           </CardContent>
         </Card>
 
         <Card className="bg-card border-border">
           <CardHeader className="flex flex-row items-center justify-between pb-1 px-3 sm:px-5 pt-3 sm:pt-5">
             <CardTitle className="text-[10px] sm:text-xs text-muted-foreground">To'lanmagan</CardTitle>
-            <CreditCard className="h-3.5 w-3.5 text-orange-500" />
+            <CreditCard className="h-3.5 w-3.5 text-amber-500" />
           </CardHeader>
           <CardContent className="px-3 sm:px-5 pb-3 sm:pb-5">
-            <p className="text-base sm:text-xl font-bold text-orange-400">
+            <p className="text-base sm:text-xl font-bold text-amber-400">
               {data?.unpaidDebtCount ?? 0} ta
             </p>
           </CardContent>
@@ -148,7 +146,7 @@ export default function KassirDashboard() {
               <button
                 key={action.href}
                 onClick={() => navigate(action.href)}
-                className="flex flex-col items-center gap-2 p-4 bg-card border border-border rounded-xl hover:border-[#fa6705]/50 transition-all group"
+                className="flex flex-col items-center gap-2 p-4 bg-card border border-border rounded-xl hover:border-primary/50 transition-all group"
               >
                 <action.icon className={`h-6 w-6 ${action.color} group-hover:scale-110 transition-transform`} />
                 <span className="text-xs font-medium text-foreground">{action.label}</span>
@@ -193,7 +191,7 @@ export default function KassirDashboard() {
                             order.paymentType === "debt"
                               ? "bg-red-500/10 text-red-400"
                               : order.paymentType === "card"
-                                ? "bg-blue-500/10 text-blue-400"
+                                ? "bg-primary/10 text-primary"
                                 : "bg-green-500/10 text-green-400"
                           }`}
                         >
@@ -225,7 +223,7 @@ export default function KassirDashboard() {
             {data.topProducts.slice(0, 6).map((product, i) => (
               <Card key={product.productId} className="bg-card border-border">
                 <CardContent className="p-4 flex items-center gap-3">
-                  <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-[#fa6705]/10 text-[#fa6705] text-sm font-bold shrink-0">
+                  <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-primary/10 text-primary text-sm font-bold shrink-0">
                     {i + 1}
                   </div>
                   <div className="min-w-0 flex-1">

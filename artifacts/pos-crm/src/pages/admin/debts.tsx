@@ -1,3 +1,5 @@
+import { Money } from "@/components/money";
+import { exactSum, formatMoney } from "@/lib/money";
 import { useState } from "react";
 import { useTablePagination, TablePagination } from "@/components/table-pagination";
 import {
@@ -17,9 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Receipt, Phone, CheckCircle, AlertCircle, Clock, Search, Wallet } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
-function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n) + " so'm";
-}
+const fmt = formatMoney;
 
 function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString("uz-UZ", { day: "2-digit", month: "2-digit", year: "numeric" });
@@ -51,9 +51,9 @@ export default function AdminDebts() {
 
   const pag = useTablePagination(filtered);
 
-  const totalUnpaid = (debts ?? [])
+  const totalUnpaid = exactSum((debts ?? [])
     .filter((d) => d.status !== "paid")
-    .reduce((sum, d) => sum + (d.remaining ?? d.amount), 0);
+    .map(d => d.remaining ?? d.amount));
 
   const unpaidCount = (debts ?? []).filter((d) => d.status === "unpaid").length;
   const partialCount = (debts ?? []).filter((d) => d.status === "partial").length;
@@ -88,10 +88,10 @@ export default function AdminDebts() {
 
   const statusBadge = (status: string) => {
     if (status === "paid")
-      return <Badge className="bg-green-600/20 text-green-400 border-green-800 text-xs">✓ To'langan</Badge>;
+      return <Badge className="bg-green-600/20 text-green-400 border-green-500/40 text-xs">✓ To'langan</Badge>;
     if (status === "partial")
-      return <Badge className="bg-yellow-600/20 text-yellow-400 border-yellow-800 text-xs">◑ Qisman</Badge>;
-    return <Badge className="bg-red-600/20 text-red-400 border-red-800 text-xs">✕ To'lanmagan</Badge>;
+      return <Badge className="bg-yellow-600/20 text-yellow-400 border-yellow-500/40 text-xs">◑ Qisman</Badge>;
+    return <Badge className="bg-red-600/20 text-red-400 border-red-500/40 text-xs">✕ To'lanmagan</Badge>;
   };
 
   const filterBtns = [
@@ -124,9 +124,9 @@ export default function AdminDebts() {
           <CardContent className="pt-4 pb-3">
             <div className="flex items-center justify-between mb-1">
               <span className="text-xs text-muted-foreground">Jami qarz summasi</span>
-              <Wallet className="h-3.5 w-3.5 text-orange-500" />
+              <Wallet className="h-3.5 w-3.5 text-amber-500" />
             </div>
-            <p className="text-xl font-bold text-orange-400">{fmt(totalUnpaid)}</p>
+            <Money value={totalUnpaid} className="text-amber-400" />
           </CardContent>
         </Card>
         <Card className="bg-card border-border">
@@ -149,12 +149,12 @@ export default function AdminDebts() {
               onClick={() => setFilter(f.key)}
               className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors active:scale-95 ${
                 filter === f.key
-                  ? "bg-blue-600 text-foreground"
+                  ? "bg-primary text-primary-foreground"
                   : "bg-muted text-muted-foreground hover:text-foreground"
               }`}
             >
               {f.label}
-              <span className={`ml-1 ${filter === f.key ? "text-blue-200" : f.color}`}>({f.count})</span>
+              <span className={`ml-1 ${filter === f.key ? "text-primary-foreground" : f.color}`}>({f.count})</span>
             </button>
           ))}
         </div>
@@ -164,7 +164,7 @@ export default function AdminDebts() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Mijoz nomi bo'yicha qidirish..."
-            className="pl-9 bg-input border-border text-foreground h-9 text-sm"
+            className="pl-9 bg-input border-input text-foreground h-9 text-sm"
           />
         </div>
       </div>
@@ -175,7 +175,7 @@ export default function AdminDebts() {
       ) : !filtered.length ? (
         <Card className="bg-card border-border">
           <CardContent className="py-14 text-center">
-            <Receipt className="h-10 w-10 text-zinc-700 mx-auto mb-3" />
+            <Receipt className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
             <p className="text-muted-foreground">{filter === "unpaid" ? "Qarzdor mijozlar yo'q" : "Yozuv topilmadi"}</p>
           </CardContent>
         </Card>
@@ -273,7 +273,7 @@ export default function AdminDebts() {
               {payingDebt?.customerPhone && (
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Telefon:</span>
-                  <span className="text-zinc-300">{payingDebt.customerPhone}</span>
+                  <span className="text-foreground">{payingDebt.customerPhone}</span>
                 </div>
               )}
               <div className="flex justify-between">
@@ -287,32 +287,32 @@ export default function AdminDebts() {
                 </div>
               )}
               <div className="flex justify-between border-t border-border pt-2">
-                <span className="text-zinc-300 font-medium">Qoldiq qarz:</span>
+                <span className="text-foreground font-medium">Qoldiq qarz:</span>
                 <span className="text-red-400 font-bold">{fmt(payingDebt?.remaining ?? 0)}</span>
               </div>
             </div>
 
             <div>
-              <Label className="text-zinc-300">To'lov miqdori (so'm)</Label>
+              <Label className="text-foreground">To'lov miqdori (so'm)</Label>
               <Input
                 type="number"
                 value={payAmount}
                 onChange={(e) => setPayAmount(e.target.value)}
                 max={payingDebt?.remaining ?? payingDebt?.amount}
                 placeholder="Miqdorni kiriting"
-                className="bg-input border-border mt-1.5 text-foreground"
+                className="bg-input border-input mt-1.5 text-foreground"
               />
               <div className="flex gap-2 mt-2">
                 <button
                   onClick={() => setPayAmount(String(Math.round(payingDebt?.remaining ?? 0)))}
-                  className="text-xs text-blue-400 hover:text-blue-300 underline"
+                  className="text-xs text-primary hover:text-primary underline"
                 >
                   To'liq to'lash
                 </button>
-                <span className="text-zinc-700">·</span>
+                <span className="text-muted-foreground">·</span>
                 <button
                   onClick={() => setPayAmount(String(Math.round((payingDebt?.remaining ?? 0) / 2)))}
-                  className="text-xs text-muted-foreground hover:text-zinc-300 underline"
+                  className="text-xs text-muted-foreground hover:text-foreground underline"
                 >
                   Yarmini to'lash
                 </button>

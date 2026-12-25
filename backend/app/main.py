@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
+import os
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -38,6 +42,10 @@ OPENAPI_TAGS = [
     {"name": "health", "description": "Server holati tekshirish"},
     {"name": "ai", "description": "AI Analytics — savdo prognozi, aqlli hisobotlar, talab tahlili, ombor AI, retsept AI"},
 ]
+
+from .cache import ResponseCache, retry_missed
+from .live import LiveUpdates, listen, router as live_router
+from .load_limit import LimitConcurrency
 
 app = FastAPI(
     title="resca.uz API",
@@ -83,6 +91,10 @@ app = FastAPI(
     },
 )
 
+# Oxirgi qo'shilgani birinchi ishlaydi: kesh bazaga navbatdan oldin javob beradi
+app.add_middleware(LimitConcurrency)
+app.add_middleware(LiveUpdates)
+app.add_middleware(ResponseCache)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.CORS_ORIGINS.split(",")] if settings.CORS_ORIGINS else ["*"],
@@ -94,6 +106,22 @@ app.add_middleware(
 
 @app.on_event("startup")
 def _startup() -> None:
+    if not os.environ.get("RESCA_PREPARED"):  # serve.py jarayonlarni ochishdan oldin bir marta bajaradi
+        prepare_database()
+
+
+@app.on_event("startup")
+async def _start_live() -> None:
+    app.state.live = [asyncio.create_task(listen()), asyncio.create_task(retry_missed())]
+
+
+@app.on_event("shutdown")
+async def _stop_live() -> None:
+    for task in app.state.live:
+        task.cancel()
+
+
+def prepare_database() -> None:
     # Hozircha minimal: jadval yo‘q bo‘lsa yaratadi.
     # Keyinchalik Alembic migratsiyaga o‘tkazamiz.
     models.Base.metadata.create_all(bind=engine)
@@ -107,6 +135,12 @@ def _startup() -> None:
 
 def _ensure_schema_migrations() -> None:
     """Mavjud DB'da yangi ustunlar yo'q bo'lsa qo'shadi (yengil migratsiya)."""
+    if engine.dialect.name == "postgresql":
+        # Eng birinchi: quyidagi amallar mahsulotlarni model orqali o'qiydi, ustun bo'lmasa xato beradi
+        with engine.begin() as conn:
+            for table in ("products", "product_batches"):
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS created_by INTEGER"))
+                conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table}_created_by ON {table} (created_by)"))
     inspector = inspect(engine)
     venue_columns = {col["name"] for col in inspector.get_columns("venues")}
     if "logo_url" not in venue_columns:
@@ -147,18 +181,67 @@ def _ensure_schema_migrations() -> None:
     if "expiry_date" not in prod_columns:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE products ADD COLUMN expiry_date DATE"))
+    if "is_scale" not in prod_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE products ADD COLUMN is_scale BOOLEAN DEFAULT FALSE"))
+    if "pack_price" not in prod_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE products ADD COLUMN pack_price NUMERIC(14,2)"))
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE products ALTER COLUMN stock TYPE NUMERIC(18,7) USING stock::NUMERIC(18,7)"))
+    customer_columns = {col["name"] for col in inspector.get_columns("customers")}
+    for column in ("address", "notes"):
+        if column not in customer_columns:
+            with engine.begin() as conn:
+                conn.execute(text(f"ALTER TABLE customers ADD COLUMN {column} TEXT"))
+    order_columns = {col["name"] for col in inspector.get_columns("orders")}
+    if "cashier_id" not in order_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE orders ADD COLUMN cashier_id INTEGER"))
+    if "cashier_name" not in order_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE orders ADD COLUMN cashier_name VARCHAR"))
+    if "discount_amount" not in order_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE orders ADD COLUMN discount_amount NUMERIC(12,2) DEFAULT 0"))
+    if "promo_code" not in order_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE orders ADD COLUMN promo_code VARCHAR"))
+    for col in ["cash_amount", "card_amount", "transfer_amount", "debt_amount"]:
+        if col not in order_columns:
+            with engine.begin() as conn:
+                conn.execute(text(f"ALTER TABLE orders ADD COLUMN {col} NUMERIC(12,2)"))
+    if "debt_customer_name" not in order_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE orders ADD COLUMN debt_customer_name VARCHAR"))
+    if "debt_customer_phone" not in order_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE orders ADD COLUMN debt_customer_phone VARCHAR"))
     user_columns = {col["name"] for col in inspector.get_columns("users")}
     if "phone" not in user_columns:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE users ADD COLUMN phone TEXT"))
+    if "salary" not in user_columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE users ADD COLUMN salary DOUBLE PRECISION"))
     # Inventory tables
     existing_tables = set(inspector.get_table_names())
+    # Eng avval: quyidagi backfill'lar OrderItem'ni o'qiydi, model esa bu ustunni kutadi
+    if "order_items" in existing_tables:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE order_items ADD COLUMN IF NOT EXISTS cost_total NUMERIC(24,7)"))
+    if "products" in existing_tables:
+        with engine.begin() as conn:
+            for column in ("manufacturer VARCHAR", "country VARCHAR", "production_date DATE", "lot_number VARCHAR"):
+                conn.execute(text(f"ALTER TABLE products ADD COLUMN IF NOT EXISTS {column}"))
     if "inventory_items" not in existing_tables:
         models.InventoryItem.__table__.create(bind=engine, checkfirst=True)
     if "inventory_transactions" not in existing_tables:
         models.InventoryTransaction.__table__.create(bind=engine, checkfirst=True)
     if "product_recipes" not in existing_tables:
         models.ProductRecipe.__table__.create(bind=engine, checkfirst=True)
+    if "promo_codes" not in existing_tables:
+        models.PromoCode.__table__.create(bind=engine, checkfirst=True)
     # item_type column migration
     if "inventory_items" in existing_tables:
         inv_cols = {col["name"] for col in inspector.get_columns("inventory_items")}
@@ -192,9 +275,24 @@ def _ensure_schema_migrations() -> None:
             if "item_status" not in oi_cols:
                 with engine.begin() as conn:
                     conn.execute(text("ALTER TABLE order_items ADD COLUMN item_status TEXT DEFAULT 'draft'"))
+            if "cost_price" not in oi_cols:
+                with engine.begin() as conn:
+                    conn.execute(text("ALTER TABLE order_items ADD COLUMN cost_price NUMERIC(12,2)"))
+                    # Eski sotuvlarga mahsulotning hozirgi tannarxi yoziladi
+                    conn.execute(text("""
+                        UPDATE order_items oi SET cost_price = p.cost_price
+                        FROM products p, orders o
+                        WHERE p.id = oi.product_id AND o.id = oi.order_id
+                          AND o.source = 'retail_pos' AND p.cost_price > 0
+                    """))
+            # quantity Integer -> Numeric(18,7) for decimal support
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE order_items ALTER COLUMN quantity TYPE NUMERIC(18,7) USING quantity::NUMERIC(18,7)"))
         # Eski mahsulotlar uchun boshlang'ich kirim tranzaksiyasi yaratish (xarajat hisobi uchun)
         _backfill_initial_transactions()
         _backfill_recipe_deductions()
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE debt_payments ADD COLUMN IF NOT EXISTS method VARCHAR"))
     if "venue_settings" not in existing_tables:
         models.VenueSettings.__table__.create(bind=engine, checkfirst=True)
     if "expenses" not in existing_tables:
@@ -280,8 +378,76 @@ def _ensure_schema_migrations() -> None:
         models.SupplierOrder.__table__.create(bind=engine, checkfirst=True)
     if "supplier_order_items" not in existing_tables:
         models.SupplierOrderItem.__table__.create(bind=engine, checkfirst=True)
+    elif "product_id" not in {col["name"] for col in inspector.get_columns("supplier_order_items")}:
+        # Do'kon buyurtmasi endi products jadvaliga bog'lanadi
+        with engine.begin() as conn:
+            conn.execute(text("""
+                ALTER TABLE supplier_order_items
+                    ADD COLUMN product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+                    ADD COLUMN product_name VARCHAR,
+                    ALTER COLUMN inventory_item_id DROP NOT NULL,
+                    ALTER COLUMN quantity TYPE NUMERIC(18,7)
+            """))
+    if "waybills" not in existing_tables:
+        models.Waybill.__table__.create(bind=engine, checkfirst=True)
+    # Yuk xati: qatorda o'lchov birligi, ta'minotchi qo'lda yozilishi mumkin
+    if "supplier_order_items" in existing_tables and "unit_size" not in {
+        col["name"] for col in inspector.get_columns("supplier_order_items")
+    }:
+        with engine.begin() as conn:
+            conn.execute(text("""
+                ALTER TABLE supplier_order_items
+                    ADD COLUMN unit VARCHAR,
+                    ADD COLUMN unit_size NUMERIC(12,3) NOT NULL DEFAULT 1
+            """))
+            conn.execute(text("ALTER TABLE supplier_orders ALTER COLUMN supplier_id DROP NOT NULL"))
     if "inventory_batches" not in existing_tables:
         models.InventoryBatch.__table__.create(bind=engine, checkfirst=True)
+
+    # Ta'minotchi kabineti
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS user_id INTEGER"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_suppliers_user_id ON suppliers (user_id)"))
+        conn.execute(text("ALTER TABLE supplier_orders ADD COLUMN IF NOT EXISTS from_supplier BOOLEAN NOT NULL DEFAULT FALSE"))
+        conn.execute(text("ALTER TABLE supplier_orders ADD COLUMN IF NOT EXISTS cancel_reason TEXT"))
+        conn.execute(text("ALTER TABLE supplier_order_items ADD COLUMN IF NOT EXISTS barcode VARCHAR"))
+        conn.execute(text("ALTER TABLE supplier_order_items ADD COLUMN IF NOT EXISTS expiry_date DATE"))
+        conn.execute(text("ALTER TABLE online_orders ADD COLUMN IF NOT EXISTS source VARCHAR NOT NULL DEFAULT 'online'"))
+
+    # Partiyalar (FIFO): app/batches.py
+    models.ProductBatch.__table__.create(bind=engine, checkfirst=True)
+    with engine.begin() as conn:
+        for column in ("lot_number VARCHAR", "expiry_date DATE", "request_id VARCHAR"):
+            conn.execute(text(f"ALTER TABLE product_batches ADD COLUMN IF NOT EXISTS {column}"))
+    models.BatchSale.__table__.create(bind=engine, checkfirst=True)
+    with engine.begin() as conn:
+        # Omborda bor tovar hozirgi tan narxi bilan birinchi partiya bo'ladi
+        conn.execute(text("""
+            INSERT INTO product_batches (venue_id, product_id, source, quantity, remaining, unit_cost, created_at)
+            SELECT p.venue_id, p.id, 'opening', p.stock, p.stock, NULLIF(p.cost_price, 0), now()
+            FROM products p JOIN venues v ON v.id = p.venue_id
+            WHERE v.vertical = 'retail' AND p.stock > 0
+              AND NOT EXISTS (SELECT 1 FROM product_batches b WHERE b.product_id = p.id)
+            ORDER BY p.id
+        """))
+
+    # Ko'p ishlatiladigan bog'lanishlar: indekssiz har bir so'rov butun jadvalni o'qiydi
+    existing = set(inspect(engine).get_table_names())
+    with engine.begin() as conn:
+        for table, columns in (
+            ("order_items", "order_id"), ("order_items", "product_id"),
+            ("orders", "venue_id, created_at"), ("orders", "customer_id"),
+            ("products", "venue_id"), ("product_batches", "venue_id"), ("product_recipes", "product_id"),
+            ("customers", "venue_id"), ("debts", "venue_id"), ("debts", "customer_id"), ("debts", "order_id"),
+            ("online_orders", "venue_id, status"), ("telegram_customers", "venue_id, telegram_user_id"),
+            ("expenses", "venue_id"), ("price_history", "product_id"),
+            ("supplier_orders", "venue_id"), ("supplier_orders", "supplier_id"), ("supplier_order_items", "supplier_order_id"),
+            ("suppliers", "venue_id"), ("inventory_items", "venue_id"), ("inventory_transactions", "item_id"),
+            ("users", "phone"), ("users", "venue_id"),
+        ):
+            if table in existing:
+                name = f"ix_{table}_{columns.replace(', ', '_')}"
+                conn.execute(text(f"CREATE INDEX IF NOT EXISTS {name} ON {table} ({columns})"))
 
     _seed_tariff_plans()
 
@@ -372,39 +538,21 @@ def _backfill_recipe_deductions() -> None:
     """
     from .db import session_scope as _ss
     with _ss() as db:
-        venues = db.scalars(select(models.Venue)).all()
-        for venue in venues:
-            orders = db.scalars(
-                select(models.Order).where(
-                    models.Order.venue_id == venue.id,
-                    models.Order.status.in_(["completed", "debt"]),
-                )
-            ).all()
-            if not orders:
-                continue
-
-            expected_usage = {}
-            for order in orders:
-                for oi in order.items:
-                    product = db.get(models.Product, oi.product_id)
-                    if not product:
-                        continue
-                    qty_sold = float(oi.quantity)
-                    recipes = db.scalars(
-                        select(models.ProductRecipe).where(
-                            models.ProductRecipe.product_id == oi.product_id
-                        )
-                    ).all()
-                    if not recipes:
-                        continue
-                    for recipe in recipes:
-                        deduct = float(recipe.quantity) * qty_sold
-                        expected_usage[recipe.inventory_item_id] = (
-                            expected_usage.get(recipe.inventory_item_id, 0) + deduct
-                        )
-
-            if not expected_usage:
-                continue
+        # Yig'indini baza hisoblaydi: savdolar bittalab o'qilsa, server ishga tushishi soatlab cho'ziladi
+        order, line, recipe = models.Order, models.OrderItem, models.ProductRecipe
+        usage: dict[int, dict[int, float]] = {}
+        for venue_id, inv_item_id, qty in db.execute(
+            select(order.venue_id, recipe.inventory_item_id, func.sum(recipe.quantity * line.quantity))
+            .join(line, line.order_id == order.id)
+            .join(models.Product, models.Product.id == line.product_id)
+            .join(recipe, recipe.product_id == line.product_id)
+            .where(order.status.in_(["completed", "debt"]))
+            .group_by(order.venue_id, recipe.inventory_item_id)
+        ):
+            # Ombor aniqligi 3 xona: oldin yaxlitlanmasa, qayta ishga tushganda 0,001 qayta yechilishi mumkin
+            usage.setdefault(venue_id, {})[inv_item_id] = float(round(qty, 3))
+        for venue in db.scalars(select(models.Venue).where(models.Venue.id.in_(usage))).all():
+            expected_usage = usage[venue.id]
 
             now = datetime.now(timezone.utc)
             for inv_item_id, total_qty in expected_usage.items():
@@ -439,33 +587,24 @@ def _backfill_recipe_deductions() -> None:
 
 
 def _ensure_default_owner() -> None:
-    default_username = "OwnerCrm"
-    default_password = "Owner@2026"
-    default_phone = "+998900000000"
-
+    """Owner bo'lmasa yaratadi. Mavjud owner paroliga hech qachon tegmaydi."""
     with session_scope() as db:
-        owner = db.scalar(select(models.User).where(models.User.username == default_username))
-        password_hash = auth.hash_password(default_password)
-
-        if owner is None:
-            owner = models.User(
-                username=default_username,
-                password_hash=password_hash,
-                name="Owner",
-                phone=default_phone,
-                role="owner",
-                venue_id=None,
-            )
-            db.add(owner)
+        if db.scalar(select(models.User.id).where(models.User.role == "owner").limit(1)):
             return
-
-        owner.password_hash = password_hash
-        owner.role = "owner"
-        if not owner.phone:
-            owner.phone = default_phone
-        if not owner.name:
-            owner.name = "Owner"
-        db.add(owner)
+        password = settings.OWNER_PASSWORD
+        if not password:
+            password = secrets.token_urlsafe(12)
+            logging.getLogger("uvicorn.error").warning(
+                "Owner yaratildi. Telefon: +998900000000, bir martalik parol: %s (kirgach almashtiring)", password
+            )
+        db.add(models.User(
+            username="OwnerCrm",
+            password_hash=auth.hash_password(password),
+            name="Owner",
+            phone="+998900000000",
+            role="owner",
+            venue_id=None,
+        ))
 
 
 def _seed_sample_users() -> None:
@@ -644,4 +783,5 @@ from .routers import ALL_ROUTERS
 
 for _router in ALL_ROUTERS:
     app.include_router(_router)
+app.include_router(live_router)
 

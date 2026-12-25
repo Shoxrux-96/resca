@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/money";
 import { useState } from "react";
 import {
   useListCustomers,
@@ -11,14 +12,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PhoneInput, phoneValid, PHONE_ERROR } from "@/components/phone-input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Plus, UsersRound, Phone } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
-function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n) + " so'm";
-}
+const fmt = formatMoney;
 
 export default function AdminCustomers() {
   const { user } = useAuth();
@@ -45,6 +45,7 @@ export default function AdminCustomers() {
   );
 
   const handleCreate = () => {
+    if (!phoneValid(form.phone)) { toast({ title: PHONE_ERROR, variant: "destructive" }); return; }
     createCustomer.mutate(
       { venueId, data: { name: form.name, phone: form.phone || undefined } },
       {
@@ -66,7 +67,7 @@ export default function AdminCustomers() {
           <h1 className="text-2xl font-bold text-foreground">Mijozlar</h1>
           <p className="text-muted-foreground mt-1">{customers?.length ?? 0} ta mijoz</p>
         </div>
-        <Button onClick={() => setOpen(true)} className="bg-blue-600 hover:bg-blue-700">
+        <Button onClick={() => setOpen(true)} className="bg-primary hover:bg-primary/90">
           <Plus className="h-4 w-4 mr-2" />
           Yangi Mijoz
         </Button>
@@ -84,7 +85,7 @@ export default function AdminCustomers() {
       ) : !filtered.length ? (
         <Card className="bg-card border-border">
           <CardContent className="py-16 text-center">
-            <UsersRound className="h-12 w-12 text-zinc-700 mx-auto mb-4" />
+            <UsersRound className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
             <p className="text-muted-foreground">Mijoz topilmadi</p>
           </CardContent>
         </Card>
@@ -96,7 +97,7 @@ export default function AdminCustomers() {
               <Card key={c.id} className="bg-card border-border">
                 <CardContent className="py-4 flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-blue-600/20 flex items-center justify-center text-sm font-bold text-blue-400">
+                    <div className="w-9 h-9 rounded-full bg-primary/20 flex items-center justify-center text-sm font-bold text-primary">
                       {c.name.charAt(0)}
                     </div>
                     <div>
@@ -132,17 +133,16 @@ export default function AdminCustomers() {
             <div>
               <Label>Ism</Label>
               <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="Mijoz ismi" className="bg-input border-border mt-1" />
+                placeholder="Mijoz ismi" className="bg-input border-input mt-1" />
             </div>
             <div>
               <Label>Telefon (ixtiyoriy)</Label>
-              <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                placeholder="+998901234567" className="bg-input border-border mt-1" />
+              <div className="mt-1"><PhoneInput value={form.phone} onChange={(phone) => setForm({ ...form, phone })} /></div>
             </div>
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setOpen(false)}>Bekor</Button>
-            <Button onClick={handleCreate} disabled={!form.name || createCustomer.isPending} className="bg-blue-600 hover:bg-blue-700">
+            <Button onClick={handleCreate} disabled={!form.name || createCustomer.isPending} className="bg-primary hover:bg-primary/90">
               {createCustomer.isPending ? "Saqlanmoqda..." : "Saqlash"}
             </Button>
           </DialogFooter>

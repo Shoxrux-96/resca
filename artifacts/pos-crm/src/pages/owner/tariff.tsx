@@ -1,3 +1,4 @@
+import { useLive } from "@/lib/live";
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -78,14 +79,14 @@ function StatusBadge({ status }: { status: string }) {
   const s: Record<string, string> = {
     active: "bg-green-500/10 text-green-400",
     expired: "bg-red-500/10 text-red-400",
-    cancelled: "bg-zinc-500/10 text-zinc-400",
+    cancelled: "bg-zinc-500/10 text-muted-foreground",
     trial: "bg-blue-500/10 text-blue-400",
   };
   const l: Record<string, string> = {
     active: "Faol", expired: "Muddati o'tgan", cancelled: "Bekor qilingan", trial: "Sinov",
   };
   return (
-    <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${s[status] || "bg-zinc-500/10 text-zinc-400"}`}>
+    <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${s[status] || "bg-zinc-500/10 text-muted-foreground"}`}>
       {l[status] || status}
     </span>
   );
@@ -106,7 +107,8 @@ export default function OwnerTariff() {
     apiFetch<VenueSubscription[]>("/api/subscriptions"),
   ]).then(([p, s]) => { setPlans(p); setSubscriptions(s); });
 
-  useEffect(() => { load().catch(console.error).finally(() => setLoading(false)); }, []);
+  const live = useLive();
+  useEffect(() => { load().catch(console.error).finally(() => setLoading(false)); }, [live]);
 
   const openCreate = () => { setEditing(null); setDialogOpen(true); };
   const openEdit = (plan: TariffPlan) => { setEditing(plan); setDialogOpen(true); };
@@ -272,7 +274,7 @@ export default function OwnerTariff() {
                     </div>
                   )}
                   {plan.trialDays && plan.trialDays > 0 ? (
-                    <div className="flex items-center gap-1.5 text-xs text-blue-400">
+                    <div className="flex items-center gap-1.5 text-xs text-primary">
                       <Clock className="h-3 w-3" />
                       <span>{plan.trialDays} kun bepul sinov</span>
                     </div>
@@ -413,34 +415,34 @@ function TariffForm({ plan, saving, onSubmit, onCancel }: {
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="space-y-2">
         <Label className="text-foreground">Nomi</Label>
-        <Input name="name" defaultValue={plan?.name || ""} required className="bg-input border-border" />
+        <Input name="name" defaultValue={plan?.name || ""} required className="bg-input border-input" />
       </div>
       <div className="space-y-2">
         <Label className="text-foreground">Tavsif</Label>
-        <Textarea name="description" defaultValue={plan?.description || ""} className="bg-input border-border" />
+        <Textarea name="description" defaultValue={plan?.description || ""} className="bg-input border-input" />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
           <Label className="text-foreground">Oylik narx (so'm)</Label>
-          <Input name="monthlyPrice" type="number" defaultValue={plan?.monthlyPrice || 0} required className="bg-input border-border" />
+          <Input name="monthlyPrice" type="number" defaultValue={plan?.monthlyPrice || 0} required className="bg-input border-input" />
         </div>
         <div className="space-y-2">
           <Label className="text-foreground">Yillik narx (so'm)</Label>
-          <Input name="yearlyPrice" type="number" defaultValue={plan?.yearlyPrice || 0} required className="bg-input border-border" />
+          <Input name="yearlyPrice" type="number" defaultValue={plan?.yearlyPrice || 0} required className="bg-input border-input" />
         </div>
       </div>
       <div className="grid grid-cols-3 gap-3">
         <div className="space-y-2">
           <Label className="text-foreground">Max mahsulotlar</Label>
-          <Input name="maxProducts" type="number" defaultValue={plan?.maxProducts ?? ""} placeholder="Cheksiz" className="bg-input border-border" />
+          <Input name="maxProducts" type="number" defaultValue={plan?.maxProducts ?? ""} placeholder="Cheksiz" className="bg-input border-input" />
         </div>
         <div className="space-y-2">
           <Label className="text-foreground">Max xodimlar</Label>
-          <Input name="maxStaff" type="number" defaultValue={plan?.maxStaff ?? ""} placeholder="Cheksiz" className="bg-input border-border" />
+          <Input name="maxStaff" type="number" defaultValue={plan?.maxStaff ?? ""} placeholder="Cheksiz" className="bg-input border-input" />
         </div>
         <div className="space-y-2">
           <Label className="text-foreground">Sinov kunlari</Label>
-          <Input name="trialDays" type="number" defaultValue={plan?.trialDays ?? ""} placeholder="0" className="bg-input border-border" />
+          <Input name="trialDays" type="number" defaultValue={plan?.trialDays ?? ""} placeholder="0" className="bg-input border-input" />
         </div>
       </div>
       <div className="space-y-2">
@@ -448,13 +450,13 @@ function TariffForm({ plan, saving, onSubmit, onCancel }: {
         <Textarea
           name="featuresJson"
           defaultValue={plan?.featuresJson ? parseFeatures(plan.featuresJson).join("\n") : ""}
-          className="bg-input border-border"
+          className="bg-input border-input"
           rows={4}
         />
       </div>
       <div className="flex items-center gap-3">
         <Label className="text-foreground">Faol</Label>
-        <select name="isActive" defaultValue={plan?.isActive ? "true" : "false"} className="bg-input border-border text-foreground rounded-lg px-3 py-1.5 text-sm">
+        <select name="isActive" defaultValue={plan?.isActive ? "true" : "false"} className="bg-input border border-input text-foreground rounded-lg px-3 py-1.5 text-sm">
           <option value="true">Ha</option>
           <option value="false">Yo'q</option>
         </select>

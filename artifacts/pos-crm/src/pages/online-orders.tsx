@@ -95,11 +95,11 @@ export default function OnlineOrdersPage() {
 
     if (role === "dastavkachi" || role === "admin" || role === "owner") {
       if (o.status === "new") {
-        actions.push({ label: "Qabul qilish", status: "accepted", color: "bg-blue-600 hover:bg-blue-700" });
-        actions.push({ label: "Bekor qilish", status: "cancelled", color: "bg-red-600/80 hover:bg-red-700" });
+        actions.push({ label: "Qabul qilish", status: "accepted", color: "bg-primary hover:bg-primary/90" });
+        actions.push({ label: "Bekor qilish", status: "cancelled", color: "bg-red-600 text-white hover:bg-red-700" });
       }
       if (o.status === "accepted") {
-        actions.push({ label: "Oshxonaga yuborish", status: "preparing", color: "bg-orange-600 hover:bg-orange-700" });
+        actions.push({ label: "Oshxonaga yuborish", status: "preparing", color: "bg-primary hover:bg-amber-700" });
       }
       if (o.status === "ready" && o.deliveryType === "delivery") {
         actions.push({ label: "Yetkazishga olish", status: "delivering", color: "bg-purple-600 hover:bg-purple-700" });
@@ -155,7 +155,7 @@ export default function OnlineOrdersPage() {
             key={t.value}
             onClick={() => setFilter(t.value)}
             className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-              filter === t.value ? "bg-blue-600 text-white" : "bg-muted text-muted-foreground hover:text-foreground"
+              filter === t.value ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"
             }`}
           >
             {t.label} {t.count > 0 && <span className="ml-1 opacity-80">({t.count})</span>}
@@ -203,7 +203,7 @@ export default function OnlineOrdersPage() {
                     <td className="py-2 px-2 text-center hidden md:table-cell">
                       <button
                         onClick={() => setReceiptOrder(o)}
-                        className="bg-zinc-800 hover:bg-zinc-700 text-white text-[11px] font-medium h-7 px-2.5 rounded-md"
+                        className="bg-muted hover:bg-accent text-white text-[11px] font-medium h-7 px-2.5 rounded-md"
                       >
                         Chek
                       </button>
@@ -274,7 +274,7 @@ export default function OnlineOrdersPage() {
                   {o.customerPhone && (
                     <p className="text-xs text-muted-foreground flex items-center gap-1.5">
                       <Phone className="h-3 w-3" />
-                      <a href={`tel:${o.customerPhone}`} className="hover:text-blue-500">{o.customerPhone}</a>
+                      <a href={`tel:${o.customerPhone}`} className="hover:text-primary">{o.customerPhone}</a>
                     </p>
                   )}
                   {o.customerAddress && (
@@ -284,7 +284,7 @@ export default function OnlineOrdersPage() {
                     </p>
                   )}
                   {o.notes && (
-                    <p className="text-xs text-amber-500/80 italic">📝 {o.notes}</p>
+                    <p className="text-xs text-amber-500 italic">📝 {o.notes}</p>
                   )}
                 </div>
 

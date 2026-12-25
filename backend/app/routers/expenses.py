@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, status, Response
+from fastapi import Depends, HTTPException, status, Response
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
 from .. import auth, models, schemas
+from ..routing import APIRouter
 from ..db import get_db
-from ..helpers import now_utc, require_venue_access, require_admin_or_owner, ws_broadcast
+from ..helpers import exact, now_utc, require_venue_access, require_admin_or_owner, ws_broadcast
 
 router = APIRouter(tags=["Expenses & Finance"])
 
@@ -71,6 +73,7 @@ async def create_expense(
     db.add(e)
     db.flush()
     db.refresh(e)
+    db.commit()  # xabar tarqatilguncha qulf ushlab turilmasin
     await ws_broadcast(venueId, "reports", "new_expense", {
         "id": e.id, "category": e.category, "amount": float(e.amount),
     })
@@ -142,20 +145,21 @@ async def get_finance_summary(
         exp_q = exp_q.where(models.Expense.date >= start)
         inv_q = inv_q.where(models.InventoryTransaction.created_at >= start)
 
-    revenue = float(db.scalar(rev_q) or 0)
-    manual_expenses = float(db.scalar(exp_q) or 0)
+    revenue = Decimal(db.scalar(rev_q) or 0)
+    manual_expenses = Decimal(db.scalar(exp_q) or 0)
     # Mahsulot xaridlari (ombor kirimi * tan narx)
     inv_txs = db.scalars(inv_q).all()
-    product_expenses = 0.0
+    product_expenses = Decimal(0)
     for tx in inv_txs:
         item = db.get(models.InventoryItem, tx.item_id)
         if item:
-            pack_size = float(item.pack_size) if item.pack_size and float(item.pack_size) > 0 else 1
-            product_expenses += float(tx.quantity) * pack_size * float(item.cost_price)
+            pack_size = Decimal(item.pack_size) if item.pack_size and item.pack_size > 0 else 1
+            product_expenses += Decimal(tx.quantity) * pack_size * Decimal(item.cost_price)
     expenses = manual_expenses + product_expenses
     return schemas.FinanceSummary(
-        totalRevenue=revenue, totalExpenses=expenses,
-        netProfit=revenue - expenses, periodLabel=label,
+        totalRevenue=float(revenue), totalExpenses=float(expenses), netProfit=float(revenue - expenses),
+        totalRevenueExact=exact(revenue), totalExpensesExact=exact(expenses), netProfitExact=exact(revenue - expenses),
+        periodLabel=label,
     )
 
 
@@ -277,25 +281,25 @@ async def get_product_expenses(
         query = query.where(models.InventoryTransaction.created_at >= start)
     query = query.group_by(models.InventoryTransaction.item_id)
     rows = db.execute(query).all()
-    total = 0.0
+    total = Decimal(0)
     details = []
     for row in rows:
         item_id = row[0]
-        sum_qty_pack = float(row[2])  # tranzaksiyalar yig'indisi (paket birligida)
+        sum_qty_pack = Decimal(row[2])  # tranzaksiyalar yig'indisi (paket birligida)
         item = db.get(models.InventoryItem, item_id)
         if item:
-            pack_size = float(item.pack_size) if item.pack_size and float(item.pack_size) > 0 else 1
+            pack_size = Decimal(item.pack_size) if item.pack_size and item.pack_size > 0 else 1
             qty_in_sales_units = sum_qty_pack * pack_size
-            cost = qty_in_sales_units * float(item.cost_price)
+            cost = qty_in_sales_units * Decimal(item.cost_price)
             total += cost
             details.append({
                 "itemName": item.name,
-                "quantity": qty_in_sales_units,
+                "quantity": float(qty_in_sales_units),
                 "unit": item.unit,
                 "costPrice": float(item.cost_price),
-                "totalCost": cost,
+                "totalCost": float(cost),
             })
-    return {"total": total, "details": details}
+    return {"total": float(total), "totalExact": exact(total), "details": details}
 
 
 # ============================================================================

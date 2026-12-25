@@ -28,16 +28,16 @@ function fmt(n: number) {
 }
 
 const CATEGORIES = [
-  { value: "Taomlar", label: "🍽️ Taomlar", ru: "Блюда", color: "bg-orange-500/10 text-orange-400 border-orange-800" },
-  { value: "Sho'rvalar", label: "🍜 Sho'rvalar", ru: "Супы", color: "bg-yellow-500/10 text-yellow-400 border-yellow-800" },
-  { value: "Kaboblar", label: "🥩 Kaboblar", ru: "Шашлыки", color: "bg-red-600/10 text-red-500 border-red-800" },
-  { value: "Salatlar", label: "🥗 Salatlar", ru: "Салаты", color: "bg-green-500/10 text-green-400 border-green-800" },
-  { value: "Lavashlar", label: "🫓 Lavashlar", ru: "Лаваши", color: "bg-amber-600/10 text-amber-500 border-amber-800" },
-  { value: "Gamburgerlar", label: "🍔 Gamburgerlar", ru: "Бургеры", color: "bg-red-500/10 text-red-400 border-red-800" },
-  { value: "Pizzalar", label: "🍕 Pizzalar", ru: "Пицца", color: "bg-red-500/10 text-red-400 border-red-800" },
-  { value: "Sushilar", label: "🍣 Sushilar", ru: "Суши", color: "bg-indigo-500/10 text-indigo-400 border-indigo-800" },
-  { value: "Fastfood", label: "🌮 Fastfood", ru: "Фастфуд", color: "bg-orange-500/10 text-orange-400 border-orange-800" },
-  { value: "Ichimliklar", label: "🍵 Ichimliklar", ru: "Напитки", color: "bg-blue-500/10 text-blue-400 border-blue-800" },
+  { value: "Taomlar", label: "🍽️ Taomlar", ru: "Блюда", color: "bg-orange-500/10 text-orange-400 border-orange-500/40" },
+  { value: "Sho'rvalar", label: "🍜 Sho'rvalar", ru: "Супы", color: "bg-yellow-500/10 text-yellow-400 border-yellow-500/40" },
+  { value: "Kaboblar", label: "🥩 Kaboblar", ru: "Шашлыки", color: "bg-red-600/10 text-red-500 border-red-500/40" },
+  { value: "Salatlar", label: "🥗 Salatlar", ru: "Салаты", color: "bg-green-500/10 text-green-400 border-green-500/40" },
+  { value: "Lavashlar", label: "🫓 Lavashlar", ru: "Лаваши", color: "bg-amber-600/10 text-amber-500 border-amber-500/40" },
+  { value: "Gamburgerlar", label: "🍔 Gamburgerlar", ru: "Бургеры", color: "bg-red-500/10 text-red-400 border-red-500/40" },
+  { value: "Pizzalar", label: "🍕 Pizzalar", ru: "Пицца", color: "bg-red-500/10 text-red-400 border-red-500/40" },
+  { value: "Sushilar", label: "🍣 Sushilar", ru: "Суши", color: "bg-indigo-500/10 text-indigo-400 border-indigo-500/40" },
+  { value: "Fastfood", label: "🌮 Fastfood", ru: "Фастфуд", color: "bg-orange-500/10 text-orange-400 border-orange-500/40" },
+  { value: "Ichimliklar", label: "🍵 Ichimliklar", ru: "Напитки", color: "bg-blue-500/10 text-blue-400 border-blue-500/40" },
 ];
 
 const UNITS = [
@@ -221,7 +221,7 @@ export default function AdminProducts() {
           <h1 className="text-xl sm:text-2xl font-bold text-foreground">Taomlar</h1>
           <p className="text-muted-foreground text-sm mt-0.5">{products?.length ?? 0} ta taom</p>
         </div>
-        <Button onClick={openCreate} className="bg-blue-600 hover:bg-blue-700 gap-2 shrink-0" size="sm">
+        <Button onClick={openCreate} className="bg-primary hover:bg-primary/90 gap-2 shrink-0" size="sm">
           <Plus className="h-4 w-4" />
           <span className="hidden sm:inline">Yangi</span> Taom
         </Button>
@@ -235,11 +235,11 @@ export default function AdminProducts() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Taom qidirish..."
-            className="pl-9 bg-input border-border text-foreground h-9"
+            className="pl-9 bg-input border-input text-foreground h-9"
           />
         </div>
         <Select value={filterCat} onValueChange={(v) => setFilterCat(v)}>
-          <SelectTrigger className="w-[180px] bg-input border-border h-9 text-sm">
+          <SelectTrigger className="w-[180px] bg-input border-input h-9 text-sm">
             <SelectValue placeholder="Barcha kategoriyalar" />
           </SelectTrigger>
           <SelectContent className="bg-card border-border max-h-60 overflow-y-auto">
@@ -254,13 +254,13 @@ export default function AdminProducts() {
         <div className="flex gap-1 bg-muted rounded-md p-1">
           <button
             onClick={() => setViewMode("grid")}
-            className={`px-2 py-1 rounded text-xs transition-colors ${viewMode === "grid" ? "bg-blue-600 text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+            className={`px-2 py-1 rounded text-xs transition-colors ${viewMode === "grid" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
           >
             Grid
           </button>
           <button
             onClick={() => setViewMode("list")}
-            className={`px-2 py-1 rounded text-xs transition-colors ${viewMode === "list" ? "bg-blue-600 text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+            className={`px-2 py-1 rounded text-xs transition-colors ${viewMode === "list" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
           >
             Ro'yxat
           </button>
@@ -271,7 +271,7 @@ export default function AdminProducts() {
       {isLoading ? (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
           {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="h-52 bg-zinc-800/50 rounded-xl animate-pulse" />
+            <div key={i} className="h-52 bg-muted rounded-xl animate-pulse" />
           ))}
         </div>
       ) : !products?.length ? (
@@ -281,7 +281,7 @@ export default function AdminProducts() {
           </div>
           <p className="text-muted-foreground font-medium">Taomlar yo'q</p>
           <p className="text-muted-foreground text-sm mt-1">Birinchi taomni qo'shing</p>
-          <Button onClick={openCreate} className="mt-4 bg-blue-600 hover:bg-blue-700 gap-2">
+          <Button onClick={openCreate} className="mt-4 bg-primary hover:bg-primary/90 gap-2">
             <Plus className="h-4 w-4" />
             Qo'shish
           </Button>
@@ -344,9 +344,9 @@ export default function AdminProducts() {
           <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
             {/* Rasm — tepada, kvadrat */}
             <div>
-              <Label className="text-zinc-300 text-xs">Rasm</Label>
+              <Label className="text-foreground text-xs">Rasm</Label>
               <div className="mt-1.5 flex flex-col items-center gap-2">
-                <div className="w-36 h-36 rounded-xl border border-border bg-zinc-800 overflow-hidden flex items-center justify-center">
+                <div className="w-36 h-36 rounded-xl border border-border bg-muted overflow-hidden flex items-center justify-center">
                   {form.imageUrl ? (
                     <img src={form.imageUrl} alt="preview" className="w-full h-full object-cover" />
                   ) : (
@@ -354,7 +354,7 @@ export default function AdminProducts() {
                   )}
                 </div>
                 <div className="flex items-center gap-2">
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-dashed border-zinc-600 rounded-lg cursor-pointer hover:border-blue-500 hover:bg-blue-500/5 transition-colors text-xs text-muted-foreground hover:text-blue-400">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-dashed border-border rounded-lg cursor-pointer hover:border-primary hover:bg-primary/5 transition-colors text-xs text-muted-foreground hover:text-primary">
                     {form.imageUrl ? "Boshqa rasm" : "Rasm yuklash"}
                     <input type="file" accept="image/*" className="sr-only" onChange={(e) => {
                       const file = e.target.files?.[0]; if (!file) return;
@@ -370,25 +370,25 @@ export default function AdminProducts() {
 
             {/* Nomi */}
             <div>
-              <Label className="text-zinc-300 text-xs">Nomi *</Label>
-              <Input value={form.name} onChange={(e) => setForm({...form, name: e.target.value})} placeholder="Taom nomi" className="bg-input border-border mt-1" />
+              <Label className="text-foreground text-xs">Nomi *</Label>
+              <Input value={form.name} onChange={(e) => setForm({...form, name: e.target.value})} placeholder="Taom nomi" className="bg-input border-input mt-1" />
             </div>
 
             {/* Kategoriya + Birlik */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label className="text-zinc-300 text-xs">Kategoriya *</Label>
+                <Label className="text-foreground text-xs">Kategoriya *</Label>
                 <Select value={form.category} onValueChange={(v) => setForm({...form, category: v})}>
-                  <SelectTrigger className="mt-1 bg-input border-border"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="mt-1 bg-input border-input"><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-card border-border !max-h-60" position="popper" sideOffset={4}>
                     {CATEGORIES.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
               <div>
-                <Label className="text-zinc-300 text-xs">Sotuv birligi</Label>
+                <Label className="text-foreground text-xs">Sotuv birligi</Label>
                 <Select value={form.unit} onValueChange={(v) => setForm({...form, unit: v})}>
-                  <SelectTrigger className="mt-1 bg-input border-border"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="mt-1 bg-input border-input"><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-card border-border !max-h-60" position="popper" sideOffset={4}>
                     {UNITS.map((u) => <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>)}
                   </SelectContent>
@@ -398,20 +398,20 @@ export default function AdminProducts() {
 
             {/* Narxi */}
             <div>
-              <Label className="text-zinc-300 text-xs">Narxi (so'm) *</Label>
-              <Input type="number" value={form.price} onChange={(e) => setForm({...form, price: e.target.value})} placeholder="35000" className="bg-input border-border mt-1" />
+              <Label className="text-foreground text-xs">Narxi (so'm) *</Label>
+              <Input type="number" value={form.price} onChange={(e) => setForm({...form, price: e.target.value})} placeholder="35000" className="bg-input border-input mt-1" />
             </div>
 
             {/* Tavsif */}
             <div>
-              <Label className="text-zinc-300 text-xs">Tavsif (ixtiyoriy)</Label>
-              <Input value={form.description} onChange={(e) => setForm({...form, description: e.target.value})} placeholder="Taom haqida qisqacha ma'lumot" className="bg-input border-border mt-1" />
+              <Label className="text-foreground text-xs">Tavsif (ixtiyoriy)</Label>
+              <Input value={form.description} onChange={(e) => setForm({...form, description: e.target.value})} placeholder="Taom haqida qisqacha ma'lumot" className="bg-input border-input mt-1" />
             </div>
 
             {/* ── Masalliqlar (Retsept) ── */}
             <div className="border border-border rounded-xl p-3 space-y-2">
               <div className="flex items-center justify-between">
-                <Label className="text-zinc-300 text-xs font-semibold">Masalliqlar (retsept)</Label>
+                <Label className="text-foreground text-xs font-semibold">Masalliqlar (retsept)</Label>
                 <span className="text-[10px] text-muted-foreground">{recipe.length} ta</span>
               </div>
               <p className="text-[10px] text-muted-foreground">1 porsiya tayyorlash uchun kerak bo'ladigan masalliqlar. Sotilganda ombordan avtomatik kamayadi.</p>
@@ -425,7 +425,7 @@ export default function AdminProducts() {
                     type="number"
                     value={row.quantity}
                     onChange={(e) => { const arr = [...recipe]; arr[idx] = {...arr[idx], quantity: e.target.value}; setRecipe(arr); }}
-                    className="w-20 h-8 text-xs bg-input border-border"
+                    className="w-20 h-8 text-xs bg-input border-input"
                     placeholder="0.3"
                   />
                   <span className="text-xs text-muted-foreground w-8">{row.unit}</span>
@@ -443,7 +443,7 @@ export default function AdminProducts() {
                     setRecipe([...recipe, { inventoryItemId: item.id, name: item.name, unit: item.unit, quantity: "" }]);
                   }
                 }}>
-                  <SelectTrigger className="h-8 bg-input border-border text-xs">
+                  <SelectTrigger className="h-8 bg-input border-input text-xs">
                     <SelectValue placeholder="+ Masalliq qo'shish..." />
                   </SelectTrigger>
                   <SelectContent className="bg-card border-border !max-h-48" position="popper" sideOffset={4}>
@@ -461,7 +461,7 @@ export default function AdminProducts() {
             {/* Sotuvda mavjud */}
             <div className="flex items-center gap-3">
               <Switch checked={form.isAvailable} onCheckedChange={(v) => setForm({...form, isAvailable: v})} className="data-[state=checked]:bg-green-600" />
-              <Label className="text-zinc-300 text-sm">Sotuvda mavjud</Label>
+              <Label className="text-foreground text-sm">Sotuvda mavjud</Label>
             </div>
           </div>
           <DialogFooter>
@@ -469,7 +469,7 @@ export default function AdminProducts() {
             <Button
               onClick={handleSave}
               disabled={!form.name || !form.price || !form.category || createProduct.isPending || updateProduct.isPending}
-              className="bg-blue-600 hover:bg-blue-700"
+              className="bg-primary hover:bg-primary/90"
             >
               {createProduct.isPending || updateProduct.isPending ? "Saqlanmoqda..." : "Saqlash"}
             </Button>
@@ -491,9 +491,9 @@ function ProductCard({ product: p, catMeta, onEdit, onDelete }: {
   const imageUrl = (p as any).imageUrl as string | null;
 
   return (
-    <div className={`group relative bg-card border rounded-xl overflow-hidden transition-all hover:border-zinc-600 hover:shadow-lg hover:shadow-black/30 ${!p.isAvailable ? "opacity-60 border-border/50" : "border-border"}`}>
+    <div className={`group relative bg-card border rounded-xl overflow-hidden transition-all hover:border-border hover:shadow-lg hover:shadow-black/30 ${!p.isAvailable ? "opacity-60 border-border/50" : "border-border"}`}>
       {/* Image area */}
-      <div className="relative h-36 bg-zinc-800 overflow-hidden">
+      <div className="relative h-36 bg-muted overflow-hidden">
         {imageUrl ? (
           <img
             src={imageUrl}
@@ -512,7 +512,7 @@ function ProductCard({ product: p, catMeta, onEdit, onDelete }: {
 
         {/* Availability badge */}
         <div className="absolute top-2 left-2">
-          <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${p.isAvailable ? "bg-green-600/80 text-foreground" : "bg-zinc-700/80 text-muted-foreground"}`}>
+          <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${p.isAvailable ? "bg-green-600 text-white" : "bg-muted text-muted-foreground"}`}>
             {p.isAvailable ? "Mavjud" : "Yo'q"}
           </span>
         </div>
@@ -521,7 +521,7 @@ function ProductCard({ product: p, catMeta, onEdit, onDelete }: {
         <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
           <button
             onClick={() => onEdit(p)}
-            className="p-2 bg-blue-600 rounded-lg text-white hover:bg-blue-700 transition-colors"
+            className="p-2 bg-primary rounded-lg text-primary-foreground hover:bg-primary/90 transition-colors"
           >
             <Pencil className="h-3.5 w-3.5" />
           </button>
@@ -541,7 +541,7 @@ function ProductCard({ product: p, catMeta, onEdit, onDelete }: {
           <p className="text-xs text-muted-foreground line-clamp-2 mb-2">{p.description}</p>
         )}
         <div className="flex items-end justify-between gap-1 mt-auto">
-          <p className="text-base font-bold text-blue-400">{new Intl.NumberFormat("uz-UZ").format(p.price)}<span className="text-xs text-muted-foreground font-normal ml-0.5">so'm</span></p>
+          <p className="text-base font-bold text-primary">{new Intl.NumberFormat("uz-UZ").format(p.price)}<span className="text-xs text-muted-foreground font-normal ml-0.5">so'm</span></p>
           {stock != null && (
             <div className="flex items-center gap-1 text-xs">
               <Layers className="h-3 w-3 text-muted-foreground" />
@@ -567,7 +567,7 @@ function ProductRow({ product: p, catMeta, onEdit, onDelete }: {
   return (
     <div className={`flex items-center gap-3 p-3 rounded-xl border transition-colors ${p.isAvailable ? "bg-card border-border hover:border-border" : "bg-card/50 border-border/50 opacity-60"}`}>
       {/* Thumbnail */}
-      <div className="w-12 h-12 rounded-lg bg-zinc-800 overflow-hidden shrink-0 flex items-center justify-center">
+      <div className="w-12 h-12 rounded-lg bg-muted overflow-hidden shrink-0 flex items-center justify-center">
         {imageUrl ? (
           <img src={imageUrl} alt={p.name} className="w-full h-full object-cover" />
         ) : (

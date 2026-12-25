@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 
-from fastapi import APIRouter, Depends, HTTPException, status, Response
+from fastapi import Depends, HTTPException, status, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import auth, models, schemas
+from ..routing import APIRouter
 from ..db import get_db
 from ..helpers import require_venue_access, require_admin_or_owner, ws_broadcast
 
@@ -301,6 +302,7 @@ async def create_inventory_transaction(
         createdByName=current_user.name or current_user.username,
         createdAt=tx.created_at,
     )
+    db.commit()  # xabar tarqatilguncha qulf ushlab turilmasin
     await ws_broadcast(venueId, "inventory", "transaction", {
         "type": payload.type, "itemName": item.name,
         "quantity": payload.quantity, "currentQty": float(item.quantity),

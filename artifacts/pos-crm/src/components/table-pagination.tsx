@@ -44,36 +44,44 @@ export function TablePagination({ page, setPage, pageSize, setPageSize, totalPag
     return pages;
   }, [page, totalPages]);
 
+  const pageButton = "h-8 min-w-8 w-auto px-2 text-xs tabular-nums";
+
   return (
-    <div className="flex items-center justify-between px-4 py-3 border-t border-border">
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border">
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <span>{start}–{end} / {totalItems}</span>
-        <span className="text-border">|</span>
-        <span>Qator:</span>
+        <span className="font-medium text-foreground tabular-nums">{start}–{end} / {totalItems}</span>
+        <span className="ml-2">Qator:</span>
         <Select value={String(pageSize)} onValueChange={(v) => { setPageSize(Number(v)); setPage(1); }}>
-          <SelectTrigger className="bg-input border-border h-7 w-14 text-xs">
+          <SelectTrigger className="h-8 w-[4.5rem] text-xs" aria-label="Sahifadagi qatorlar soni">
             <SelectValue />
           </SelectTrigger>
-          <SelectContent className="bg-input border-border">
+          <SelectContent>
             {PAGE_SIZE_OPTIONS.map((n) => (
               <SelectItem key={n} value={String(n)}>{n}</SelectItem>
             ))}
           </SelectContent>
         </Select>
       </div>
-      <div className="flex items-center gap-1">
-        <Button variant="ghost" size="icon" className="h-7 w-7" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-          <ChevronLeft className="h-3.5 w-3.5" />
+      <nav className="flex items-center gap-1" aria-label="Sahifalar">
+        <Button variant="outline" size="icon" className="h-8 w-8" aria-label="Oldingi sahifa" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+          <ChevronLeft className="h-4 w-4" />
         </Button>
         {pageNumbers.map((p) => (
-          <Button key={p} variant={p === page ? "default" : "ghost"} size="icon" className="h-7 w-7 text-xs" onClick={() => setPage(p)}>
+          <Button
+            key={p}
+            variant={p === page ? "default" : "outline"}
+            size="icon"
+            className={pageButton}
+            aria-current={p === page ? "page" : undefined}
+            onClick={() => setPage(p)}
+          >
             {p}
           </Button>
         ))}
-        <Button variant="ghost" size="icon" className="h-7 w-7" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
-          <ChevronRight className="h-3.5 w-3.5" />
+        <Button variant="outline" size="icon" className="h-8 w-8" aria-label="Keyingi sahifa" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
+          <ChevronRight className="h-4 w-4" />
         </Button>
-      </div>
+      </nav>
     </div>
   );
 }

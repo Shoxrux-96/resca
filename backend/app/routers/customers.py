@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Response, status
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
 from .. import auth, models, schemas
+from ..routing import APIRouter
 from ..db import get_db
-from ..helpers import require_venue_access
+from ..helpers import clean_phone, require_venue_access
 
 router = APIRouter(tags=["Customers"])
 
@@ -40,6 +41,8 @@ async def list_customers(
                 venueId=c.venue_id,
                 name=c.name,
                 phone=c.phone,
+                address=c.address,
+                notes=c.notes,
                 totalDebt=float(debt_sum or 0),
                 createdAt=c.created_at,
             )
@@ -62,7 +65,10 @@ async def create_customer(
     current_user: schemas.User = Depends(auth.get_current_user),
 ) -> schemas.Customer:
     require_venue_access(current_user, venueId)
-    c = models.Customer(venue_id=venueId, name=payload.name, phone=payload.phone)
+    c = models.Customer(
+        venue_id=venueId, name=payload.name, phone=clean_phone(payload.phone),
+        address=payload.address or None, notes=payload.notes or None,
+    )
     db.add(c)
     db.flush()
     db.refresh(c)
@@ -71,6 +77,8 @@ async def create_customer(
         venueId=c.venue_id,
         name=c.name,
         phone=c.phone,
+        address=c.address,
+        notes=c.notes,
         totalDebt=0.0,
         createdAt=c.created_at,
     )
@@ -103,7 +111,69 @@ async def get_customer(
         venueId=c.venue_id,
         name=c.name,
         phone=c.phone,
+        address=c.address,
+        notes=c.notes,
         totalDebt=float(debt_sum or 0),
         createdAt=c.created_at,
     )
 
+
+
+@router.put(
+    "/api/venues/{venueId}/customers/{id}",
+    response_model=schemas.Customer,
+    tags=["customers"],
+    summary="Mijozni tahrirlash",
+)
+async def update_customer(
+    venueId: int,
+    id: int,
+    payload: schemas.CustomerInput,
+    db: Session = Depends(get_db),
+    current_user: schemas.User = Depends(auth.get_current_user),
+) -> schemas.Customer:
+    require_venue_access(current_user, venueId)
+    c = db.get(models.Customer, id)
+    if not c or c.venue_id != venueId:
+        raise HTTPException(status_code=404, detail="Mijoz topilmadi")
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="Mijoz ismini kiriting")
+    c.name = name
+    c.phone = clean_phone(payload.phone)
+    c.address = payload.address or None
+    c.notes = payload.notes or None
+    db.commit()
+    return await get_customer(venueId, id, db, current_user)
+
+
+@router.delete(
+    "/api/venues/{venueId}/customers/{id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    tags=["customers"],
+    summary="Mijozni o'chirish",
+    description="To'lanmagan qarzi bor mijoz o'chirilmaydi.",
+)
+async def delete_customer(
+    venueId: int,
+    id: int,
+    db: Session = Depends(get_db),
+    current_user: schemas.User = Depends(auth.get_current_user),
+) -> Response:
+    require_venue_access(current_user, venueId)
+    c = db.get(models.Customer, id)
+    if not c or c.venue_id != venueId:
+        raise HTTPException(status_code=404, detail="Mijoz topilmadi")
+    has_debt = db.scalar(
+        select(models.Debt.id).where(
+            models.Debt.venue_id == venueId,
+            models.Debt.customer_id == id,
+            models.Debt.paid_amount < models.Debt.amount,
+        ).limit(1)
+    )
+    if has_debt:
+        raise HTTPException(status_code=409, detail="Mijozning to'lanmagan qarzi bor. Avval qarzni yoping.")
+    db.delete(c)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

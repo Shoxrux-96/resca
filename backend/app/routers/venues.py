@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 
-from fastapi import APIRouter, Depends, HTTPException, status, Response
+from fastapi import Depends, HTTPException, status, Response
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
 from .. import auth, models, schemas
+from ..routing import APIRouter
 from ..db import get_db
 from ..helpers import (
+    clean_phone,
     start_of_today_utc,
     require_venue_access,
     venue_to_schema,
@@ -24,10 +26,13 @@ router = APIRouter(tags=["Venues"])
 )
 async def list_venues(
     db: Session = Depends(get_db),
-    _: schemas.User = Depends(auth.get_current_user),
+    current_user: schemas.User = Depends(auth.get_current_user),
 ) -> list[schemas.Venue]:
-    venues = db.scalars(select(models.Venue).order_by(models.Venue.id.asc())).all()
-    return [venue_to_schema(db, v) for v in venues]
+    q = select(models.Venue).order_by(models.Venue.id.asc())
+    if current_user.role != "owner":
+        q = q.where(models.Venue.id == current_user.venueId)
+    venues = db.scalars(q).all()
+    return [venue_to_schema(db, v, current_user) for v in venues]
 
 # --- Staff (admin/owner/kassir) ---
 
@@ -43,7 +48,7 @@ async def list_venues(
 async def create_venue(
     payload: schemas.VenueInput,
     db: Session = Depends(get_db),
-    _: schemas.User = Depends(auth.require_role("owner")),
+    current_user: schemas.User = Depends(auth.require_role("owner")),
 ) -> schemas.Venue:
     v = models.Venue(
         name=payload.name,
@@ -51,7 +56,7 @@ async def create_venue(
         type=payload.type,
         logo_url=payload.logoUrl,
         address=payload.address,
-        phone=payload.phone,
+        phone=clean_phone(payload.phone),
         email=payload.email,
         inn=payload.inn,
         region=payload.region,
@@ -68,7 +73,7 @@ async def create_venue(
     db.add(v)
     db.flush()
     db.refresh(v)
-    return venue_to_schema(db, v)
+    return venue_to_schema(db, v, current_user)
 
 
 @router.get("/api/venues/{id}", response_model=schemas.Venue, tags=["venues"],
@@ -78,12 +83,13 @@ async def create_venue(
 async def get_venue(
     id: int,
     db: Session = Depends(get_db),
-    _: schemas.User = Depends(auth.get_current_user),
+    current_user: schemas.User = Depends(auth.get_current_user),
 ) -> schemas.Venue:
+    require_venue_access(current_user, id)
     v = db.get(models.Venue, id)
     if not v:
         raise HTTPException(status_code=404, detail="Venue not found")
-    return venue_to_schema(db, v)
+    return venue_to_schema(db, v, current_user)
 
 
 @router.patch("/api/venues/{id}", response_model=schemas.Venue, tags=["venues"],
@@ -94,12 +100,14 @@ async def update_venue(
     id: int,
     payload: schemas.VenueUpdate,
     db: Session = Depends(get_db),
-    _: schemas.User = Depends(auth.require_role("owner")),
+    current_user: schemas.User = Depends(auth.require_role("owner")),
 ) -> schemas.Venue:
     v = db.get(models.Venue, id)
     if not v:
         raise HTTPException(status_code=404, detail="Venue not found")
     patch = payload.model_dump(exclude_unset=True)
+    if "phone" in patch:
+        patch["phone"] = clean_phone(patch["phone"])
     if "logoUrl" in patch:
         patch["logo_url"] = patch.pop("logoUrl")
     if "telegramBotToken" in patch:
@@ -109,7 +117,7 @@ async def update_venue(
     db.add(v)
     db.flush()
     db.refresh(v)
-    return venue_to_schema(db, v)
+    return venue_to_schema(db, v, current_user)
 
 
 @router.delete(

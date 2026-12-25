@@ -113,7 +113,7 @@ export default function WaiterBookings() {
         </div>
         <div className="bg-card border border-border rounded-xl p-3">
           <p className="text-xs text-muted-foreground">Kelasi bronlar</p>
-          <p className="text-lg font-semibold text-blue-400">{upcomingBookings.length}</p>
+          <p className="text-lg font-semibold text-primary">{upcomingBookings.length}</p>
         </div>
         <div className="bg-card border border-border rounded-xl p-3">
           <p className="text-xs text-muted-foreground">Jami bronlar</p>

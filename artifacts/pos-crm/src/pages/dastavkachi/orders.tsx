@@ -1,3 +1,4 @@
+import { useLive } from "@/lib/live";
 import { useAuth } from "@/hooks/use-auth";
 import { useState, useEffect, useRef } from "react";
 import { Truck, MapPin, Package, Clock, CheckCircle, ChevronDown, ChevronUp, Navigation } from "lucide-react";
@@ -37,13 +38,13 @@ interface OnlineOrder {
 }
 
 const statusColors: Record<string, string> = {
-  new: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300",
-  accepted: "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300",
+  new: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",
+  accepted: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300",
   preparing: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300",
-  ready: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300",
+  ready: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
   delivering: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300",
   delivered: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300",
-  cancelled: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300",
+  cancelled: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
 };
 
 const statusLabels: Record<string, string> = {
@@ -69,6 +70,7 @@ export default function DastavkachiOrders() {
   const [tab, setTab] = useState<"active" | "history">("active");
 
   // Fetch orders (polling)
+  const live = useLive();
   useEffect(() => {
     if (!user?.venueId || !token) return;
     const headers = { Authorization: `Bearer ${token}` };
@@ -84,7 +86,7 @@ export default function DastavkachiOrders() {
     fetchOrders();
     const interval = setInterval(fetchOrders, 30000);
     return () => clearInterval(interval);
-  }, [user?.venueId]);
+  }, [user?.venueId, live]);
 
   // Map for customer location
   useEffect(() => {
@@ -175,7 +177,7 @@ export default function DastavkachiOrders() {
             (tab === "active" ? activeOrders : historyOrders).map((o) => (
               <div
                 key={o.id}
-                className={`bg-card border rounded-xl overflow-hidden transition-all ${expandedOrder === o.id ? "border-blue-500 shadow-md" : "border-border hover:border-blue-300"}`}
+                className={`bg-card border rounded-xl overflow-hidden transition-all ${expandedOrder === o.id ? "border-primary shadow-md" : "border-border hover:border-primary"}`}
               >
                 {/* Card header */}
                 <div
@@ -187,7 +189,7 @@ export default function DastavkachiOrders() {
                 >
                   <div className="flex items-start justify-between mb-2">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 px-2 py-0.5 rounded">
+                      <span className="text-xs font-bold bg-primary/10 text-primary px-2 py-0.5 rounded">
                         #{o.id}
                       </span>
                       <h3 className="font-semibold text-foreground text-sm">{o.customerName}</h3>
@@ -274,7 +276,7 @@ export default function DastavkachiOrders() {
                         <button
                           onClick={(e) => { e.stopPropagation(); updateStatus(o.id, "accepted"); }}
                           disabled={updating === o.id}
-                          className="text-xs px-3 py-1 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                          className="text-xs px-3 py-1 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                         >
                           Qabul qilish
                         </button>
@@ -283,7 +285,7 @@ export default function DastavkachiOrders() {
                         <button
                           onClick={(e) => { e.stopPropagation(); updateStatus(o.id, "preparing"); }}
                           disabled={updating === o.id}
-                          className="text-xs px-3 py-1 rounded-lg bg-orange-500 text-white hover:bg-orange-600 disabled:opacity-50"
+                          className="text-xs px-3 py-1 rounded-lg bg-primary text-primary-foreground hover:bg-primary disabled:opacity-50"
                         >
                           Oshxonaga yuborish
                         </button>
@@ -351,7 +353,7 @@ export default function DastavkachiOrders() {
                 href={`https://www.google.com/maps?q=${mapOrder.latitude},${mapOrder.longitude}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-2 inline-flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 hover:underline"
+                className="mt-2 inline-flex items-center gap-1.5 text-xs text-primary hover:underline"
               >
                 <Navigation className="h-3.5 w-3.5" />
                 Google Maps da ochish

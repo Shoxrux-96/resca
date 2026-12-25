@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 
-from fastapi import APIRouter, Depends, HTTPException, status, Response
+from fastapi import Depends, HTTPException, status, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import auth, models, schemas
+from ..routing import APIRouter
 from ..db import get_db
 from ..helpers import (
+    clean_phone,
     require_venue_access,
     room_to_schema,
     table_to_schema,
@@ -331,7 +333,7 @@ async def create_room_booking(
         room_id=payload.roomId,
         table_id=payload.tableId,
         customer_name=payload.customerName.strip(),
-        customer_phone=payload.customerPhone,
+        customer_phone=clean_phone(payload.customerPhone),
         start_at=payload.startAt,
         end_at=payload.endAt,
         notes=payload.notes,
@@ -366,7 +368,7 @@ async def update_room_booking(
     if "customerName" in patch and patch["customerName"] is not None:
         patch["customer_name"] = patch.pop("customerName").strip()
     if "customerPhone" in patch:
-        patch["customer_phone"] = patch.pop("customerPhone")
+        patch["customer_phone"] = clean_phone(patch.pop("customerPhone"))
     if "startAt" in patch:
         patch["start_at"] = patch.pop("startAt")
     if "endAt" in patch:

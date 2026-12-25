@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select, or_
+from fastapi import Depends, HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import auth, models, schemas
+from ..routing import APIRouter
 from ..db import get_db
 from ..helpers import send_push_notification, send_telegram_notification
 from .online_orders import online_order_to_schema
@@ -140,6 +141,8 @@ async def public_create_online_order(
     venue = db.get(models.Venue, venueId)
     if not venue:
         raise HTTPException(status_code=404, detail="Venue not found")
+    if venue.vertical == "retail":
+        raise HTTPException(400, f"Bu do'konga buyurtma /shop/{venueId} sahifasida beriladi")
     require_setting_enabled(db, venueId, "onlineOrdersEnabled")
 
     # Mahsulotlarni va narxlarni tasdiqlash
@@ -240,11 +243,9 @@ async def public_online_order_history(
         select(models.OnlineOrder)
         .where(
             models.OnlineOrder.venue_id == venueId,
-            or_(
-                models.OnlineOrder.telegram_user_id == telegram_user_id,
-                models.OnlineOrder.telegram_user_id.is_(None),
-                models.OnlineOrder.telegram_user_id == "",
-            ),
+            # Egasi noma'lum buyurtmalar berilmaydi: ularda boshqa mijozning ismi, telefoni va manzili bor
+            models.OnlineOrder.telegram_user_id == telegram_user_id,
+            models.OnlineOrder.telegram_user_id != "",
         )
         .order_by(models.OnlineOrder.created_at.desc())
         .limit(50)

@@ -1,14 +1,17 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
+import { useThemeColors } from "@/hooks/use-theme-colors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PhoneInput, phoneReady, PHONE_ERROR } from "@/components/phone-input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 export default function Login() {
+  useThemeColors();
   useEffect(() => { document.title = "Kirish — resca.uz"; }, []);
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
@@ -17,15 +20,10 @@ export default function Login() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
 
-  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value.replace(/\D/g, "").slice(0, 9);
-    setPhone(val);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (phone.length !== 9) {
-      toast({ title: "Xatolik", description: "Telefon raqam 9 ta raqamdan iborat bo'lishi kerak", variant: "destructive" });
+    if (!phoneReady(phone)) {
+      toast({ title: "Xatolik", description: PHONE_ERROR, variant: "destructive" });
       return;
     }
     setLoading(true);
@@ -43,8 +41,14 @@ export default function Login() {
         setLocation("/owner/dashboard");
       } else if (role === "waiter") {
         setLocation("/waiter/tables");
-      } else if (["shop_admin", "shop_kassir", "warehouse_manager", "shop_worker"].includes(role)) {
-        setLocation("/retail/dashboard");
+      } else if (role === "shop_kassir") {
+        setLocation("/retail/cashier");
+      } else if (role === "warehouse_manager") {
+        setLocation("/retail/warehouse");
+      } else if (["shop_admin", "warehouse_delivery", "shop_worker"].includes(role)) {
+        setLocation("/retail/dashboard"); // admin bo'lmasa, o'z sahifasiga o'tkaziladi
+      } else if (role === "supplier") {
+        setLocation("/supplier/dashboard");
       } else {
         setLocation("/admin/dashboard");
       }
@@ -93,22 +97,7 @@ export default function Login() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="phone" className="text-foreground">Telefon raqam</Label>
-              <div className="flex">
-                <span className="inline-flex items-center px-3 rounded-l-md border border-r-0 border-border bg-muted text-muted-foreground text-sm font-medium">
-                  +998
-                </span>
-                <Input
-                  id="phone"
-                  type="tel"
-                  inputMode="numeric"
-                  placeholder="90 123 45 67"
-                  value={phone}
-                  onChange={handlePhoneChange}
-                  required
-                  maxLength={9}
-                  className="rounded-l-none bg-input border-border text-foreground placeholder:text-muted-foreground"
-                />
-              </div>
+              <PhoneInput id="phone" autoComplete="username" value={phone} onChange={setPhone} required />
             </div>
             <div className="space-y-2">
               <Label htmlFor="password" className="text-foreground">Parol</Label>
@@ -118,12 +107,12 @@ export default function Login() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                className="bg-input border-border text-foreground placeholder:text-muted-foreground"
+                className="bg-input border-input text-foreground placeholder:text-muted-foreground"
               />
             </div>
             <Button
               type="submit"
-              className="w-full bg-[#E0714F] hover:bg-[#D06040] text-white"
+              className="w-full bg-primary hover:bg-primary/90 text-primary-foreground"
               disabled={loading}
             >
               {loading ? "Kirish..." : "Kirish"}

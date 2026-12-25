@@ -1,3 +1,5 @@
+import { Money } from "@/components/money";
+import { formatMoney } from "@/lib/money";
 import { useParams } from "wouter";
 import {
   useGetVenue,
@@ -11,6 +13,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PhoneInput, phoneValid, PHONE_ERROR } from "@/components/phone-input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
@@ -28,9 +31,7 @@ L.Icon.Default.mergeOptions({
   shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
 });
 
-function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ").format(n) + " so'm";
-}
+const fmt = formatMoney;
 
 export default function OwnerVenueDetail() {
   const params = useParams<{ id: string }>();
@@ -199,6 +200,7 @@ export default function OwnerVenueDetail() {
   };
 
   const handleContactSave = () => {
+    if (!phoneValid(contactForm.phone)) { toast({ title: PHONE_ERROR, variant: "destructive" }); return; }
     updateVenue.mutate(
       {
         id,
@@ -267,8 +269,8 @@ export default function OwnerVenueDetail() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
-        <div className="w-12 h-12 rounded-xl bg-blue-600/10 flex items-center justify-center">
-          <Store className="h-6 w-6 text-blue-500" />
+        <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
+          <Store className="h-6 w-6 text-primary" />
         </div>
         <div>
           <h1 className="text-2xl font-bold text-foreground">{venue.name}</h1>
@@ -282,7 +284,7 @@ export default function OwnerVenueDetail() {
       </div>
 
       {stats && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <Card className="bg-card border-border">
             <CardHeader className="pb-2">
               <CardTitle className="text-xs text-muted-foreground flex items-center gap-1">
@@ -290,7 +292,7 @@ export default function OwnerVenueDetail() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-xl font-bold text-green-400">{fmt(stats.todaySales)}</p>
+              <Money value={stats.todaySales} className="text-green-400" />
             </CardContent>
           </Card>
           <Card className="bg-card border-border">
@@ -300,7 +302,7 @@ export default function OwnerVenueDetail() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-xl font-bold text-foreground">{fmt(stats.totalRevenue)}</p>
+              <Money value={stats.totalRevenue} />
             </CardContent>
           </Card>
           <Card className="bg-card border-border">
@@ -310,7 +312,7 @@ export default function OwnerVenueDetail() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-xl font-bold text-red-400">{fmt(stats.totalDebts)}</p>
+              <Money value={stats.totalDebts} className="text-red-400" />
             </CardContent>
           </Card>
           <Card className="bg-card border-border">
@@ -340,7 +342,7 @@ export default function OwnerVenueDetail() {
             <button
               onClick={handleLocate}
               disabled={locating}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
               title="Joriy joylashuvni belgilash"
             >
               <Crosshair className={`h-3.5 w-3.5 ${locating ? "animate-spin" : ""}`} />
@@ -374,7 +376,7 @@ export default function OwnerVenueDetail() {
             href={`https://www.google.com/maps?q=${mapCoords.lat},${mapCoords.lng}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 hover:underline"
+            className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline"
           >
             <Navigation className="h-3.5 w-3.5" />
             Google Maps da ko'rish
@@ -385,7 +387,7 @@ export default function OwnerVenueDetail() {
       {/* ─── Contact Info Form ─── */}
       <Card className="bg-card border-border">
         <CardHeader className="flex flex-row items-center gap-2">
-          <Phone className="h-5 w-5 text-blue-500" />
+          <Phone className="h-5 w-5 text-primary" />
           <div>
             <CardTitle className="text-foreground">Aloqa Sozlamalari</CardTitle>
             <p className="text-xs text-muted-foreground mt-0.5">Bu ma'lumotlar sayt va footer qismida ko'rsatiladi</p>
@@ -397,12 +399,7 @@ export default function OwnerVenueDetail() {
               <Label className="text-sm text-muted-foreground flex items-center gap-1.5">
                 <Phone className="h-3.5 w-3.5" /> Telefon raqam
               </Label>
-              <Input
-                placeholder="+998 90 123 45 67"
-                value={contactForm.phone}
-                onChange={(e) => setContactForm((p) => ({ ...p, phone: e.target.value }))}
-                className="bg-input border-border text-foreground"
-              />
+              <PhoneInput value={contactForm.phone} onChange={(phone) => setContactForm((p) => ({ ...p, phone }))} />
             </div>
             <div className="space-y-1.5">
               <Label className="text-sm text-muted-foreground flex items-center gap-1.5">
@@ -412,7 +409,7 @@ export default function OwnerVenueDetail() {
                 placeholder="info@restoran.uz"
                 value={contactForm.email}
                 onChange={(e) => setContactForm((p) => ({ ...p, email: e.target.value }))}
-                className="bg-input border-border text-foreground"
+                className="bg-input border-input text-foreground"
               />
             </div>
             <div className="space-y-1.5">
@@ -420,12 +417,12 @@ export default function OwnerVenueDetail() {
                 <Instagram className="h-3.5 w-3.5" /> Instagram
               </Label>
               <div className="flex items-center">
-                <span className="px-3 py-2 text-xs text-muted-foreground bg-zinc-800 border border-border border-r-0 rounded-l-md">@</span>
+                <span className="px-3 py-2 text-xs text-muted-foreground bg-muted border border-border border-r-0 rounded-l-md">@</span>
                 <Input
                   placeholder="restoran_uz"
                   value={contactForm.instagram}
                   onChange={(e) => setContactForm((p) => ({ ...p, instagram: e.target.value }))}
-                  className="bg-input border-border text-foreground rounded-l-none"
+                  className="bg-input border-input text-foreground rounded-l-none"
                 />
               </div>
             </div>
@@ -434,12 +431,12 @@ export default function OwnerVenueDetail() {
                 <Send className="h-3.5 w-3.5" /> Telegram
               </Label>
               <div className="flex items-center">
-                <span className="px-3 py-2 text-xs text-muted-foreground bg-zinc-800 border border-border border-r-0 rounded-l-md">@</span>
+                <span className="px-3 py-2 text-xs text-muted-foreground bg-muted border border-border border-r-0 rounded-l-md">@</span>
                 <Input
                   placeholder="restoran_uz"
                   value={contactForm.telegram}
                   onChange={(e) => setContactForm((p) => ({ ...p, telegram: e.target.value }))}
-                  className="bg-input border-border text-foreground rounded-l-none"
+                  className="bg-input border-input text-foreground rounded-l-none"
                 />
               </div>
             </div>
@@ -451,7 +448,7 @@ export default function OwnerVenueDetail() {
                 placeholder="facebook.com/restoran"
                 value={contactForm.facebook}
                 onChange={(e) => setContactForm((p) => ({ ...p, facebook: e.target.value }))}
-                className="bg-input border-border text-foreground"
+                className="bg-input border-input text-foreground"
               />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
@@ -463,7 +460,7 @@ export default function OwnerVenueDetail() {
                   placeholder="123456789:AAEhBpVGr..."
                   value={contactForm.telegramBotToken}
                   onChange={(e) => setContactForm((p) => ({ ...p, telegramBotToken: e.target.value }))}
-                  className="bg-input border-border text-foreground font-mono text-xs flex-1"
+                  className="bg-input border-input text-foreground font-mono text-xs flex-1"
                 />
                 {contactForm.telegramBotToken && (
                   <Button type="button" variant="outline" size="sm" onClick={setupWebhook} className="shrink-0">
@@ -481,7 +478,7 @@ export default function OwnerVenueDetail() {
             <Button
               onClick={handleContactSave}
               disabled={updateVenue.isPending}
-              className="bg-blue-600 hover:bg-blue-700 text-white"
+              className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               {updateVenue.isPending ? "Saqlanmoqda..." : "Saqlash"}
             </Button>
@@ -492,13 +489,13 @@ export default function OwnerVenueDetail() {
       {/* ─── Admin Assignment ─── */}
       <Card className="bg-card border-border">
         <CardHeader className="flex flex-row items-center gap-2">
-          <UserCheck className="h-5 w-5 text-blue-500" />
+          <UserCheck className="h-5 w-5 text-primary" />
           <CardTitle className="text-foreground">Admin Tayinlash</CardTitle>
         </CardHeader>
         <CardContent>
           {venue.adminName ? (
-            <div className="flex items-center gap-3 mb-4 p-3 bg-zinc-900 rounded-lg">
-              <div className="w-8 h-8 rounded-full bg-blue-600/20 flex items-center justify-center text-sm font-bold text-blue-400">
+            <div className="flex items-center gap-3 mb-4 p-3 bg-muted rounded-lg">
+              <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary">
                 {venue.adminName.charAt(0)}
               </div>
               <div>
@@ -511,10 +508,10 @@ export default function OwnerVenueDetail() {
           )}
           <div className="flex gap-3">
             <Select value={selectedUserId} onValueChange={setSelectedUserId}>
-              <SelectTrigger className="bg-input border-border flex-1">
+              <SelectTrigger className="bg-input border-input flex-1">
                 <SelectValue placeholder="Admin tanlang" />
               </SelectTrigger>
-              <SelectContent className="bg-input border-border">
+              <SelectContent className="bg-input border-input">
                 {adminUsers.map((u) => (
                   <SelectItem key={u.id} value={String(u.id)}>
                     {u.name || u.username}
@@ -525,7 +522,7 @@ export default function OwnerVenueDetail() {
             <Button
               onClick={handleAssign}
               disabled={!selectedUserId || assignAdmin.isPending}
-              className="bg-blue-600 hover:bg-blue-700"
+              className="bg-primary hover:bg-primary/90"
             >
               Tayinlash
             </Button>
@@ -582,10 +579,10 @@ export default function OwnerVenueDetail() {
             <div className="flex flex-wrap gap-2 items-end">
               <div className="flex-1 min-w-[140px]">
                 <Select value={selectedTariffId} onValueChange={setSelectedTariffId}>
-                  <SelectTrigger className="bg-input border-border">
+                  <SelectTrigger className="bg-input border-input">
                     <SelectValue placeholder="Tarifni tanlang" />
                   </SelectTrigger>
-                  <SelectContent className="bg-input border-border">
+                  <SelectContent className="bg-input border-input">
                     {tariffPlans.filter((p) => p.isActive).map((p) => (
                       <SelectItem key={p.id} value={String(p.id)}>
                         {p.name} — {fmt(p.monthlyPrice)}/oy
@@ -596,10 +593,10 @@ export default function OwnerVenueDetail() {
               </div>
               <div className="min-w-[100px]">
                 <Select value={selectedBillingCycle} onValueChange={(v) => setSelectedBillingCycle(v as "monthly" | "yearly")}>
-                  <SelectTrigger className="bg-input border-border">
+                  <SelectTrigger className="bg-input border-input">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent className="bg-input border-border">
+                  <SelectContent className="bg-input border-input">
                     <SelectItem value="monthly">Oylik</SelectItem>
                     <SelectItem value="yearly">Yillik</SelectItem>
                   </SelectContent>

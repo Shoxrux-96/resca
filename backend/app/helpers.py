@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Optional
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import models, schemas
+from . import models, outbox, schemas
+from .db import SessionLocal
 from .settings import settings
 
 logger = logging.getLogger(__name__)
@@ -24,6 +26,16 @@ def start_of_today_utc() -> datetime:
     return datetime(year=now.year, month=now.month, day=now.day, tzinfo=timezone.utc)
 
 
+LOCAL_TZ = timezone(timedelta(hours=5))  # O'zbekiston: UTC+5, yozgi vaqt yo'q
+
+
+def local_day_range(start: date, end: date | None = None) -> tuple[datetime, datetime]:
+    """Mahalliy sana(lar)ni [boshlanish, tugash) vaqt oralig'iga aylantiradi."""
+    begin = datetime(start.year, start.month, start.day, tzinfo=LOCAL_TZ)
+    last = end or start
+    return begin, datetime(last.year, last.month, last.day, tzinfo=LOCAL_TZ) + timedelta(days=1)
+
+
 def normalize_phone(raw: str) -> str:
     digits = raw.replace("+", "").replace(" ", "").replace("-", "")
     if digits.startswith("998") and len(digits) == 12:
@@ -31,6 +43,23 @@ def normalize_phone(raw: str) -> str:
     if len(digits) == 9:
         return "+998" + digits
     return "+998" + digits[-9:]
+
+
+def clean_phone(raw: str | None) -> str | None:
+    """Foydalanuvchi kiritgan raqam: +998 va 9 ta raqam, bo'sh bo'lsa None."""
+    digits = "".join(c for c in raw or "" if c.isdigit())
+    if digits in ("", "998"):
+        return None
+    if len(digits) != 9 and not (len(digits) == 12 and digits.startswith("998")):
+        raise HTTPException(status_code=400, detail="Telefon raqamda +998 dan keyin 9 ta raqam bo'lishi kerak")
+    return "+998" + digits[-9:]
+
+
+def phone_owner(db: Session, phone: str, except_id: int | None = None) -> models.User | None:
+    """Shu raqam bilan kiradigan foydalanuvchi (eski yozuvlarda +998 yo'q)."""
+    return db.scalar(select(models.User).where(
+        models.User.phone.in_([phone, phone.removeprefix("+998")]), models.User.id != (except_id or 0),
+    ).order_by(models.User.id))
 
 
 def require_venue_access(user: schemas.User, venue_id: int) -> None:
@@ -45,7 +74,8 @@ def require_admin_or_owner(user: schemas.User) -> None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
 
 
-def venue_to_schema(db: Session, v: models.Venue) -> schemas.Venue:
+def venue_to_schema(db: Session, v: models.Venue, viewer: schemas.User) -> schemas.Venue:
+    """Bot tokeni maxfiy: faqat owner'ga qaytariladi."""
     admin_name = None
     if v.admin_id:
         admin = db.get(models.User, v.admin_id)
@@ -66,7 +96,7 @@ def venue_to_schema(db: Session, v: models.Venue) -> schemas.Venue:
         instagram=v.instagram,
         telegram=v.telegram,
         facebook=v.facebook,
-        telegramBotToken=v.telegram_bot_token,
+        telegramBotToken=v.telegram_bot_token if viewer.role == "owner" else None,
         latitude=float(v.latitude) if v.latitude is not None else None,
         longitude=float(v.longitude) if v.longitude is not None else None,
         adminId=v.admin_id,
@@ -98,16 +128,22 @@ def product_to_schema(p: models.Product) -> schemas.Product:
         venueId=p.venue_id,
         name=p.name,
         price=float(p.price),
-        costPrice=float(getattr(p, "cost_price", 0) or 0),
+        costPrice=float(p.cost_price) if p.cost_price else 0,
         category=p.category,
         description=p.description,
         imageUrl=p.image_url,
-        barcode=getattr(p, "barcode", None),
-        stock=p.stock,
-        unit=getattr(p, "unit", "dona") or "dona",
-        packUnit=getattr(p, "pack_unit", None),
-        packSize=float(getattr(p, "pack_size", 1) or 1),
-        expiryDate=str(p.expiry_date) if getattr(p, "expiry_date", None) else None,
+        barcode=p.barcode,
+        stock=float(p.stock) if p.stock is not None else None,
+        unit=p.unit or "dona",
+        packUnit=p.pack_unit,
+        packSize=float(p.pack_size) if p.pack_size else 1,
+        packPrice=float(p.pack_price) if p.pack_price else None,
+        expiryDate=str(p.expiry_date) if p.expiry_date else None,
+        isScale=getattr(p, "is_scale", False) or False,
+        manufacturer=p.manufacturer,
+        country=p.country,
+        productionDate=str(p.production_date) if p.production_date else None,
+        lotNumber=p.lot_number,
         isAvailable=p.is_available,
         createdAt=p.created_at,
     )
@@ -178,7 +214,19 @@ def tg_send(bot_token: str, method: str, payload: dict) -> dict:
         )
         return r.json()
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        # Xato matnidagi URL ichida token bo'ladi
+        return {"ok": False, "error": str(e).replace(bot_token, "***")}
+
+
+def tg_post(bot_token: str, payload: dict, method: str = "sendMessage") -> None:
+    """Javobi kerak bo'lmagan Telegram so'rovi: orqa fonda yuboriladi, chaqiruvchi kutmaydi."""
+    outbox.submit((bot_token, payload.get("chat_id")), _tg_deliver, bot_token, method, payload)
+
+
+def _tg_deliver(bot_token: str, method: str, payload: dict) -> None:
+    result = tg_send(bot_token, method, payload)
+    if not result.get("ok"):
+        logger.warning("Telegram %s yuborilmadi: %s", method, result.get("description") or result.get("error"))
 
 
 def send_push_notification(db: Session, venue_id: int, title: str, body: str, url: str = "/") -> None:
@@ -186,7 +234,7 @@ def send_push_notification(db: Session, venue_id: int, title: str, body: str, ur
     if not settings.VAPID_PUBLIC_KEY:
         return  # VAPID kalitlar sozlanmagan
     try:
-        from pywebpush import webpush, WebPushException
+        import pywebpush  # noqa: F401 — o'rnatilmagan bo'lsa jim qaytiladi
         import json as _json
         import os as _os
     except ImportError:
@@ -211,32 +259,31 @@ def send_push_notification(db: Session, venue_id: int, title: str, body: str, ur
     ).all()
 
     payload = _json.dumps({"title": title, "body": body, "url": url, "icon": "/favicon.png"})
-    failed_endpoints = []
     for sub in subscriptions:
-        try:
-            webpush(
-                subscription_info={
-                    "endpoint": sub.endpoint,
-                    "keys": {"p256dh": sub.p256dh, "auth": sub.auth},
-                },
-                data=payload,
-                vapid_private_key=pem_file,
-                vapid_claims={"sub": f"mailto:{settings.VAPID_EMAIL}"},
-            )
-        except WebPushException as e:
-            # 410 — obuna eskirgan, o'chirish kerak
-            if e.response is not None and e.response.status_code in (404, 410):
-                failed_endpoints.append(sub.id)
-        except Exception:
-            pass
+        info = {"endpoint": sub.endpoint, "keys": {"p256dh": sub.p256dh, "auth": sub.auth}}
+        outbox.submit(sub.endpoint, _push_deliver, sub.id, info, payload, pem_file)
 
-    # Eskirgan obunalarni o'chirish
-    for sub_id in failed_endpoints:
-        s = db.get(models.PushSubscription, sub_id)
-        if s:
-            db.delete(s)
-    if failed_endpoints:
-        db.flush()
+
+def _push_deliver(sub_id: int, subscription: dict, payload: str, pem_file: str) -> None:
+    from pywebpush import webpush, WebPushException
+
+    try:
+        webpush(
+            subscription_info=subscription,
+            data=payload,
+            vapid_private_key=pem_file,
+            vapid_claims={"sub": f"mailto:{settings.VAPID_EMAIL}"},
+            timeout=10,
+        )
+    except WebPushException as e:
+        # 410 — obuna eskirgan, o'chirish kerak
+        if e.response is None or e.response.status_code not in (404, 410):
+            return
+        with SessionLocal() as db:
+            sub = db.get(models.PushSubscription, sub_id)
+            if sub:
+                db.delete(sub)
+                db.commit()
 
 
 def send_telegram_notification(db: Session, venue_id: int, title: str, body: str) -> None:
@@ -255,15 +302,11 @@ def send_telegram_notification(db: Session, venue_id: int, title: str, body: str
             select(models.UserTelegram).where(models.UserTelegram.user_id == admin.id)
         )
         if link:
-            tg_send(
-                venue.telegram_bot_token,
-                "sendMessage",
-                {
-                    "chat_id": link.chat_id,
-                    "text": f"🏪 *{venue.name}*\n\n💰 *{title}*\n{body}",
-                    "parse_mode": "Markdown",
-                },
-            )
+            tg_post(venue.telegram_bot_token, {
+                "chat_id": link.chat_id,
+                "text": f"🏪 *{venue.name}*\n\n💰 *{title}*\n{body}",
+                "parse_mode": "Markdown",
+            })
 
 
 # ---------------------------------------------------------------------------
@@ -295,3 +338,9 @@ async def ws_notify_role(venue_id: int, role: str, event: str, data: dict[str, A
         await manager.send_to_role(venue_id, role, {"event": event, "data": data or {}})
     except Exception as e:
         logger.debug("WS notify_role failed: %s", e)
+
+
+def exact(value) -> str:
+    """Yig'indining to'liq o'nlik yozuvi: float 15-16 raqamdan keyingisini yo'qotadi, bu yo'qotmaydi."""
+    text = format(Decimal(value).quantize(Decimal("0.0000001"), ROUND_HALF_UP), "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text

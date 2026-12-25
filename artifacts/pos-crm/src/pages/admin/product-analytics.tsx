@@ -1,3 +1,4 @@
+import { formatNumber } from "@/lib/money";
 import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery } from "@tanstack/react-query";
@@ -22,9 +23,7 @@ type Analytics = {
 
 type Period = "day" | "month" | "year" | "all";
 
-function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ", { maximumFractionDigits: 0 }).format(n);
-}
+const fmt = formatNumber;
 
 export default function ProductAnalytics() {
   const { user, token } = useAuth();
@@ -54,7 +53,7 @@ export default function ProductAnalytics() {
         <div className="flex gap-1.5">
           {([["day", "Bugun"], ["month", "Oylik"], ["year", "Yillik"], ["all", "Barchasi"]] as [Period, string][]).map(([p, l]) => (
             <button key={p} onClick={() => setPeriod(p)}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${period === p ? "bg-blue-600/10 text-blue-500" : "text-muted-foreground hover:text-foreground bg-muted"}`}>
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${period === p ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground bg-muted"}`}>
               {l}
             </button>
           ))}
@@ -168,8 +167,8 @@ function AnalyticsCard({
                 {/* Rank */}
                 <div className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${
                   idx === 0 ? "bg-amber-500/20 text-amber-500" :
-                  idx === 1 ? "bg-zinc-400/20 text-zinc-400" :
-                  idx === 2 ? "bg-orange-500/20 text-orange-500" :
+                  idx === 1 ? "bg-zinc-400/20 text-muted-foreground" :
+                  idx === 2 ? "bg-amber-500/20 text-amber-500" :
                   "bg-muted text-muted-foreground"
                 }`}>
                   {idx + 1}

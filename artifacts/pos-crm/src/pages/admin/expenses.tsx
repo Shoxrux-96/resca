@@ -1,3 +1,5 @@
+import { Money } from "@/components/money";
+import { compact, exactSum, formatNumber } from "@/lib/money";
 import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -23,7 +25,7 @@ type ProductExpenseDetail = {
   id: number; itemName: string; quantity: number; unit: string;
   costPrice: number; totalCost: number; date: string;
 };
-type ProductExpenses = { total: number; details: ProductExpenseDetail[] };
+type ProductExpenses = { total: number; totalExact?: string; details: ProductExpenseDetail[] };
 type ChartPoint = { label: string; revenue: number; expenses: number; profit: number };
 
 const CATEGORIES = [
@@ -36,9 +38,7 @@ const CATEGORIES = [
   { value: "boshqa", label: "Boshqa" },
 ];
 
-function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ", { maximumFractionDigits: 0 }).format(n);
-}
+const fmt = formatNumber;
 
 type Period = "day" | "month" | "year" | "all";
 type Tab = "product" | "other";
@@ -109,9 +109,9 @@ export default function AdminExpenses() {
   const { paginated: paginatedExpenses, ...expPag } = useTablePagination(expenses);
 
   // Umumiy hisob
-  const productTotal = productExp?.total ?? 0;
-  const otherTotal = expenses.reduce((s, e) => s + e.amount, 0);
-  const grandTotal = productTotal + otherTotal;
+  const productTotal = productExp?.totalExact ?? productExp?.total ?? 0;
+  const otherTotal = exactSum(expenses.map(e => e.amount));
+  const grandTotal = exactSum([productTotal, otherTotal]);
 
   const expenseChartData = chart.map((p) => ({ label: p.label, xarajat: p.expenses }));
 
@@ -146,7 +146,7 @@ export default function AdminExpenses() {
             <div className="flex items-center justify-between mb-1">
               <span className="text-[10px] sm:text-xs text-muted-foreground flex items-center gap-1"><Package className="h-3 w-3" /> Mahsulot xaridlari</span>
             </div>
-            <p className="text-lg sm:text-xl font-bold text-orange-500">{fmt(productTotal)} <span className="text-xs font-normal text-muted-foreground">so'm</span></p>
+            <Money value={productTotal} className="text-amber-500" />
             <p className="text-[10px] text-muted-foreground">Ombor kirimlaridan</p>
           </CardContent>
         </Card>
@@ -155,7 +155,7 @@ export default function AdminExpenses() {
             <div className="flex items-center justify-between mb-1">
               <span className="text-[10px] sm:text-xs text-muted-foreground flex items-center gap-1"><Receipt className="h-3 w-3" /> Boshqa xarajatlar</span>
             </div>
-            <p className="text-lg sm:text-xl font-bold text-red-500">{fmt(otherTotal)} <span className="text-xs font-normal text-muted-foreground">so'm</span></p>
+            <Money value={otherTotal} className="text-red-500" />
             <p className="text-[10px] text-muted-foreground">Qo'lda kiritilgan</p>
           </CardContent>
         </Card>
@@ -164,7 +164,7 @@ export default function AdminExpenses() {
             <div className="flex items-center justify-between mb-1">
               <span className="text-[10px] sm:text-xs text-muted-foreground flex items-center gap-1"><TrendingDown className="h-3 w-3" /> Umumiy xarajat</span>
             </div>
-            <p className="text-lg sm:text-xl font-bold text-red-500">{fmt(grandTotal)} <span className="text-xs font-normal text-muted-foreground">so'm</span></p>
+            <Money value={grandTotal} className="text-red-500" />
             <p className="text-[10px] text-muted-foreground">{period === "day" ? "Bugungi" : period === "month" ? "Oylik" : period === "year" ? "Yillik" : "Barcha vaqt"}</p>
           </CardContent>
         </Card>
@@ -177,10 +177,10 @@ export default function AdminExpenses() {
           <div className="h-44 sm:h-56">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={expenseChartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#888" }} />
-                <YAxis tick={{ fontSize: 10, fill: "#888" }} tickFormatter={(v) => v >= 1000 ? `${(v/1000).toFixed(0)}k` : v} />
-                <Tooltip contentStyle={{ background: "#1a1a1a", border: "1px solid #333", borderRadius: 8 }} formatter={(v: number) => [`${fmt(v)} so'm`, "Xarajat"]} />
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                <XAxis dataKey="label" tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} />
+                <YAxis tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} tickFormatter={compact} />
+                <Tooltip contentStyle={{ background: "hsl(var(--popover))", color: "hsl(var(--popover-foreground))", border: "1px solid hsl(var(--border))", borderRadius: 8 }} formatter={(v: number) => [`${fmt(v)} so'm`, "Xarajat"]} />
                 <Bar dataKey="xarajat" fill="#ef4444" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -191,7 +191,7 @@ export default function AdminExpenses() {
       {/* Tab switch */}
       <div className="flex gap-1.5 border-b border-border pb-2">
         <button onClick={() => setTab("product")}
-          className={`px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-1.5 ${tab === "product" ? "bg-orange-600/10 text-orange-500" : "text-muted-foreground hover:text-foreground"}`}>
+          className={`px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-1.5 ${tab === "product" ? "bg-amber-600/10 text-amber-500" : "text-muted-foreground hover:text-foreground"}`}>
           <Package className="h-3.5 w-3.5" /> Mahsulot xaridlari
         </button>
         <button onClick={() => setTab("other")}
@@ -230,7 +230,7 @@ export default function AdminExpenses() {
                       <td className="px-3 py-2.5 font-medium text-foreground">{d.itemName}</td>
                       <td className="px-3 py-2.5 text-foreground">{d.quantity} {d.unit}</td>
                       <td className="px-3 py-2.5 text-muted-foreground">{fmt(d.costPrice)} so'm</td>
-                      <td className="px-3 py-2.5 font-semibold text-orange-500">{fmt(d.totalCost)} so'm</td>
+                      <td className="px-3 py-2.5 font-semibold text-amber-500">{fmt(d.totalCost)} so'm</td>
                       <td className="px-3 py-2.5 text-muted-foreground">{new Date(d.date).toLocaleDateString("uz-UZ", { day: "2-digit", month: "2-digit", year: "numeric" })}</td>
                     </tr>
                   ))}
@@ -240,7 +240,7 @@ export default function AdminExpenses() {
                     <td colSpan={3} className="px-3 py-2.5 font-semibold text-foreground text-right">
                       {period === "day" ? "Kunlik" : period === "month" ? "Oylik" : period === "year" ? "Yillik" : "Umumiy"} jami:
                     </td>
-                    <td className="px-3 py-2.5 font-bold text-orange-500">{fmt(productTotal)} so'm</td>
+                    <td className="px-3 py-2.5 font-bold text-amber-500">{fmt(productTotal)} so'm</td>
                     <td></td>
                   </tr>
                 </tfoot>
@@ -300,7 +300,7 @@ export default function AdminExpenses() {
             <div>
               <Label>Kategoriya</Label>
               <Select value={form.category} onValueChange={(v) => setForm((f) => ({ ...f, category: v }))}>
-                <SelectTrigger className="mt-1 bg-input border-border"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="mt-1 bg-input border-input"><SelectValue /></SelectTrigger>
                 <SelectContent className="bg-card border-border">
                   {CATEGORIES.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
                 </SelectContent>
@@ -308,15 +308,15 @@ export default function AdminExpenses() {
             </div>
             <div>
               <Label>Summa (so'm) *</Label>
-              <Input type="number" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} placeholder="0" className="mt-1 bg-input border-border" />
+              <Input type="number" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} placeholder="0" className="mt-1 bg-input border-input" />
             </div>
             <div>
               <Label>Sana</Label>
-              <Input type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} className="mt-1 bg-input border-border" />
+              <Input type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} className="mt-1 bg-input border-input" />
             </div>
             <div>
               <Label>Izoh (ixtiyoriy)</Label>
-              <Input value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder="Masalan: Iyun oyi ijarasi" className="mt-1 bg-input border-border" />
+              <Input value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder="Masalan: Iyun oyi ijarasi" className="mt-1 bg-input border-input" />
             </div>
           </div>
           <DialogFooter>

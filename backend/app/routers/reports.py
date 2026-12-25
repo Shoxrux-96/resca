@@ -2,15 +2,19 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Query, status
 from sqlalchemy import select, func, text
 from sqlalchemy.orm import Session, joinedload
 
 from .. import auth, models, schemas
+from ..routing import APIRouter
 from ..db import get_db
-from ..helpers import now_utc, start_of_today_utc, require_venue_access
+from ..helpers import LOCAL_TZ, exact, local_day_range, now_utc, start_of_today_utc, require_venue_access
 
 router = APIRouter(tags=["Reports & Dashboard"])
 
@@ -92,7 +96,7 @@ async def get_venue_dashboard(
         )
     ).all()
 
-    today_revenue = sum(float(o.total_amount) for o in today_orders)
+    today_revenue = float(sum(o.total_amount for o in today_orders))
     today_order_count = len(today_orders)
 
     total_debt = float(db.scalar(
@@ -117,19 +121,19 @@ async def get_venue_dashboard(
 
     top_rows = db.execute(
         text("""
-            SELECT oi.product_id, p.name, SUM(oi.quantity) as total_sold, SUM(oi.quantity * oi.unit_price) as revenue
+            SELECT oi.product_id, p.name, SUM(oi.quantity) as total_sold, SUM(oi.total) as revenue, p.unit
             FROM order_items oi
             JOIN products p ON p.id = oi.product_id
             JOIN orders o ON o.id = oi.order_id
             WHERE o.venue_id = :vid AND o.status != 'cancelled'
-            GROUP BY oi.product_id, p.name
+            GROUP BY oi.product_id, p.name, p.unit
             ORDER BY total_sold DESC
             LIMIT 5
         """),
         {"vid": venueId},
     ).all()
     top_products = [
-        {"productId": r[0], "productName": r[1], "totalSold": int(r[2]), "revenue": float(r[3])}
+        {"productId": r[0], "productName": r[1], "totalSold": float(r[2]), "revenue": float(r[3]), "unit": r[4]}
         for r in top_rows
     ]
 
@@ -167,17 +171,17 @@ async def get_venue_report(
         .where(models.Order.venue_id == venueId, models.Order.created_at >= start, models.Order.created_at < end)
         .order_by(models.Order.created_at.asc())
     ).unique().all()
-    total_revenue = sum(float(o.total_amount) for o in orders)
+    total_revenue = sum(o.total_amount for o in orders)
     total_orders = len(orders)
 
     # month -> (revenue, count)
-    month_map: dict[int, dict[str, float | int]] = {m: {"revenue": 0.0, "count": 0} for m in range(1, 13)}
+    month_map: dict[int, dict[str, Decimal | int]] = {m: {"revenue": Decimal(0), "count": 0} for m in range(1, 13)}
     for o in orders:
         # Exclude cancelled orders from revenue stats
         if o.status == "cancelled":
             continue
         m = int(o.created_at.month)
-        month_map[m]["revenue"] = float(month_map[m]["revenue"]) + float(o.total_amount)
+        month_map[m]["revenue"] += o.total_amount
         month_map[m]["count"] = int(month_map[m]["count"]) + 1
 
     month_names = [
@@ -301,12 +305,11 @@ async def get_product_analytics(
                 "productId": pid,
                 "productName": oi.product_name,
                 "quantitySold": 0,
-                "revenue": 0.0,
-                "costTotal": 0.0,
+                "revenue": Decimal(0),
+                "costTotal": Decimal(0),
             }
-        line_total = float(oi.total)
-        by_product[pid]["quantitySold"] += int(oi.quantity)
-        by_product[pid]["revenue"] += line_total
+        by_product[pid]["quantitySold"] += oi.quantity
+        by_product[pid]["revenue"] += oi.total
 
     # Tan narxni hisoblash uchun har bir mahsulot uchun:
     # 1) Direct mahsulot bo'lsa — InventoryItem.cost_price * quantity
@@ -315,7 +318,7 @@ async def get_product_analytics(
         product = db.get(models.Product, pid)
         if not product:
             continue
-        qty = data["quantitySold"]
+        qty = Decimal(str(data["quantitySold"]))
         # Direct match
         direct = db.scalar(
             select(models.InventoryItem).where(
@@ -325,23 +328,23 @@ async def get_product_analytics(
             )
         )
         if direct:
-            data["costTotal"] = float(direct.cost_price) * qty
+            data["costTotal"] = direct.cost_price * qty
         else:
             # Recipe orqali
             recipes = db.scalars(
                 select(models.ProductRecipe).where(models.ProductRecipe.product_id == pid)
             ).all()
-            recipe_cost = 0.0
+            recipe_cost = Decimal(0)
             for r in recipes:
                 inv = db.get(models.InventoryItem, r.inventory_item_id)
                 if inv:
-                    recipe_cost += float(r.quantity) * float(inv.cost_price)
+                    recipe_cost += r.quantity * inv.cost_price
             data["costTotal"] = recipe_cost * qty
 
         data["profit"] = data["revenue"] - data["costTotal"]
         data["profitMargin"] = (data["profit"] / data["revenue"] * 100) if data["revenue"] > 0 else 0
 
-    items = list(by_product.values())
+    items = [{k: float(v) if isinstance(v, Decimal) else v for k, v in d.items()} for d in by_product.values()]
 
     top_profit = sorted(items, key=lambda x: x["profit"], reverse=True)[:5]
     bottom_profit = sorted(items, key=lambda x: x["profit"])[:5]
@@ -354,6 +357,287 @@ async def get_product_analytics(
         "topSold": top_sold,
         "bottomSold": bottom_sold,
     }
+
+
+# ============================================================================
+# DO'KON: DAROMAD VA SOF FOYDA
+# ============================================================================
+
+PROFIT_YEARS = 5
+
+
+def _daily_finance(db: Session, venue_id: int, start: date, end: date) -> dict[date, dict[str, Decimal | int]]:
+    """Har bir mahalliy (Toshkent) kun uchun daromad, tannarx, xarajat va sotuvlar soni."""
+    begin, finish = local_day_range(start, end)
+    params = {"vid": venue_id, "begin": begin, "finish": finish}
+    days: dict[date, dict[str, Decimal | int]] = {}
+
+    def add(rows, *keys: str) -> None:
+        for day, *values in rows:
+            row = days.setdefault(day, {"revenue": Decimal(0), "cost": Decimal(0), "expenses": Decimal(0), "count": 0})
+            row.update(zip(keys, values))
+
+    add(db.execute(text("""
+        SELECT (created_at AT TIME ZONE 'Asia/Tashkent')::date, SUM(total_amount), COUNT(*)
+        FROM orders
+        WHERE venue_id = :vid AND status IN ('completed', 'debt') AND created_at >= :begin AND created_at < :finish
+        GROUP BY 1
+    """), params), "revenue", "count")
+    add(db.execute(text("""
+        SELECT (o.created_at AT TIME ZONE 'Asia/Tashkent')::date,
+               SUM(COALESCE(oi.cost_total, oi.quantity * COALESCE(oi.cost_price, p.cost_price, 0)))
+        FROM order_items oi
+        JOIN orders o ON o.id = oi.order_id
+        LEFT JOIN products p ON p.id = oi.product_id
+        WHERE o.venue_id = :vid AND o.status IN ('completed', 'debt')
+          AND o.created_at >= :begin AND o.created_at < :finish
+        GROUP BY 1
+    """), params), "cost")
+    add(db.execute(text("""
+        SELECT (date AT TIME ZONE 'Asia/Tashkent')::date, SUM(amount)
+        FROM expenses
+        WHERE venue_id = :vid AND date >= :begin AND date < :finish
+          AND category <> 'Tovar xaridi'  -- tovar puli sotilganda tannarx bo'lib ayiriladi
+        GROUP BY 1
+    """), params), "expenses")
+    return days
+
+
+def _profit_series(days: dict, starts: list[date], key: Callable[[date], date]) -> schemas.ProfitSeries:
+    """Kunlik qatorlarni davrlarga (kun/oy/yil) yig'adi. Kelajakdagi davrlar `starts`ga kirmaydi."""
+    groups = {s: [] for s in starts}
+    for day, row in days.items():
+        if key(day) in groups:
+            groups[key(day)].append(row)
+
+    def totals(rows: list[dict]) -> dict:
+        revenue, cost, expenses = (sum((r[k] for r in rows), Decimal(0)) for k in ("revenue", "cost", "expenses"))
+        amounts = {"revenue": revenue, "cost": cost, "expenses": expenses, "profit": revenue - cost - expenses}
+        return {
+            **{k: float(v) for k, v in amounts.items()},
+            "exact": {k: exact(v) for k, v in amounts.items()},
+            "salesCount": sum(r["count"] for r in rows),
+        }
+
+    return schemas.ProfitSeries(
+        totals=schemas.ProfitTotals(**totals([r for rows in groups.values() for r in rows])),
+        points=[schemas.ProfitPoint(date=s.isoformat(), **totals(rows)) for s, rows in groups.items()],
+    )
+
+
+@router.get(
+    "/api/venues/{venueId}/retail/profit-report",
+    response_model=schemas.ProfitReport,
+    tags=["analytics"],
+    summary="Do'kon daromadi va sof foydasi",
+    description="Kunlik, oylik va yillik daromad hamda sof foyda (daromad - tannarx - xarajatlar).",
+)
+async def get_profit_report(
+    venueId: int,
+    year: int = Query(..., ge=2000, le=2100),
+    month: int = Query(..., ge=1, le=12),
+    db: Session = Depends(get_db),
+    current_user: schemas.User = Depends(auth.require_role("owner", "shop_admin")),
+) -> schemas.ProfitReport:
+    require_venue_access(current_user, venueId)
+    today = now_utc().astimezone(LOCAL_TZ).date()
+    first_year = today.year - PROFIT_YEARS + 1
+    begin = date(min(first_year, year), 1, 1)
+    days = _daily_finance(db, venueId, begin, today) if begin <= today else {}
+
+    month_start = date(year, month, 1)
+    month_days = [d for i in range(31) if (d := month_start + timedelta(days=i)).month == month and d <= today]
+    months = [d for m in range(1, 13) if (d := date(year, m, 1)) <= today]
+    years = [date(y, 1, 1) for y in range(first_year, today.year + 1)]
+
+    missing = db.scalars(text("""
+        SELECT DISTINCT oi.product_name
+        FROM order_items oi
+        JOIN orders o ON o.id = oi.order_id
+        LEFT JOIN products p ON p.id = oi.product_id
+        WHERE o.venue_id = :vid AND o.status IN ('completed', 'debt') AND o.created_at >= :begin
+          AND oi.cost_total IS NULL AND COALESCE(oi.cost_price, p.cost_price, 0) = 0
+        ORDER BY 1
+    """), {"vid": venueId, "begin": local_day_range(begin)[0]}).all()
+
+    return schemas.ProfitReport(
+        today=_profit_series(days, [today], lambda d: d).totals,
+        daily=_profit_series(days, month_days, lambda d: d),
+        monthly=_profit_series(days, months, lambda d: d.replace(day=1)),
+        yearly=_profit_series(days, years, lambda d: d.replace(month=1, day=1)),
+        missingCost=list(missing),
+    )
+
+
+def _top_items(rows, buckets: list[date], limit: int = 5) -> list[schemas.DashboardTopItem]:
+    """(davr, id, nom, summa[, qo'shimchalar]) qatorlarini obyekt bo'yicha yig'ib, eng kattalarini qaytaradi."""
+    index = {b: i for i, b in enumerate(buckets)}
+    items: dict[int | None, dict] = {}
+    for r in rows:
+        it = items.setdefault(r.id, {
+            "id": r.id, "name": r.name or "Noma'lum", "total": Decimal(0), "unit": r._mapping.get("unit"),
+            "quantity": None, "count": None, "values": [Decimal(0)] * len(buckets),
+        })
+        it["total"] += r.amount
+        it["values"][index[r.bucket]] += r.amount
+        for key in ("quantity", "count"):
+            value = r._mapping.get(key)
+            if value is not None:
+                it[key] = (it[key] or 0) + value
+    ranked = sorted(items.values(), key=lambda x: -x["total"])[:limit]
+    return [
+        schemas.DashboardTopItem(**{
+            **it,
+            "total": float(it["total"]), "totalExact": exact(it["total"]),
+            "values": [float(v) for v in it["values"]],
+        })
+        for it in ranked
+    ]
+
+
+@router.get(
+    "/api/venues/{venueId}/retail/dashboard",
+    response_model=schemas.RetailDashboardData,
+    tags=["analytics"],
+    summary="Do'kon dashboardi",
+    description="Ko'rsatkichlar va top ro'yxatlar: oy kunlari (period=day) yoki yil oylari (period=month) bo'yicha.",
+)
+async def get_retail_dashboard(
+    venueId: int,
+    year: int = Query(..., ge=2000, le=2100),
+    month: int = Query(..., ge=1, le=12),
+    period: Literal["day", "month"] = "day",
+    db: Session = Depends(get_db),
+    current_user: schemas.User = Depends(auth.get_current_user),
+) -> schemas.RetailDashboardData:
+    require_venue_access(current_user, venueId)
+    is_admin = current_user.role in ("owner", "shop_admin")
+    today = now_utc().astimezone(LOCAL_TZ).date()
+    if period == "day":
+        first = date(year, month, 1)
+        buckets = [d for i in range(31) if (d := first + timedelta(days=i)).month == month and d <= today]
+        key = lambda d: d  # noqa: E731
+    else:
+        first = date(year, 1, 1)
+        buckets = [d for m in range(1, 13) if (d := date(year, m, 1)) <= today]
+        key = lambda d: d.replace(day=1)  # noqa: E731
+    if buckets:
+        last = (buckets[-1] if period == "day" else min(today, date(year, 12, 31)))
+    else:
+        last = first - timedelta(days=1)  # kelajakdagi davr: bo'sh oraliq
+    begin, _ = local_day_range(first)
+    finish = local_day_range(last)[1]
+    params = {"vid": venueId, "unit": period, "begin": begin, "finish": finish}
+
+    # --- Ko'rsatkichlar (kunlik qatorlardan) ---
+    today_params = {"vid": venueId}
+    today_params["begin"], today_params["finish"] = local_day_range(today)
+
+    def daily_sum(sql: str) -> dict[date, Decimal]:
+        query = text(sql)
+        rows = [*db.execute(query, params), *db.execute(query, today_params)]
+        return {day: amount for day, amount in rows}
+
+    finance = {**_daily_finance(db, venueId, first, last), **_daily_finance(db, venueId, today, today)}
+    given = daily_sum("""
+        SELECT (created_at AT TIME ZONE 'Asia/Tashkent')::date, SUM(amount) FROM debts
+        WHERE venue_id = :vid AND created_at >= :begin AND created_at < :finish GROUP BY 1
+    """)
+    collected = daily_sum("""
+        SELECT (created_at AT TIME ZONE 'Asia/Tashkent')::date, SUM(amount) FROM debt_payments
+        WHERE venue_id = :vid AND method IS NOT NULL AND created_at >= :begin AND created_at < :finish GROUP BY 1
+    """)
+
+    def metric(per_day: dict[date, Decimal | int]) -> schemas.DashboardMetric:
+        sums = {b: Decimal(0) for b in buckets}
+        for d, v in per_day.items():
+            if key(d) in sums and first <= d <= last:
+                sums[key(d)] += v
+        total, now = sum(sums.values(), Decimal(0)), per_day.get(today, 0)
+        return schemas.DashboardMetric(
+            total=float(total), today=float(now), totalExact=exact(total), todayExact=exact(now),
+            values=[float(v) for v in sums.values()],
+        )
+
+    revenue = metric({d: r["revenue"] for d, r in finance.items()})
+    sales = metric({d: r["count"] for d, r in finance.items()})
+
+    def average(total: str | float, count: float) -> str | None:
+        return exact(Decimal(str(total)) / int(count)) if count else None
+
+    average_total, average_today = average(revenue.totalExact, sales.total), average(revenue.todayExact, sales.today)
+
+    metrics = {
+        "revenue": revenue,
+        "sales": sales,
+        "averageCheck": schemas.DashboardMetric(
+            total=average_total, today=average_today, totalExact=average_total, todayExact=average_today,
+            values=[average(r, c) for r, c in zip(revenue.values, sales.values)],
+        ),
+        "debtGiven": metric(given),
+        "debtCollected": metric(collected),
+    }
+    if is_admin:
+        metrics["profit"] = metric({d: r["revenue"] - r["cost"] - r["expenses"] for d, r in finance.items()})
+        metrics["expenses"] = metric({d: r["expenses"] for d, r in finance.items()})
+
+    # --- Top ro'yxatlar ---
+    items_sql = """
+        SELECT date_trunc(:unit, o.created_at AT TIME ZONE 'Asia/Tashkent')::date AS bucket,
+               oi.product_id AS id, MAX(COALESCE(p.name, oi.product_name)) AS name,
+               {amount} AS amount, SUM(oi.quantity) AS quantity, MAX(p.unit) AS unit
+        FROM order_items oi
+        JOIN orders o ON o.id = oi.order_id
+        LEFT JOIN products p ON p.id = oi.product_id
+        WHERE o.venue_id = :vid AND o.status IN ('completed', 'debt')
+          AND o.created_at >= :begin AND o.created_at < :finish
+        GROUP BY 1, 2
+    """
+    top_products = _top_items(db.execute(text(items_sql.format(amount="SUM(oi.total)")), params), buckets)
+    top_profit = None
+    if is_admin:
+        profit_sql = items_sql.format(amount="SUM(oi.total - COALESCE(oi.cost_total, oi.quantity * COALESCE(oi.cost_price, p.cost_price, 0)))")
+        top_profit = [i for i in _top_items(db.execute(text(profit_sql), params), buckets) if i.total > 0]
+    top_cashiers = _top_items(db.execute(text("""
+        SELECT date_trunc(:unit, created_at AT TIME ZONE 'Asia/Tashkent')::date AS bucket,
+               cashier_id AS id, MAX(cashier_name) AS name, SUM(total_amount) AS amount, COUNT(*) AS count
+        FROM orders
+        WHERE venue_id = :vid AND status IN ('completed', 'debt') AND created_at >= :begin AND created_at < :finish
+        GROUP BY 1, 2
+    """), params), buckets)
+
+    # Qarzdorlar: avval hozir qarzi ko'plar, keyin shu davrda ko'p qarz olganlar
+    taken = {i.id: i for i in _top_items(db.execute(text("""
+        SELECT date_trunc(:unit, d.created_at AT TIME ZONE 'Asia/Tashkent')::date AS bucket,
+               d.customer_id AS id, MAX(c.name) AS name, SUM(d.amount) AS amount
+        FROM debts d LEFT JOIN customers c ON c.id = d.customer_id
+        WHERE d.venue_id = :vid AND d.created_at >= :begin AND d.created_at < :finish
+        GROUP BY 1, 2
+    """), params), buckets, limit=100_000)}
+    owing = db.execute(text("""
+        SELECT d.customer_id AS id, MAX(c.name) AS name, SUM(d.amount - d.paid_amount) AS remaining
+        FROM debts d LEFT JOIN customers c ON c.id = d.customer_id
+        WHERE d.venue_id = :vid AND d.paid_amount < d.amount
+        GROUP BY 1
+    """), {"vid": venueId}).all()
+    for r in owing:
+        item = taken.setdefault(r.id, schemas.DashboardTopItem(
+            id=r.id, name=r.name or "Noma'lum", total=0, values=[0] * len(buckets)))
+        item.remaining = float(r.remaining)
+    top_debtors = sorted(taken.values(), key=lambda i: (-(i.remaining or 0), -i.total))[:5]
+    for item in top_debtors:
+        item.remaining = item.remaining or 0
+
+    return schemas.RetailDashboardData(
+        buckets=[b.isoformat() for b in buckets],
+        metrics=metrics,
+        remainingDebt=round(float(sum((r.remaining for r in owing), Decimal(0))), 2),
+        debtorsCount=len(owing),
+        topProducts=top_products,
+        topCashiers=top_cashiers,
+        topDebtors=top_debtors,
+        topProfit=top_profit,
+    )
 
 
 # ============================================================================

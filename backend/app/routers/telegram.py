@@ -2,13 +2,16 @@
 from __future__ import annotations
 
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import auth, models, schemas
+from .. import auth, models, outbox, schemas
+from ..routing import APIRouter
 from ..db import get_db
-from ..helpers import require_venue_access, tg_send
+from ..settings import settings
+from ..helpers import require_venue_access, tg_post, tg_send
+from ..db import SessionLocal
 
 router = APIRouter(tags=["Telegram"])
 
@@ -46,6 +49,7 @@ async def link_telegram_chat(
 async def telegram_webhook(
     venue_id: int,
     update: dict,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
     """Telegram Bot webhook — to'liq ro'yxatdan o'tish flow."""
@@ -76,8 +80,6 @@ async def telegram_webhook(
         if text.startswith("/start"):
             # Yangi yoki mavjud
             if customer is None:
-                # Profil rasmini olish
-                photo_url = get_tg_user_photo(bot_token, user.get("id"))
                 customer = models.TelegramCustomer(
                     venue_id=venue_id,
                     telegram_user_id=user_id,
@@ -85,17 +87,18 @@ async def telegram_webhook(
                     first_name=user.get("first_name"),
                     last_name=user.get("last_name"),
                     chat_id=str(chat_id),
-                    photo_url=photo_url,
                     language="uz",
                     is_registered=False,
                 )
                 db.add(customer)
                 db.flush()
                 db.refresh(customer)
+                # Profil rasmi javob yuborilgach olinadi
+                background.add_task(outbox.submit, customer.id, save_tg_photo, bot_token, customer.id, user.get("id"))
 
             if not customer.is_registered:
                 # Til tanlash
-                tg_send(bot_token, "sendMessage", {
+                tg_post(bot_token, {
                     "chat_id": chat_id,
                     "text": "🌐 Tilni tanlang / Выберите язык",
                     "reply_markup": {
@@ -138,7 +141,7 @@ async def telegram_webhook(
                                 db.add(models.UserTelegram(user_id=admin_user.id, chat_id=chat_id))
                             db.flush()
                             break
-                tg_send(bot_token, "sendMessage", {
+                tg_post(bot_token, {
                     "chat_id": chat_id,
                     "text": (
                         "✅ Ro'yxatdan muvaffaqiyatli o'tdingiz!"
@@ -154,13 +157,13 @@ async def telegram_webhook(
                 send_main_menu(bot_token, chat_id, venue, customer.language)
             else:
                 # Avval ro'yxat
-                tg_send(bot_token, "sendMessage", {
+                tg_post(bot_token, {
                     "chat_id": chat_id,
                     "text": "Avval /start buyrug'ini bosing" if (customer and customer.language == "uz") else "Сначала отправьте /start",
                 })
 
         elif text in ("🌐 Tilni o'zgartirish", "🌐 Сменить язык"):
-            tg_send(bot_token, "sendMessage", {
+            tg_post(bot_token, {
                 "chat_id": chat_id,
                 "text": "🌐 Tilni tanlang / Выберите язык",
                 "reply_markup": {
@@ -191,14 +194,14 @@ async def telegram_webhook(
                 contact_text += (
                     f"\n\n📍 [Google Maps](https://www.google.com/maps?q={venue.latitude},{venue.longitude})"
                 )
-            tg_send(bot_token, "sendMessage", {
+            tg_post(bot_token, {
                 "chat_id": chat_id,
                 "text": contact_text,
                 "parse_mode": "Markdown",
             })
 
         elif text in ("🆔 Mening ID", "/myid", "/id"):
-            tg_send(bot_token, "sendMessage", {
+            tg_post(bot_token, {
                 "chat_id": chat_id,
                 "text": f"🆔 Sizning Telegram chattingiz ID: `{chat_id}`\n\nBu ID ni CRM dagi sozlamalarga kiritishingiz mumkin.",
                 "parse_mode": "Markdown",
@@ -211,7 +214,7 @@ async def telegram_webhook(
         data = callback.get("data", "")
         callback_id = callback["id"]
 
-        tg_send(bot_token, "answerCallbackQuery", {"callback_query_id": callback_id})
+        tg_post(bot_token, {"callback_query_id": callback_id}, "answerCallbackQuery")
 
         customer = db.scalar(
             select(models.TelegramCustomer).where(
@@ -243,7 +246,7 @@ async def telegram_webhook(
                     )
                     btn_text = "📱 Отправить номер"
 
-                tg_send(bot_token, "sendMessage", {
+                tg_post(bot_token, {
                     "chat_id": chat_id,
                     "text": text,
                     "parse_mode": "Markdown",
@@ -261,12 +264,13 @@ async def telegram_webhook(
     summary="Telegram webhookni sozlash",
     description="Korxona Telegram boti uchun webhook URLni Telegram serverida ro'yxatdan o'tkazish.",
 )
-async def setup_telegram_webhook(
+def setup_telegram_webhook(
     venue_id: int,
     db: Session = Depends(get_db),
     current_user: schemas.User = Depends(auth.require_role("owner", "admin")),
 ):
     """Botga webhook URLni o'rnatish. Owner yoki admin ishlatadi."""
+    require_venue_access(current_user, venue_id)
     venue = db.get(models.Venue, venue_id)
     if not venue or not venue.telegram_bot_token:
         raise HTTPException(status_code=400, detail="Bot token sozlanmagan")
@@ -285,6 +289,7 @@ async def setup_telegram_webhook(
         )
 
     webhook_url = f"{base}/api/telegram/webhook/{venue_id}"
+    db.commit()  # Telegram javobini kutayotganda baza ulanishi band turmasin
 
     result = tg_send(venue.telegram_bot_token, "setWebhook", {
         "url": webhook_url,
@@ -307,7 +312,7 @@ async def setup_telegram_webhook(
     summary="Telegram webhook ma'lumotlari",
     description="Korxona botining webhook holati va ma'lumotlarini qaytaradi.",
 )
-async def get_telegram_webhook_info(
+def get_telegram_webhook_info(
     venue_id: int,
     db: Session = Depends(get_db),
     current_user: schemas.User = Depends(auth.get_current_user),
@@ -317,6 +322,7 @@ async def get_telegram_webhook_info(
     venue = db.get(models.Venue, venue_id)
     if not venue or not venue.telegram_bot_token:
         return {"configured": False}
+    db.commit()  # Telegram javobini kutayotganda baza ulanishi band turmasin
     info = tg_send(venue.telegram_bot_token, "getWebhookInfo", {})
     me = tg_send(venue.telegram_bot_token, "getMe", {})
     return {
@@ -353,7 +359,7 @@ async def list_telegram_customers(
             firstName=c.first_name,
             lastName=c.last_name,
             phone=c.phone,
-            photoUrl=c.photo_url,
+            photoUrl=c.photo_url if current_user.role == "owner" else None,  # havola ichida bot tokeni bor
             language=c.language,
             chatId=c.chat_id,
             isRegistered=c.is_registered,
@@ -387,6 +393,17 @@ def get_tg_user_photo(bot_token: str, user_id) -> Optional[str]:
         return None
 
 
+def save_tg_photo(bot_token: str, customer_id: int, user_id) -> None:
+    photo_url = get_tg_user_photo(bot_token, user_id)
+    if not photo_url:
+        return
+    with SessionLocal() as db:
+        customer = db.get(models.TelegramCustomer, customer_id)
+        if customer:
+            customer.photo_url = photo_url
+            db.commit()
+
+
 def send_main_menu(bot_token: str, chat_id: int, venue: models.Venue, lang: str) -> None:
     """Ro'yxatdan o'tilgan foydalanuvchiga asosiy menyu."""
     if lang == "uz":
@@ -401,9 +418,9 @@ def send_main_menu(bot_token: str, chat_id: int, venue: models.Venue, lang: str)
         lang_btn = "🌐 Сменить язык"
 
     base_url = settings.FRONTEND_PUBLIC_URL
-    webapp_url = f"{base_url}/tg-menu/{venue.id}"
+    webapp_url = f"{base_url}/{'shop' if venue.vertical == 'retail' else 'tg-menu'}/{venue.id}"
 
-    tg_send(bot_token, "sendMessage", {
+    tg_post(bot_token, {
         "chat_id": chat_id,
         "text": text,
         "parse_mode": "Markdown",

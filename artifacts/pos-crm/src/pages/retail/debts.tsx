@@ -1,217 +1,305 @@
-import { useState, useEffect } from "react";
+import { Money } from "@/components/money";
+import { exactSum, formatMoney } from "@/lib/money";
+import { useLive } from "@/lib/live";
+import { useState, useEffect, useMemo } from "react";
 import { useTablePagination, TablePagination } from "@/components/table-pagination";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PhoneInput, localPhone, phoneReady, phoneValid } from "@/components/phone-input";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import {
-  BookOpen, Search, AlertTriangle, CheckCircle2, Banknote,
-  User, Calendar,
+  Users, Search, Plus, X, Phone, MapPin, Edit2, Trash2, Banknote, ChevronDown, ChevronUp,
 } from "lucide-react";
+import { apiFetch, formatId } from "@/lib/api";
 
-function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ").format(Math.round(n)) + " so'm";
-}
+const fmt = formatMoney;
 
-function getToken(): string | null {
-  try {
-    const stored = localStorage.getItem("restoCrm_auth");
-    if (stored) return JSON.parse(stored).token ?? null;
-  } catch {}
-  return null;
-}
 
-async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
-  const token = getToken();
-  const headers: Record<string, string> = { ...(init?.headers as Record<string, string> || {}) };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  if (init?.body && !(init.body instanceof FormData)) headers["Content-Type"] = "application/json";
-  const res = await fetch(url, { ...init, headers });
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || await res.text());
-  if (res.status === 204) return undefined as T;
-  return res.json();
-}
 
-type Debt = {
-  id: number;
-  customerId: number;
-  customerName: string;
-  customerPhone: string;
-  amount: number;
-  paidAmount: number;
-  remaining: number;
-  description: string | null;
-  status: string;
-  createdAt: string;
-  dueDate: string | null;
+
+type Customer = {
+  id: number; name: string; phone: string | null; address: string | null;
+  notes: string | null; totalDebt: number; createdAt: string;
 };
 
-export default function Debts() {
+type Debt = {
+  id: number; customerId: number; customerName: string; customerPhone: string;
+  amount: number; paidAmount: number; remaining: number; description: string | null;
+  status: string; createdAt: string; dueDate: string | null;
+};
+
+export default function CustomersPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const venueId = user?.venueId;
 
+  const [customers, setCustomers] = useState<Customer[]>([]);
   const [debts, setDebts] = useState<Debt[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<"all" | "active" | "paid">("all");
-  const [payingId, setPayingId] = useState<number | null>(null);
+  const [modal, setModal] = useState(false);
+  const [editId, setEditId] = useState<number | null>(null);
+  const [form, setForm] = useState({ name: "", phone: "", address: "", notes: "" });
+  const [saving, setSaving] = useState(false);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [payCustomer, setPayCustomer] = useState<Customer | null>(null);
+  const [payMode, setPayMode] = useState<"full" | "partial">("full");
+  const [paying, setPaying] = useState(false);
   const [payAmount, setPayAmount] = useState("");
+  const [payMethod, setPayMethod] = useState<"cash" | "card" | "transfer">("cash");
 
   const load = () => {
     if (!venueId) return;
-    apiFetch<Debt[]>(`/api/venues/${venueId}/debts`)
-      .then(setDebts)
-      .finally(() => setLoading(false));
+    Promise.all([
+      apiFetch<Customer[]>(`/api/venues/${venueId}/customers`),
+      apiFetch<Debt[]>(`/api/venues/${venueId}/debts`),
+    ]).then(([c, d]) => { setCustomers(c); setDebts(d); }).finally(() => setLoading(false));
   };
 
-  useEffect(load, [venueId]);
+  const live = useLive();
+  useEffect(load, [venueId, live]);
 
-  const handlePay = async (debtId: number) => {
-    if (!payAmount || !venueId) return;
-    try {
-      await apiFetch(`/api/venues/${venueId}/debts/${debtId}/pay`, {
-        method: "POST",
-        body: JSON.stringify({ amount: Number(payAmount) }),
-      });
-      toast({ title: "To'lov qabul qilindi" });
-      setPayingId(null);
-      setPayAmount("");
-      load();
-    } catch (err: any) {
-      toast({ title: "Xato", description: err.message, variant: "destructive" });
-    }
-  };
+  const totalDebt = exactSum(customers.map(c => c.totalDebt));
+  const debtorsCount = customers.filter(c => c.totalDebt > 0).length;
 
-  const totalDebt = debts.filter(d => d.status !== "paid").reduce((sum, d) => sum + d.remaining, 0);
-  const activeCount = debts.filter(d => d.status !== "paid").length;
-
-  const filtered = debts.filter(d => {
-    if (filter === "active" && d.status === "paid") return false;
-    if (filter === "paid" && d.status !== "paid") return false;
-    if (search && !d.customerName.toLowerCase().includes(search.toLowerCase()) && !d.customerPhone.includes(search)) return false;
-    return true;
-  });
+  const filtered = useMemo(() => {
+    if (!search) return customers;
+    const q = search.toLowerCase();
+    return customers.filter(c => c.name.toLowerCase().includes(q) || c.phone?.includes(q));
+  }, [customers, search]);
 
   const pag = useTablePagination(filtered);
+
+  const openAdd = () => { setEditId(null); setForm({ name: "", phone: "", address: "", notes: "" }); setModal(true); };
+  const openEdit = (c: Customer) => {
+    setForm({ name: c.name, phone: c.phone ?? "", address: c.address || "", notes: c.notes || "" });
+    setEditId(c.id); setModal(true);
+  };
+
+  const handleSave = async () => {
+    if (!form.name.trim() || !(editId ? phoneValid(form.phone) : phoneReady(form.phone)) || !venueId) return;
+    setSaving(true);
+    try {
+      if (editId) {
+        await apiFetch(`/api/venues/${venueId}/customers/${editId}`, { method: "PUT", body: JSON.stringify(form) });
+        toast({ title: "Mijoz yangilandi" });
+      } else {
+        await apiFetch(`/api/venues/${venueId}/customers`, { method: "POST", body: JSON.stringify(form) });
+        toast({ title: "Mijoz qo'shildi" });
+      }
+      setModal(false); load();
+    } catch (err: any) { toast({ title: "Xato", description: err.message, variant: "destructive" }); }
+    finally { setSaving(false); }
+  };
+
+  const handleDelete = async (id: number) => {
+    if (!venueId || !confirm("Mijozni o'chirmoqchimisiz?")) return;
+    try { await apiFetch(`/api/venues/${venueId}/customers/${id}`, { method: "DELETE" }); toast({ title: "Mijoz o'chirildi" }); load(); }
+    catch (err: any) { toast({ title: "Xato", description: err.message, variant: "destructive" }); }
+  };
+
+  const openPay = (c: Customer) => { setPayCustomer(c); setPayMode("full"); setPayAmount(""); setPayMethod("cash"); };
+
+  const payValue = !payCustomer ? 0 : payMode === "full" ? payCustomer.totalDebt : Number(payAmount) || 0;
+  const payTooMuch = !!payCustomer && payValue > payCustomer.totalDebt;
+
+  const handlePay = async () => {
+    if (!payCustomer || !venueId || payValue <= 0 || payTooMuch) return;
+    setPaying(true);
+    try {
+      const res = await apiFetch<{ paid: number; remaining: number }>(`/api/venues/${venueId}/customers/${payCustomer.id}/pay-debt`, {
+        method: "POST", body: JSON.stringify({ amount: payValue, method: payMethod }),
+      });
+      toast({ title: "To'lov qabul qilindi", description: res.remaining > 0 ? `Qolgan qarz: ${fmt(res.remaining)}` : "Qarz to'liq yopildi" });
+      setPayCustomer(null);
+      load();
+    } catch (err: any) { toast({ title: "Xato", description: err.message, variant: "destructive" }); }
+    finally { setPaying(false); }
+  };
+
+  const customerDebts = (customerId: number) => debts.filter(d => d.customerId === customerId && d.status !== "paid");
 
   if (loading) return <div className="flex items-center justify-center h-64"><div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" /></div>;
 
   return (
-    <div className="p-4 space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold">Qarz Daftar</h1>
-          <p className="text-sm text-muted-foreground">{activeCount} ta faol qarz</p>
-        </div>
+    <div className="p-4 md:p-6 space-y-4">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <h1 className="text-xl font-bold flex items-center gap-2">
+          <Users className="h-6 w-6" /> Mijozlar
+        </h1>
+        <Button onClick={openAdd} className="bg-primary hover:bg-primary/90">
+          <Plus className="h-4 w-4 mr-1" /> Yangi mijoz
+        </Button>
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-muted-foreground">Jami qarz</div>
-            <div className="text-2xl font-bold text-red-500">{fmt(totalDebt)}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-muted-foreground">Faol qarzlar</div>
-            <div className="text-2xl font-bold">{activeCount}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-muted-foreground">To'langan</div>
-            <div className="text-2xl font-bold text-emerald-500">{debts.filter(d => d.status === "paid").length}</div>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-3 gap-3">
+        <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">Jami mijozlar</div><div className="text-2xl font-bold">{customers.length}</div></CardContent></Card>
+        <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">Qarzdorlar</div><div className="text-2xl font-bold text-red-500">{debtorsCount}</div></CardContent></Card>
+        <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">Jami qarz</div><Money value={totalDebt} size={1.5} className="text-red-500" /></CardContent></Card>
       </div>
 
-      {/* Filters */}
-      <div className="flex gap-2 items-center">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input placeholder="Mijoz nomi yoki telefon..." value={search} onChange={e => setSearch(e.target.value)} className="pl-10" />
-        </div>
-        <div className="flex gap-1">
-          {(["all", "active", "paid"] as const).map(f => (
-            <Button key={f} size="sm" variant={filter === f ? "default" : "outline"} onClick={() => setFilter(f)}>
-              {f === "all" ? "Barchasi" : f === "active" ? "Faol" : "To'langan"}
-            </Button>
-          ))}
-        </div>
+      <div className="relative max-w-md">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <Input placeholder="Nomi yoki telefon..." value={search} onChange={e => setSearch(e.target.value)} className="pl-10" />
       </div>
 
-      {/* Debts list */}
       {filtered.length === 0 ? (
-        <Card><CardContent className="py-8 text-center text-muted-foreground">
-          <BookOpen className="h-10 w-10 mx-auto mb-2 opacity-30" />
-          Qarz topilmadi
-        </CardContent></Card>
+        <Card><CardContent className="py-8 text-center text-muted-foreground"><Users className="h-10 w-10 mx-auto mb-2 opacity-30" />Mijoz topilmadi</CardContent></Card>
       ) : (
         <>
-        <div className="space-y-3">
-          {pag.paginated.map(d => (
-            <Card key={d.id} className={d.status === "paid" ? "opacity-60" : ""}>
-              <CardContent className="p-4">
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className={`h-10 w-10 rounded-full flex items-center justify-center ${d.status === "paid" ? "bg-emerald-500/10" : "bg-red-500/10"}`}>
-                      {d.status === "paid" ? <CheckCircle2 className="h-5 w-5 text-emerald-500" /> : <AlertTriangle className="h-5 w-5 text-red-500" />}
-                    </div>
-                    <div>
-                      <div className="font-medium flex items-center gap-2">
-                        <User className="h-3 w-3" /> {d.customerName}
-                      </div>
-                      <div className="text-xs text-muted-foreground">{d.customerPhone}</div>
-                      {d.description && <div className="text-xs text-muted-foreground mt-0.5">{d.description}</div>}
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="font-bold text-lg">{fmt(d.remaining)}</div>
-                    {d.paidAmount > 0 && (
-                      <div className="text-xs text-emerald-500">To'langan: {fmt(d.paidAmount)}</div>
-                    )}
-                    <div className="text-xs text-muted-foreground flex items-center gap-1 justify-end mt-1">
-                      <Calendar className="h-3 w-3" /> {new Date(d.createdAt).toLocaleDateString("uz-UZ")}
-                    </div>
-                  </div>
-                </div>
-
-                {d.status !== "paid" && (
-                  <div className="mt-3 pt-2 border-t">
-                    {payingId === d.id ? (
-                      <div className="flex gap-2">
-                        <Input
-                          type="number"
-                          value={payAmount}
-                          onChange={e => setPayAmount(e.target.value)}
-                          placeholder={`Max: ${d.remaining}`}
-                          className="flex-1 h-8"
-                          autoFocus
-                        />
-                        <Button size="sm" onClick={() => handlePay(d.id)} disabled={!payAmount || Number(payAmount) <= 0}>
-                          Tasdiqlash
-                        </Button>
-                        <Button size="sm" variant="ghost" onClick={() => { setPayingId(null); setPayAmount(""); }}>
-                          Bekor
-                        </Button>
-                      </div>
-                    ) : (
-                      <Button size="sm" variant="outline" onClick={() => setPayingId(d.id)}>
-                        <Banknote className="h-3 w-3 mr-1" /> To'lov qabul qilish
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-        <TablePagination {...pag} />
+          <Card>
+            <CardContent className="p-0">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b bg-muted/50">
+                      <th className="text-left p-3 font-medium">ID</th>
+                      <th className="text-left p-3 font-medium">Ism</th>
+                      <th className="text-left p-3 font-medium">Telefon</th>
+                      <th className="text-left p-3 font-medium">Manzil</th>
+                      <th className="text-left p-3 font-medium">Qarz</th>
+                      <th className="text-left p-3 font-medium">Qo'shilgan</th>
+                      <th className="text-right p-3 font-medium"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pag.paginated.map((c, i) => {
+                      const cDebts = customerDebts(c.id);
+                      const isExpanded = expandedId === c.id;
+                      return (
+                        <>
+                          <tr key={c.id} className={`border-b hover:bg-muted/30 ${c.totalDebt > 0 ? "cursor-pointer" : ""}`} onClick={() => c.totalDebt > 0 && setExpandedId(isExpanded ? null : c.id)}>
+                            <td className="p-3 font-mono text-muted-foreground">{formatId(c.id)}</td>
+                            <td className="p-3 font-medium">{c.name}</td>
+                            <td className="p-3">{c.phone ? <a href={`tel:+998${localPhone(c.phone)}`} className="text-primary hover:underline" onClick={e => e.stopPropagation()}>+998{localPhone(c.phone)}</a> : "—"}</td>
+                            <td className="p-3 max-w-[200px] truncate">{c.address || "—"}</td>
+                            <td className="p-3">
+                              {c.totalDebt > 0 ? (
+                                <span className="inline-flex items-center gap-1 text-red-500 font-medium">
+                                  {fmt(c.totalDebt)} {isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                                </span>
+                              ) : <span className="text-emerald-500">0</span>}
+                            </td>
+                            <td className="p-3 text-xs text-muted-foreground whitespace-nowrap">{new Date(c.createdAt).toLocaleDateString("uz-UZ")}</td>
+                            <td className="p-3 text-right" onClick={e => e.stopPropagation()}>
+                              <div className="flex items-center justify-end gap-1">
+                                {c.totalDebt > 0 && (
+                                  <Button size="sm" className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => openPay(c)}>
+                                    <Banknote className="h-3.5 w-3.5 mr-1" /> To'lov
+                                  </Button>
+                                )}
+                                <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openEdit(c)}><Edit2 className="h-3.5 w-3.5" /></Button>
+                                {(user?.role as string) === "shop_admin" && <Button size="icon" variant="ghost" className="h-7 w-7 text-red-500" onClick={() => handleDelete(c.id)}><Trash2 className="h-3.5 w-3.5" /></Button>}
+                              </div>
+                            </td>
+                          </tr>
+                          {isExpanded && cDebts.length > 0 && (
+                            <tr key={`debts-${c.id}`}>
+                              <td colSpan={7} className="bg-red-50/50 dark:bg-red-950/10 p-3">
+                                <div className="text-xs font-medium text-muted-foreground mb-2">Faol qarzlar:</div>
+                                <div className="space-y-2">
+                                  {cDebts.map(d => (
+                                    <div key={d.id} className="flex items-center justify-between bg-card rounded-lg border p-3">
+                                      <div>
+                                        <div className="font-medium text-sm">{fmt(d.remaining)} <span className="text-xs text-muted-foreground">/ {fmt(d.amount)}</span></div>
+                                        {d.description && <div className="text-xs text-muted-foreground">{d.description}</div>}
+                                        <div className="text-xs text-muted-foreground">{new Date(d.createdAt).toLocaleDateString("uz-UZ")}</div>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+          <TablePagination {...pag} />
         </>
+      )}
+
+      {payCustomer && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/60" onClick={() => setPayCustomer(null)} />
+          <div className="relative bg-card border border-border rounded-xl shadow-2xl w-full max-w-sm mx-4">
+            <div className="flex items-center justify-between p-4 border-b">
+              <h3 className="font-bold text-lg">Qarzni to'lash</h3>
+              <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setPayCustomer(null)}><X className="h-4 w-4" /></Button>
+            </div>
+            <div className="p-4 space-y-3">
+              <div className="flex justify-between items-center">
+                <span className="font-medium">{payCustomer.name}</span>
+                <span className="font-bold text-red-500">{fmt(payCustomer.totalDebt)}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant={payMode === "full" ? "default" : "outline"} onClick={() => setPayMode("full")}>To'liq</Button>
+                <Button variant={payMode === "partial" ? "default" : "outline"} onClick={() => setPayMode("partial")}>Qisman</Button>
+              </div>
+              {payMode === "partial" && (
+                <div>
+                  <Input type="number" min="0" step="0.01" value={payAmount} onChange={e => setPayAmount(e.target.value)} placeholder="To'lov summasi" className="bg-input text-foreground border-border" autoFocus />
+                  {payTooMuch && <div className="text-xs text-red-500 mt-1">To'lov qarzdan ko'p bo'lmasin</div>}
+                </div>
+              )}
+              <div>
+                <div className="text-sm font-medium mb-1">To'lov turi</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {([["cash", "Naqd"], ["card", "Karta"], ["transfer", "O'tkazma"]] as const).map(([key, label]) => (
+                    <Button key={key} aria-pressed={payMethod === key} variant={payMethod === key ? "default" : "outline"} onClick={() => setPayMethod(key)}>{label}</Button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">To'lovdan keyin qoladi:</span>
+                <span className="font-medium">{fmt(Math.max(0, payCustomer.totalDebt - payValue))}</span>
+              </div>
+              <Button onClick={handlePay} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white" disabled={paying || payValue <= 0 || payTooMuch}>
+                {paying ? "Saqlanmoqda..." : `To'lash: ${fmt(payValue)}`}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {modal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/60" onClick={() => setModal(false)} />
+          <div className="relative bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4">
+            <div className="flex items-center justify-between p-4 border-b">
+              <h3 className="font-bold text-lg">{editId ? "Mijozni tahrirlash" : "Yangi mijoz"}</h3>
+              <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setModal(false)}><X className="h-4 w-4" /></Button>
+            </div>
+            <div className="p-4 space-y-3">
+              <div>
+                <label className="text-sm font-medium flex items-center gap-1 mb-1"><Users className="h-3.5 w-3.5" /> Ism *</label>
+                <Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Mijoz ismi" className="bg-input border-input" />
+              </div>
+              <div>
+                <label className="text-sm font-medium flex items-center gap-1 mb-1"><Phone className="h-3.5 w-3.5" /> Telefon *</label>
+                <PhoneInput value={form.phone} onChange={phone => setForm({ ...form, phone })} />
+              </div>
+              <div>
+                <label className="text-sm font-medium flex items-center gap-1 mb-1"><MapPin className="h-3.5 w-3.5" /> Manzil</label>
+                <Input value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} placeholder="Manzil" className="bg-input border-input" />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-1 block">Izoh</label>
+                <textarea value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} placeholder="Izoh..." className="w-full rounded-md border border-input bg-input px-3 py-2 text-sm resize-none h-16" />
+              </div>
+              <Button onClick={handleSave} className="w-full bg-primary hover:bg-primary/90" disabled={saving || !form.name.trim() || !(editId ? phoneValid(form.phone) : phoneReady(form.phone))}>
+                {saving ? "Saqlanmoqda..." : editId ? "Saqlash" : "Qo'shish"}
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -23,6 +23,7 @@ __pycache__/
 # environment
 .env.local
 backend/.env
+backend/gemini.key
 
 # IDEs and editors
 /.idea

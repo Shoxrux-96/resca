@@ -1,3 +1,7 @@
+import { LOW_STOCK_LIMIT, splitPacks, stockText } from "@/lib/stock";
+import { Money } from "@/components/money";
+import { exactSum, formatMoney, formatNumber } from "@/lib/money";
+import { useLive } from "@/lib/live";
 import { useState, useEffect, useMemo } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -8,27 +12,12 @@ import { useTablePagination, TablePagination } from "@/components/table-paginati
 import {
   Warehouse, Search, AlertTriangle, Package, Layers, DollarSign, Clock,
 } from "lucide-react";
+import { apiFetch } from "@/lib/api";
+import { BatchesDialog } from "./batches-dialog";
 
-function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ").format(Math.round(n)) + " so'm";
-}
+const fmt = formatMoney;
 
-function getToken(): string | null {
-  try {
-    const stored = localStorage.getItem("restoCrm_auth");
-    if (stored) return JSON.parse(stored).token ?? null;
-  } catch {}
-  return null;
-}
 
-async function apiFetch<T>(url: string): Promise<T> {
-  const token = getToken();
-  const headers: Record<string, string> = {};
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  const res = await fetch(url, { headers });
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || await res.text());
-  return res.json();
-}
 
 type Product = {
   id: number;
@@ -41,8 +30,13 @@ type Product = {
   unit: string;
   packUnit: string | null;
   packSize: number;
+  packPrice: number | null;
+  isScale: boolean;
   expiryDate: string | null;
   isAvailable: boolean;
+  batchCount: number;
+  stockCost: number | null;
+  stockCostExact: string | null;
 };
 
 type FilterMode = "all" | "low" | "expired" | "expiring";
@@ -55,13 +49,16 @@ export default function RetailInventory() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterMode>("all");
+  const [catFilter, setCatFilter] = useState("");
+  const [batchesOf, setBatchesOf] = useState<Product | null>(null);
 
+  const live = useLive();
   useEffect(() => {
     if (!venueId) return;
     apiFetch<Product[]>(`/api/venues/${venueId}/products`)
       .then(setProducts)
       .finally(() => setLoading(false));
-  }, [venueId]);
+  }, [venueId, live]);
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -77,10 +74,11 @@ export default function RetailInventory() {
   };
 
   const stats = useMemo(() => {
-    const totalItems = products.reduce((s, p) => s + (p.stock ?? 0), 0);
+    // Tarozida sotiladigan mahsulotlar (kg) donali qoldiqqa qo'shilmaydi
+    const totalItems = exactSum(products.map(p => (p.isScale ? 0 : p.stock ?? 0)));
     const categories = new Set(products.map(p => p.category));
-    const totalValue = products.reduce((s, p) => s + (p.stock ?? 0) * (p.costPrice || p.price), 0);
-    const lowStock = products.filter(p => (p.stock ?? 0) > 0 && (p.stock ?? 0) <= 5);
+    const totalValue = exactSum(products.map(p => [p.stock ?? 0, p.price]));
+    const lowStock = products.filter(p => (p.stock ?? 0) > 0 && (p.stock ?? 0) <= LOW_STOCK_LIMIT);
     const outOfStock = products.filter(p => (p.stock ?? 0) === 0);
     const expired = products.filter(p => getExpiryStatus(p.expiryDate) === "expired");
     const expiringSoon = products.filter(p => getExpiryStatus(p.expiryDate) === "expiring");
@@ -93,6 +91,7 @@ export default function RetailInventory() {
     else if (filter === "expired") list = stats.expired;
     else if (filter === "expiring") list = stats.expiringSoon;
 
+    if (catFilter) list = list.filter(p => p.category === catFilter);
     if (search) {
       const q = search.toLowerCase();
       list = list.filter(p =>
@@ -102,7 +101,9 @@ export default function RetailInventory() {
       );
     }
     return list;
-  }, [products, search, filter, stats]);
+  }, [products, search, filter, catFilter, stats]);
+
+  const usedCategories = useMemo(() => [...new Set(products.map(p => p.category))].sort(), [products]);
 
   const { paginated, resetPage, ...pag } = useTablePagination(filtered);
 
@@ -115,15 +116,15 @@ export default function RetailInventory() {
       </h1>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1.8fr_1fr] gap-3">
         <Card>
           <CardContent className="p-4 flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-blue-500/10 flex items-center justify-center">
-              <Package className="h-5 w-5 text-blue-500" />
+            <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
+              <Package className="h-5 w-5 text-primary" />
             </div>
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-xs text-muted-foreground">Jami mahsulotlar</p>
-              <p className="text-xl font-bold">{stats.totalItems.toLocaleString()}</p>
+              <Money value={stats.totalItems} unit="" />
             </div>
           </CardContent>
         </Card>
@@ -132,7 +133,7 @@ export default function RetailInventory() {
             <div className="h-10 w-10 rounded-lg bg-purple-500/10 flex items-center justify-center">
               <Layers className="h-5 w-5 text-purple-500" />
             </div>
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-xs text-muted-foreground">Kategoriyalar</p>
               <p className="text-xl font-bold">{stats.categoryCount}</p>
             </div>
@@ -143,20 +144,20 @@ export default function RetailInventory() {
             <div className="h-10 w-10 rounded-lg bg-green-500/10 flex items-center justify-center">
               <DollarSign className="h-5 w-5 text-green-500" />
             </div>
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-xs text-muted-foreground">Umumiy qiymat</p>
-              <p className="text-xl font-bold">{fmt(stats.totalValue)}</p>
+              <Money value={stats.totalValue} />
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-4 flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-orange-500/10 flex items-center justify-center">
-              <AlertTriangle className="h-5 w-5 text-orange-500" />
+            <div className="h-10 w-10 rounded-lg bg-amber-500/10 flex items-center justify-center">
+              <AlertTriangle className="h-5 w-5 text-amber-500" />
             </div>
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-xs text-muted-foreground">Kam / tugagan</p>
-              <p className="text-xl font-bold text-orange-500">
+              <p className="text-xl font-bold text-amber-500">
                 {stats.lowStock.length + stats.outOfStock.length}
               </p>
             </div>
@@ -204,13 +205,13 @@ export default function RetailInventory() {
             </Card>
           )}
           {stats.lowStock.length > 0 && (
-            <Card className="border-orange-500/50 bg-orange-500/5">
+            <Card className="border-amber-500/50 bg-amber-500/5">
               <CardContent className="py-3 flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 text-orange-500" />
-                <span className="text-sm font-medium text-orange-500">
-                  {stats.lowStock.length} ta mahsulot kam qolgan (5 tadan kam)
+                <AlertTriangle className="h-4 w-4 text-amber-500" />
+                <span className="text-sm font-medium text-amber-500">
+                  {stats.lowStock.length} ta mahsulot kam qolgan ({LOW_STOCK_LIMIT} va undan kam)
                 </span>
-                <Button size="sm" variant="ghost" className="ml-auto text-orange-500 h-7"
+                <Button size="sm" variant="ghost" className="ml-auto text-amber-500 h-7"
                   onClick={() => { setFilter("low"); resetPage(); }}>Ko'rish</Button>
               </CardContent>
             </Card>
@@ -229,7 +230,7 @@ export default function RetailInventory() {
           ]).map(f => (
             <Button key={f.key} size="sm" variant={filter === f.key ? "default" : "outline"}
               onClick={() => { setFilter(f.key); resetPage(); }}
-              className={`shrink-0 ${filter === f.key ? "bg-[#fa6705] hover:bg-[#e05a00] text-white" : ""}`}>
+              className={`shrink-0 ${filter === f.key ? "bg-primary hover:bg-primary/90 text-primary-foreground" : ""}`}>
               {f.label} {f.count > 0 && <Badge variant="secondary" className="ml-1 text-[10px]">{f.count}</Badge>}
             </Button>
           ))}
@@ -243,6 +244,14 @@ export default function RetailInventory() {
             className="pl-10"
           />
         </div>
+        <select
+          value={catFilter}
+          onChange={e => { setCatFilter(e.target.value); resetPage(); }}
+          className="h-9 rounded-md border border-input bg-input px-3 text-sm min-w-[180px]"
+        >
+          <option value="">Barcha kategoriyalar</option>
+          {usedCategories.map(c => <option key={c} value={c}>{c}</option>)}
+        </select>
       </div>
 
       {/* Table */}
@@ -254,24 +263,25 @@ export default function RetailInventory() {
                 <tr className="border-b bg-muted/50">
                   <th className="text-left p-3 font-medium">Nomi</th>
                   <th className="text-left p-3 font-medium">Kategoriya</th>
-                  <th className="text-right p-3 font-medium">Miqdori</th>
-                  <th className="text-left p-3 font-medium">Birlik</th>
+                  <th className="text-right p-3 font-medium">Qadoq</th>
+                  <th className="text-right p-3 font-medium">Birlik miqdori</th>
                   <th className="text-left p-3 font-medium">Muddat</th>
+                  <th className="text-right p-3 font-medium">Partiyalar</th>
                   <th className="text-right p-3 font-medium">Qiymati</th>
                   <th className="text-right p-3 font-medium">Holat</th>
                 </tr>
               </thead>
               <tbody>
                 {paginated.map(p => {
-                  const qty = p.stock ?? 0;
-                  const unitPrice = p.costPrice || p.price;
-                  const value = qty * unitPrice;
-                  const isOut = qty === 0;
-                  const isLow = qty > 0 && qty <= 5;
+                  const unitQty = p.stock ?? 0;
+                  const packs = splitPacks(p);
+                  const value = exactSum([[unitQty, p.price]]);
+                  const isOut = unitQty === 0;
+                  const isLow = unitQty > 0 && unitQty <= LOW_STOCK_LIMIT; // yuqoridagi karta va ogohlantirishlar bilan bir xil qoida
                   const expiry = getExpiryStatus(p.expiryDate);
 
                   return (
-                    <tr key={p.id} className={`border-b hover:bg-muted/30 ${isOut ? "bg-red-500/5" : isLow ? "bg-orange-500/5" : expiry === "expired" ? "bg-red-500/5" : expiry === "expiring" ? "bg-yellow-500/5" : ""}`}>
+                    <tr key={p.id} className={`border-b hover:bg-muted/30 ${isOut ? "bg-red-500/5" : isLow ? "bg-amber-500/5" : expiry === "expired" ? "bg-red-500/5" : expiry === "expiring" ? "bg-yellow-500/5" : ""}`}>
                       <td className="p-3">
                         <div className="font-medium">{p.name}</div>
                         {p.barcode && <div className="text-xs text-muted-foreground">{p.barcode}</div>}
@@ -279,11 +289,19 @@ export default function RetailInventory() {
                       <td className="p-3">
                         <Badge variant="outline" className="text-xs">{p.category}</Badge>
                       </td>
-                      <td className={`p-3 text-right font-bold ${isOut ? "text-red-500" : isLow ? "text-orange-500" : ""}`}>
-                        {qty}
+                      <td className={`p-3 text-right font-bold ${isOut ? "text-red-500" : isLow ? "text-amber-500" : ""}`}>
+                        {stockText(p)}
                       </td>
-                      <td className="p-3 text-xs">
-                        {p.packUnit ? `${p.packSize} ${p.packUnit} × ${p.unit}` : p.unit}
+                      <td className="p-3 text-right">
+                        {packs ? (
+                          <div>
+                            <span className="font-bold">{formatNumber(unitQty)}</span>
+                            <span className="text-xs text-muted-foreground ml-1">{p.unit}</span>
+                            <div className="text-[10px] text-muted-foreground">1 {p.packUnit} = {formatNumber(p.packSize)} {p.unit}</div>
+                          </div>
+                        ) : (
+                          <span className="font-medium">{formatNumber(unitQty)} <span className="text-xs text-muted-foreground">{p.unit}{p.isScale ? " ⚖" : ""}</span></span>
+                        )}
                       </td>
                       <td className="p-3">
                         {p.expiryDate ? (
@@ -292,26 +310,36 @@ export default function RetailInventory() {
                           </span>
                         ) : <span className="text-xs text-muted-foreground">—</span>}
                       </td>
-                      <td className="p-3 text-right font-medium">{fmt(value)}</td>
+                      <td className="p-3 text-right">
+                        <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setBatchesOf(p)}>
+                          <Layers className="mr-1 h-3.5 w-3.5" /> {p.batchCount} ta
+                        </Button>
+                      </td>
+                      <td className="p-3 text-right font-medium">
+                        {fmt(value)}
+                        {p.stockCost != null && <div className="text-xs font-normal text-muted-foreground">tan narxda {fmt(p.stockCostExact ?? p.stockCost)}</div>}
+                      </td>
                       <td className="p-3 text-right">
                         {isOut && <Badge variant="destructive" className="text-[10px]">Tugagan</Badge>}
-                        {isLow && <Badge className="text-[10px] bg-orange-500">Kam</Badge>}
+                        {isLow && <Badge className="text-[10px] bg-primary">Kam</Badge>}
                         {expiry === "expired" && <Badge variant="destructive" className="text-[10px] ml-1">Muddati o'tgan</Badge>}
                         {expiry === "expiring" && <Badge className="text-[10px] bg-yellow-500 ml-1">Yaqin</Badge>}
-                        {!isOut && !isLow && !expiry && <Badge variant="outline" className="text-[10px] text-green-600 border-green-600">Yetarli</Badge>}
+                        {!isOut && !isLow && expiry !== "expired" && <Badge variant="outline" className="text-[10px] text-green-600 border-green-600">Yetarli</Badge>}
                       </td>
                     </tr>
                   );
                 })}
                 {filtered.length === 0 && (
-                  <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">Mahsulot topilmadi</td></tr>
+                  <tr><td colSpan={8} className="p-8 text-center text-muted-foreground">Mahsulot topilmadi</td></tr>
                 )}
               </tbody>
               {filtered.length > 0 && (
                 <tfoot>
                   <tr className="border-t-2 bg-muted/30">
-                    <td className="p-3 font-bold" colSpan={5}>Jami ombor qiymati:</td>
-                    <td className="p-3 text-right font-bold text-lg">{fmt(filtered.reduce((s, p) => s + (p.stock ?? 0) * (p.costPrice || p.price), 0))}</td>
+                    <td className="p-3 font-bold" colSpan={6}>Jami ombor qiymati:</td>
+                    <td className="p-3 text-right font-bold text-lg">{fmt(exactSum(filtered.map(p => [p.stock ?? 0, p.price])))}
+                      <div className="text-xs font-normal text-muted-foreground">tan narxda {fmt(exactSum(filtered.map(p => p.stockCostExact ?? p.stockCost ?? 0)))}</div>
+                    </td>
                     <td></td>
                   </tr>
                 </tfoot>
@@ -321,6 +349,8 @@ export default function RetailInventory() {
           <TablePagination {...pag} />
         </CardContent>
       </Card>
+
+      <BatchesDialog product={batchesOf} onClose={() => setBatchesOf(null)} />
     </div>
   );
 }

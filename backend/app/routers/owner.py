@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import Depends, HTTPException, status
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
 from .. import auth, models, schemas
+from ..routing import APIRouter
 from ..db import get_db
 from ..helpers import now_utc, start_of_today_utc
 from .tariffs import payment_to_schema, plan_to_schema
@@ -27,8 +28,7 @@ async def get_owner_summary(
 ) -> schemas.OwnerSummary:
     venues = db.scalars(select(models.Venue)).all()
     venue_stats: list[schemas.VenueStat] = []
-    total_revenue = 0.0
-    total_debt = 0.0
+    total_revenue = total_debt = 0  # Decimal yig'indi
     start = start_of_today_utc()
     for v in venues:
         today_rev = db.scalar(
@@ -40,8 +40,8 @@ async def get_owner_summary(
             select(func.coalesce(func.sum(models.Debt.amount - models.Debt.paid_amount), 0)).where(models.Debt.venue_id == v.id)
         )
         order_count = db.scalar(select(func.count()).select_from(models.Order).where(models.Order.venue_id == v.id, models.Order.created_at >= start))
-        total_revenue += float(today_rev or 0)
-        total_debt += float(venue_debt or 0)
+        total_revenue += today_rev or 0
+        total_debt += venue_debt or 0
         venue_stats.append(
             schemas.VenueStat(
                 venueId=v.id,

@@ -1,3 +1,6 @@
+import { Money } from "@/components/money";
+import { exactSum, formatMoney } from "@/lib/money";
+import { useLive } from "@/lib/live";
 import { useState, useEffect } from "react";
 import { useTablePagination, TablePagination } from "@/components/table-pagination";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,29 +12,11 @@ import { useToast } from "@/hooks/use-toast";
 import {
   TrendingDown, Plus, Search, Edit2, Trash2, X, Save, Calendar,
 } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 
-function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ").format(Math.round(n)) + " so'm";
-}
+const fmt = formatMoney;
 
-function getToken(): string | null {
-  try {
-    const stored = localStorage.getItem("restoCrm_auth");
-    if (stored) return JSON.parse(stored).token ?? null;
-  } catch {}
-  return null;
-}
 
-async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
-  const token = getToken();
-  const headers: Record<string, string> = { ...(init?.headers as Record<string, string> || {}) };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  if (init?.body && !(init.body instanceof FormData)) headers["Content-Type"] = "application/json";
-  const res = await fetch(url, { ...init, headers });
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || await res.text());
-  if (res.status === 204) return undefined as T;
-  return res.json();
-}
 
 type Expense = {
   id: number;
@@ -76,7 +61,8 @@ export default function Expenses() {
       .finally(() => setLoading(false));
   };
 
-  useEffect(load, [venueId]);
+  const live = useLive();
+  useEffect(load, [venueId, live]);
 
   const handleSave = async () => {
     if (!form.amount || !form.category || !venueId) return;
@@ -128,10 +114,20 @@ export default function Expenses() {
     setShowForm(true);
   };
 
-  const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
-  const todayExpenses = expenses
-    .filter(e => e.date?.startsWith(new Date().toISOString().slice(0, 10)))
-    .reduce((sum, e) => sum + e.amount, 0);
+  const now = new Date();
+  const thisMonth = now.toISOString().slice(0, 7);
+  const thisYear = String(now.getFullYear());
+
+  const totalExpenses = exactSum(expenses.map(e => e.amount));
+  const todayExpenses = exactSum(expenses
+    .filter(e => e.date?.startsWith(now.toISOString().slice(0, 10)))
+    .map(e => e.amount));
+  const monthlyExpenses = exactSum(expenses
+    .filter(e => e.date?.startsWith(thisMonth))
+    .map(e => e.amount));
+  const yearlyExpenses = exactSum(expenses
+    .filter(e => e.date?.startsWith(thisYear))
+    .map(e => e.amount));
 
   const filtered = expenses.filter(e => {
     if (catFilter !== "all" && e.category !== catFilter) return false;
@@ -162,27 +158,31 @@ export default function Expenses() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-muted-foreground">Jami xarajat</div>
-            <div className="text-xl font-bold text-red-500">{fmt(totalExpenses)}</div>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <Card>
           <CardContent className="p-4">
             <div className="text-sm text-muted-foreground">Bugungi</div>
-            <div className="text-xl font-bold">{fmt(todayExpenses)}</div>
+            <Money value={todayExpenses} />
           </CardContent>
         </Card>
-        {Object.entries(byCategory).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([cat, total]) => (
-          <Card key={cat}>
-            <CardContent className="p-4">
-              <div className="text-sm text-muted-foreground truncate">{cat}</div>
-              <div className="text-xl font-bold">{fmt(total)}</div>
-            </CardContent>
-          </Card>
-        ))}
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-sm text-muted-foreground">Oylik</div>
+            <Money value={monthlyExpenses} className="text-amber-500" />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-sm text-muted-foreground">Yillik</div>
+            <Money value={yearlyExpenses} className="text-red-500" />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-sm text-muted-foreground">Jami</div>
+            <Money value={totalExpenses} />
+          </CardContent>
+        </Card>
       </div>
 
       {/* Filters */}
@@ -200,88 +200,89 @@ export default function Expenses() {
         </Select>
       </div>
 
-      {/* Form */}
       {showForm && (
-        <Card>
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-base">{editId ? "Tahrirlash" : "Yangi xarajat"}</CardTitle>
-              <Button size="icon" variant="ghost" onClick={() => setShowForm(false)}><X className="h-4 w-4" /></Button>
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/60" onClick={() => setShowForm(false)} />
+          <div className="relative bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4">
+            <div className="flex items-center justify-between p-4 border-b">
+              <h3 className="font-bold text-lg">{editId ? "Xarajatni tahrirlash" : "Yangi xarajat"}</h3>
+              <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setShowForm(false)}><X className="h-4 w-4" /></Button>
             </div>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="p-4 space-y-3">
               <div>
-                <label className="text-sm font-medium">Summa *</label>
-                <Input type="number" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} className="mt-1" />
+                <label className="text-sm font-medium mb-1 block">Summa *</label>
+                <Input type="number" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} placeholder="0" className="bg-input border-input" />
               </div>
               <div>
-                <label className="text-sm font-medium">Kategoriya *</label>
+                <label className="text-sm font-medium mb-1 block">Kategoriya *</label>
                 <Select value={form.category} onValueChange={v => setForm({ ...form, category: v })}>
-                  <SelectTrigger className="mt-1"><SelectValue placeholder="Tanlang" /></SelectTrigger>
+                  <SelectTrigger className="bg-input border-input"><SelectValue placeholder="Tanlang" /></SelectTrigger>
                   <SelectContent>
                     {CATEGORIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
               <div>
-                <label className="text-sm font-medium">Sana</label>
-                <Input type="date" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} className="mt-1" />
+                <label className="text-sm font-medium mb-1 block">Sana</label>
+                <Input type="date" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} className="bg-input border-input" />
               </div>
               <div>
-                <label className="text-sm font-medium">Izoh</label>
-                <Input value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} className="mt-1" />
+                <label className="text-sm font-medium mb-1 block">Izoh</label>
+                <Input value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} placeholder="Izoh..." className="bg-input border-input" />
               </div>
-            </div>
-            <div className="flex justify-end mt-4">
-              <Button onClick={handleSave} disabled={saving || !form.amount || !form.category}>
-                <Save className="h-4 w-4 mr-2" /> {saving ? "Saqlanmoqda..." : "Saqlash"}
+              <Button onClick={handleSave} className="w-full bg-primary hover:bg-primary/90" disabled={saving || !form.amount || !form.category}>
+                {saving ? "Saqlanmoqda..." : editId ? "Saqlash" : "Qo'shish"}
               </Button>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       )}
 
-      {/* Expenses list */}
-      {filtered.length === 0 ? (
-        <Card><CardContent className="py-8 text-center text-muted-foreground">
-          <TrendingDown className="h-10 w-10 mx-auto mb-2 opacity-30" />
-          Xarajat topilmadi
-        </CardContent></Card>
-      ) : (
-        <>
-        <div className="space-y-2">
-          {pag.paginated.map(e => (
-            <Card key={e.id}>
-              <CardContent className="p-3 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="h-9 w-9 rounded-lg bg-red-500/10 flex items-center justify-center">
-                    <TrendingDown className="h-4 w-4 text-red-500" />
-                  </div>
-                  <div>
-                    <div className="font-medium text-sm">{e.category}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {e.description && `${e.description} • `}
-                      <Calendar className="h-3 w-3 inline" /> {e.date ? new Date(e.date).toLocaleDateString("uz-UZ") : "—"}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-red-500">{fmt(e.amount)}</span>
-                  <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openEdit(e)}>
-                    <Edit2 className="h-3 w-3" />
-                  </Button>
-                  <Button size="icon" variant="ghost" className="h-7 w-7 text-red-500" onClick={() => handleDelete(e.id)}>
-                    <Trash2 className="h-3 w-3" />
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-        <TablePagination {...pag} />
-        </>
-      )}
+      <Card>
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b bg-muted/50">
+                  <th className="text-left p-3 font-medium">#</th>
+                  <th className="text-left p-3 font-medium">Kategoriya</th>
+                  <th className="text-left p-3 font-medium">Izoh</th>
+                  <th className="text-left p-3 font-medium">Sana</th>
+                  <th className="text-right p-3 font-medium">Summa</th>
+                  <th className="text-right p-3 font-medium">Amallar</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pag.paginated.map((e, i) => (
+                  <tr key={e.id} className="border-b hover:bg-muted/30">
+                    <td className="p-3 text-muted-foreground">{(pag.page - 1) * pag.pageSize + i + 1}</td>
+                    <td className="p-3">
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-800 font-medium">{e.category}</span>
+                    </td>
+                    <td className="p-3 max-w-[200px] truncate">{e.description || "—"}</td>
+                    <td className="p-3 text-muted-foreground">{e.date ? new Date(e.date).toLocaleDateString("uz-UZ") : "—"}</td>
+                    <td className="p-3 text-right font-bold text-red-500">{fmt(e.amount)}</td>
+                    <td className="p-3 text-right">
+                      <div className="flex justify-end gap-1">
+                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openEdit(e)}>
+                          <Edit2 className="h-3 w-3" />
+                        </Button>
+                        <Button size="icon" variant="ghost" className="h-7 w-7 text-red-500" onClick={() => handleDelete(e.id)}>
+                          <Trash2 className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {pag.paginated.length === 0 && (
+                  <tr><td colSpan={6} className="text-center text-muted-foreground py-8">Xarajat topilmadi</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+      <TablePagination {...pag} />
     </div>
   );
 }

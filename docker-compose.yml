@@ -16,6 +16,17 @@ services:
       timeout: 5s
       retries: 5
 
+  # Faqat kesh va signal: o'chsa ma'lumot yo'qolmaydi, shuning uchun diskka yozilmaydi va tashqariga ochilmaydi
+  redis:
+    image: redis:7-alpine
+    command: redis-server --save "" --appendonly no --maxmemory 512mb --maxmemory-policy allkeys-lru
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   backend:
     build:
       context: .
@@ -23,6 +34,8 @@ services:
     env_file:
       - backend/.env
     environment:
+      REDIS_URL: redis://redis:6379/0
+      WEB_CONCURRENCY: "4"  # protsessor yadrolari soniga teng qo'ying
       DATABASE_URL: postgresql+psycopg://restouser:restopass@db:5432/restocrm
       PUBLIC_URL: "https://surname-travis-valuable-highs.trycloudflare.com"
       FRONTEND_PUBLIC_URL: "https://legs-cosmetic-politics-media.trycloudflare.com"
@@ -31,6 +44,8 @@ services:
       - "8001:8000"
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     restart: unless-stopped
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Generic, List, Optional, Literal, Dict, Any, TypeVar
 
 from pydantic import BaseModel, Field
@@ -30,7 +30,7 @@ class LoginInput(BaseModel):
 class User(BaseModel):
     id: int
     username: str
-    role: Literal["owner", "admin", "kassir", "waiter", "oshpaz", "dastavkachi", "shop_admin", "shop_kassir", "warehouse_manager", "shop_worker"]
+    role: Literal["owner", "admin", "kassir", "waiter", "oshpaz", "dastavkachi", "shop_admin", "shop_kassir", "warehouse_manager", "warehouse_delivery", "shop_worker", "supplier"]
     name: Optional[str] = None
     phone: Optional[str] = None
     venueId: Optional[int] = None
@@ -48,6 +48,7 @@ class UserInput(BaseModel):
     phone: Optional[str] = None
     role: ALL_ROLES
     venueId: Optional[int] = None
+    salary: Optional[float] = None
 
 
 class UserUpdate(BaseModel):
@@ -57,6 +58,11 @@ class UserUpdate(BaseModel):
     phone: Optional[str] = None
     role: Optional[ALL_ROLES] = None
     venueId: Optional[int] = None
+
+
+class ChangePasswordInput(BaseModel):
+    currentPassword: str = Field(min_length=1, max_length=256)
+    newPassword: str = Field(min_length=8, max_length=72)
 
 
 class AuthResponse(BaseModel):
@@ -135,11 +141,17 @@ class ProductBase(BaseModel):
     description: Optional[str] = None
     imageUrl: Optional[str] = None
     barcode: Optional[str] = None
-    stock: Optional[int] = None
+    stock: Optional[float] = None
     unit: Optional[str] = "dona"
     packUnit: Optional[str] = None
     packSize: Optional[float] = 1
+    packPrice: Optional[float] = None
+    manufacturer: Optional[str] = None
+    country: Optional[str] = None
+    productionDate: Optional[str] = None
+    lotNumber: Optional[str] = None
     expiryDate: Optional[str] = None
+    isScale: Optional[bool] = False
     isAvailable: Optional[bool] = True
 
 
@@ -155,11 +167,17 @@ class ProductUpdate(BaseModel):
     description: Optional[str] = None
     imageUrl: Optional[str] = None
     barcode: Optional[str] = None
-    stock: Optional[int] = None
+    stock: Optional[float] = None
     unit: Optional[str] = None
     packUnit: Optional[str] = None
     packSize: Optional[float] = None
+    packPrice: Optional[float] = None
+    manufacturer: Optional[str] = None
+    country: Optional[str] = None
+    productionDate: Optional[str] = None
+    lotNumber: Optional[str] = None
     expiryDate: Optional[str] = None
+    isScale: Optional[bool] = None
     isAvailable: Optional[bool] = None
 
 
@@ -167,11 +185,43 @@ class Product(ProductBase):
     id: int
     venueId: int
     createdAt: datetime
+    # Do'kon partiyalari (faqat ro'yxatda to'ldiriladi)
+    lastCostPrice: Optional[float] = None
+    batchCount: int = 0
+    stockCost: Optional[float] = None
+    stockCostExact: Optional[str] = None  # float sig'dirolmaydigan kasr bilan
+
+
+class ProductBatchSchema(BaseModel):
+    id: int
+    source: str
+    waybillNumber: Optional[str] = None
+    supplierName: Optional[str] = None
+    quantity: float
+    remaining: float
+    unitCost: Optional[float] = None
+    createdAt: datetime
+    lotNumber: str
+    expiryDate: Optional[str] = None
+    soldQuantity: float = 0
+    revenue: float = 0
+    profit: Optional[float] = 0
+
+
+class ProductReceiveInput(BaseModel):
+    quantity: float = Field(gt=0, lt=1e9)
+    unitCost: float = Field(ge=0, lt=1e9)
+    price: Optional[float] = Field(default=None, gt=0, lt=1e9)
+    lotNumber: Optional[str] = Field(default=None, max_length=60)
+    expiryDate: Optional[date] = None
+    requestId: str = Field(min_length=8, max_length=64)
 
 
 class CustomerBase(BaseModel):
     name: str
     phone: Optional[str] = None
+    address: Optional[str] = None
+    notes: Optional[str] = None
 
 
 class CustomerInput(CustomerBase):
@@ -194,7 +244,7 @@ class OrderItemInput(BaseModel):
 class OrderItem(BaseModel):
     productId: int
     productName: str
-    quantity: int
+    quantity: float
     unitPrice: float
     discountPct: Optional[float] = 0
     total: float
@@ -215,6 +265,8 @@ class OrderBase(BaseModel):
     roomName: Optional[str] = None
     paymentType: Literal["cash", "card", "transfer", "debt"]
     paymentSplit: Optional[PaymentSplit] = None
+    discountAmount: Optional[float] = 0
+    promoCode: Optional[str] = None
     notes: Optional[str] = None
 
 
@@ -227,7 +279,11 @@ class Order(BaseModel):
     venueId: int
     customerId: Optional[int] = None
     customerName: Optional[str] = None
+    cashierId: Optional[int] = None
+    cashierName: Optional[str] = None
     totalAmount: float
+    discountAmount: float = 0
+    promoCode: Optional[str] = None
     paymentType: Literal["cash", "card", "transfer", "debt"]
     paymentSplit: Optional[PaymentSplit] = None
     status: Literal["open", "preparing", "ready", "completed", "debt", "cancelled"]
@@ -289,6 +345,7 @@ class WaiterUser(BaseModel):
     phone: Optional[str] = None
     role: Optional[str] = None
     venueId: Optional[int] = None
+    salary: Optional[float] = None
     createdAt: datetime
 
 
@@ -298,6 +355,7 @@ class CreateWaiterInput(BaseModel):
     name: Optional[str] = None
     phone: Optional[str] = None
     role: Optional[Literal["admin", "kassir", "waiter", "oshpaz", "dastavkachi", "shop_admin", "shop_kassir", "warehouse_manager", "warehouse_delivery", "shop_worker"]] = "waiter"
+    salary: Optional[float] = None
 
 
 class UpdateWaiterInput(BaseModel):
@@ -306,6 +364,7 @@ class UpdateWaiterInput(BaseModel):
     name: Optional[str] = None
     phone: Optional[str] = None
     role: Optional[Literal["admin", "kassir", "waiter", "oshpaz", "dastavkachi", "shop_admin", "shop_kassir", "warehouse_manager", "warehouse_delivery", "shop_worker"]] = None
+    salary: Optional[float] = None
 
 
 class CreateOpenOrderItemInput(BaseModel):
@@ -440,6 +499,105 @@ class Debt(BaseModel):
 
 class DebtPayInput(BaseModel):
     amount: float
+    method: Optional[Literal["cash", "card", "transfer"]] = None
+
+
+class CustomerDebtPayInput(BaseModel):
+    amount: float
+    method: Literal["cash", "card", "transfer"]
+
+
+class CustomerDebtPayResult(BaseModel):
+    paid: float
+    remaining: float
+
+
+class DebtPayment(BaseModel):
+    id: int
+    customerId: int
+    customerName: str
+    customerPhone: Optional[str] = None
+    amount: float
+    method: Literal["cash", "card", "transfer"]
+    userId: Optional[int] = None
+    userName: Optional[str] = None
+    createdAt: datetime
+
+
+class DebtMethodTotals(BaseModel):
+    total: float = 0
+    cash: float = 0
+    card: float = 0
+    transfer: float = 0
+
+
+class DebtCollector(DebtMethodTotals):
+    userId: Optional[int] = None
+    userName: Optional[str] = None
+    count: int
+
+
+class DebtCollections(DebtMethodTotals):
+    count: int
+    collectors: list[DebtCollector]
+    payments: list[DebtPayment]
+
+
+class ProfitTotals(BaseModel):
+    revenue: float
+    cost: float
+    expenses: float
+    profit: float
+    salesCount: int
+    exact: dict[str, str]  # shu summalar to'liq kasri bilan
+
+
+class ProfitPoint(ProfitTotals):
+    date: str  # davr boshi, YYYY-MM-DD
+
+
+class ProfitSeries(BaseModel):
+    totals: ProfitTotals
+    points: list[ProfitPoint]
+
+
+class ProfitReport(BaseModel):
+    today: ProfitTotals
+    daily: ProfitSeries    # tanlangan oyning kunlari
+    monthly: ProfitSeries  # tanlangan yilning oylari
+    yearly: ProfitSeries   # so'nggi 5 yil
+    missingCost: list[str]  # sotilgan, lekin tannarxi kiritilmagan mahsulotlar
+
+
+class DashboardMetric(BaseModel):
+    total: Optional[float]
+    today: Optional[float]
+    totalExact: Optional[str] = None
+    todayExact: Optional[str] = None
+    values: list[Optional[float]]  # har bir davr (kun yoki oy) uchun; None = ma'lumot yo'q
+
+
+class DashboardTopItem(BaseModel):
+    id: Optional[int] = None
+    name: str
+    total: float
+    totalExact: Optional[str] = None
+    quantity: Optional[float] = None
+    unit: Optional[str] = None
+    count: Optional[int] = None
+    remaining: Optional[float] = None
+    values: list[float]
+
+
+class RetailDashboardData(BaseModel):
+    buckets: list[str]
+    metrics: dict[str, DashboardMetric]
+    remainingDebt: float
+    debtorsCount: int
+    topProducts: list[DashboardTopItem]
+    topCashiers: list[DashboardTopItem]
+    topDebtors: list[DashboardTopItem]
+    topProfit: Optional[list[DashboardTopItem]] = None  # faqat admin uchun
 
 
 class SalesReportMonth(BaseModel):
@@ -460,7 +618,8 @@ class SalesReport(BaseModel):
 class TopProduct(BaseModel):
     productId: int
     productName: str
-    totalSold: int
+    totalSold: float
+    unit: Optional[str] = None
     revenue: float
 
 
@@ -666,6 +825,9 @@ class FinanceSummary(BaseModel):
     totalRevenue: float
     totalExpenses: float
     netProfit: float
+    totalRevenueExact: str
+    totalExpensesExact: str
+    netProfitExact: str
     periodLabel: str
 
 
@@ -911,7 +1073,8 @@ class SupplierBase(BaseModel):
 
 
 class SupplierInput(SupplierBase):
-    pass
+    # Ta'minotchi telefon raqami va shu parol bilan o'z kabinetiga kiradi
+    password: Optional[str] = None
 
 
 class SupplierUpdate(BaseModel):
@@ -921,12 +1084,16 @@ class SupplierUpdate(BaseModel):
     address: Optional[str] = None
     notes: Optional[str] = None
     isActive: Optional[bool] = None
+    password: Optional[str] = None
 
 
 class SupplierSchema(SupplierBase):
     id: int
     venueId: int
     isActive: bool
+    hasLogin: bool = False
+    # Akkaunt boshqa do'konlar bilan umumiy: parolini faqat ta'minotchining o'zi almashtiradi
+    sharedLogin: bool = False
     createdAt: datetime
 
 
@@ -942,30 +1109,69 @@ class PriceHistorySchema(BaseModel):
 
 
 class SupplierOrderItemInput(BaseModel):
-    inventoryItemId: int
-    quantity: float
-    unitPrice: float
+    productId: int
+    quantity: float = Field(gt=0)
+    unitPrice: float = Field(ge=0)
 
 
 class SupplierOrderItemSchema(BaseModel):
     id: int
-    inventoryItemId: int
-    inventoryItemName: Optional[str] = None
+    productId: Optional[int] = None
+    productName: Optional[str] = None
+    unit: Optional[str] = None
+    unitSize: float = 1
     quantity: float
     unitPrice: float
     total: float
+    barcode: Optional[str] = None
+    expiryDate: Optional[date] = None
 
 
 class SupplierOrderInput(BaseModel):
     supplierId: int
     notes: Optional[str] = None
-    items: List[SupplierOrderItemInput]
+    items: List[SupplierOrderItemInput] = Field(min_length=1)
+
+
+class WaybillItemInput(BaseModel):
+    productId: Optional[int] = None
+    name: str = Field(min_length=1, max_length=300)
+    unit: Optional[str] = Field(default=None, max_length=30)
+    quantity: float = Field(gt=0, lt=1e10)
+    unitPrice: float = Field(ge=0, lt=1e10)
+
+
+class WaybillInput(BaseModel):
+    number: Optional[str] = Field(default=None, max_length=40)
+    docDate: date
+    supplierId: Optional[int] = None
+    fromName: str = Field(min_length=1, max_length=300)
+    toName: str = Field(min_length=1, max_length=300)
+    releasedBy: Optional[str] = Field(default=None, max_length=200)
+    receivedBy: Optional[str] = Field(default=None, max_length=200)
+    items: List[WaybillItemInput] = Field(min_length=1, max_length=200)
+
+
+class WaybillSchema(BaseModel):
+    id: int
+    number: str
+    docDate: date
+    fromName: str
+    toName: str
+    releasedBy: Optional[str] = None
+    receivedBy: Optional[str] = None
+
+
+class WaybillDefaults(BaseModel):
+    number: str
+    toName: str
+    receivedBy: str
 
 
 class SupplierOrderSchema(BaseModel):
     id: int
     venueId: int
-    supplierId: int
+    supplierId: Optional[int] = None
     supplierName: Optional[str] = None
     status: str
     totalAmount: float
@@ -974,10 +1180,121 @@ class SupplierOrderSchema(BaseModel):
     createdBy: Optional[int] = None
     createdAt: datetime
     items: List[SupplierOrderItemSchema] = []
+    waybill: Optional[WaybillSchema] = None
+    fromSupplier: bool = False
+    cancelReason: Optional[str] = None
 
 
 class SupplierOrderStatusUpdate(BaseModel):
     status: Literal["pending", "received", "cancelled"]
+    reason: Optional[str] = Field(default=None, max_length=300)
+
+
+class AcceptItemInput(BaseModel):
+    itemId: int
+    # Bo'sh bo'lsa yangi mahsulot ochiladi
+    productId: Optional[int] = None
+    category: Optional[str] = Field(default=None, max_length=100)
+    price: float = Field(gt=0, lt=1e10)
+    # 1 hujjat birligida nechta mahsulot birligi bor; birlik mos kelsa server o'zi biladi
+    unitSize: Optional[float] = Field(default=None, gt=0, lt=1e6)
+    # Ta'minotchi dona bilan qadoqni adashtirgan bo'lsa, tovar aslida kelgan birlik
+    unit: Optional[str] = Field(default=None, max_length=40)
+
+
+class AcceptWaybillInput(BaseModel):
+    items: List[AcceptItemInput] = Field(min_length=1, max_length=200)
+
+
+class SupplierShop(BaseModel):
+    venueId: int
+    name: str
+    supplierName: str  # hujjatdagi "Kimdan"
+    type: Optional[str] = None
+    logoUrl: Optional[str] = None
+    address: Optional[str] = None
+    # Viloyat, tuman, mahalla
+    area: Optional[str] = None
+    phone: Optional[str] = None
+    telegram: Optional[str] = None
+    instagram: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+
+
+class SupplierStats(BaseModel):
+    """Yuk xatlari yig'indisi. Summalar aniq o'nlik matn; sent = accepted + pending + rejected."""
+    sentCount: int = 0
+    acceptedCount: int = 0
+    pendingCount: int = 0
+    rejectedCount: int = 0
+    # Ta'minotchi o'zi qaytarib olganlari: boshqa hech bir ko'rsatkichga kirmaydi
+    withdrawnCount: int = 0
+    sent: str = "0"
+    accepted: str = "0"
+    pending: str = "0"
+    rejected: str = "0"
+    # Shu davrda yuk xati yuborilgan do'konlar
+    shops: int = 0
+
+
+class SupplierPoint(SupplierStats):
+    date: str  # yil hisobotida YYYY-MM, oy hisobotida YYYY-MM-DD
+
+
+class SupplierShopStats(SupplierStats):
+    venueId: int
+    name: str
+
+
+class SupplierProductStats(BaseModel):
+    name: str
+    unit: Optional[str] = None
+    quantity: str
+    total: str
+
+
+class SupplierReport(BaseModel):
+    totals: SupplierStats
+    points: List[SupplierPoint]
+    byShop: List[SupplierShopStats]
+    # Faqat do'kon qabul qilganlari, summasi bo'yicha
+    products: List[SupplierProductStats]
+    firstYear: int
+
+
+class SupplierSent(BaseModel):
+    unit: Optional[str] = None
+    unitPrice: float
+    quantity: float
+    docDate: Optional[date] = None
+
+
+class SupplierGoods(BaseModel):
+    name: str
+    unit: Optional[str] = None
+    packUnit: Optional[str] = None
+    packSize: float = 1
+    barcode: Optional[str] = None
+    # Do'konning mahsulotlar ro'yxatida bor
+    inShop: bool = False
+    # Ta'minotchining o'zi avval yuborganlari, oxirgisi oldinda
+    sent: List[SupplierSent] = []
+
+
+class SupplierWaybillItemInput(BaseModel):
+    name: str = Field(min_length=1, max_length=300)
+    unit: str = Field(min_length=1, max_length=30)
+    quantity: float = Field(gt=0, lt=1e10)
+    unitPrice: float = Field(gt=0, lt=1e10)
+    barcode: Optional[str] = Field(default=None, max_length=100)
+    expiryDate: Optional[date] = None
+
+
+class SupplierWaybillInput(BaseModel):
+    docDate: date
+    releasedBy: Optional[str] = Field(default=None, max_length=200)
+    items: List[SupplierWaybillItemInput] = Field(min_length=1, max_length=200)
 
 
 class InventoryBatchSchema(BaseModel):
@@ -995,134 +1312,231 @@ class InventoryBatchSchema(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Retail Sale Schemas
+
+class RetailSaleItemInput(BaseModel):
+    productId: int
+    productName: str
+    quantity: float = Field(ge=0)
+    unitPrice: float
+    discountPct: float = 0
+
+class RetailSaleInput(BaseModel):
+    items: List[RetailSaleItemInput]
+    customerId: Optional[int] = None
+    paymentType: str = "cash"
+    discountAmount: float = 0
+    cashAmount: float = 0
+    cardAmount: float = 0
+    transferAmount: float = 0
+    debtAmount: float = 0
+    debtCustomerName: Optional[str] = None
+    debtCustomerPhone: Optional[str] = None
+    promoCode: Optional[str] = None
+    notes: Optional[str] = None
+
+class RetailSaleItem(BaseModel):
+    id: int
+    productId: int
+    productName: str
+    quantity: float
+    unitPrice: float
+    discountPct: float = 0
+    total: float
+
+class RetailSale(BaseModel):
+    id: int
+    venueId: int
+    cashierId: Optional[int] = None
+    cashierName: Optional[str] = None
+    customerId: Optional[int] = None
+    customerName: Optional[str] = None
+    totalAmount: float
+    discountAmount: float = 0
+    promoCode: Optional[str] = None
+    paymentType: str
+    status: str
+    cashAmount: float = 0
+    cardAmount: float = 0
+    transferAmount: float = 0
+    debtAmount: float = 0
+    debtCustomerName: Optional[str] = None
+    debtCustomerPhone: Optional[str] = None
+    notes: Optional[str] = None
+    items: List[RetailSaleItem] = []
+    createdAt: datetime
+
+# ---------------------------------------------------------------------------
 # AI Analytics Schemas
 # ---------------------------------------------------------------------------
 
-class AiForecastDay(BaseModel):
-    date: str
-    predictedTotal: float
-    predictedCount: int
+class VenueAdminInfo(BaseModel):
+    name: str
+    username: str
+    phone: Optional[str] = None
 
 
-class AiSalesForecast(BaseModel):
-    historicalDays: int
-    avgDailySales: float
-    avgDailyOrders: float
-    weekGrowthPct: float
-    trend: Literal["up", "down", "stable"]
-    nextWeekForecast: float
-    forecast: List[AiForecastDay]
-    history: List[Dict[str, Any]]
+class VenueDetail(BaseModel):
+    id: int
+    name: str
+    vertical: str
+    type: str
+    logoUrl: Optional[str] = None
+    address: Optional[str] = None
+    phone: Optional[str] = None
+    email: Optional[str] = None
+    instagram: Optional[str] = None
+    telegram: Optional[str] = None
+    facebook: Optional[str] = None
+    inn: Optional[str] = None
+    region: Optional[str] = None
+    district: Optional[str] = None
+    mahalla: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    telegramBotConnected: bool = False  # tokenning o'zi maxfiy, qaytarilmaydi
+    admins: list[VenueAdminInfo] = []
+    createdAt: datetime
 
 
-class AiSmartReport(BaseModel):
-    period: Literal["daily", "weekly", "monthly"]
-    label: str
-    totalRevenue: float
-    orderCount: int
-    avgCheck: float
-    paymentBreakdown: Dict[str, float]
-    topProducts: List[Dict[str, Any]]
-    bottomProducts: List[Dict[str, Any]]
-    recommendations: List[str]
+class PromoCodeOut(BaseModel):
+    id: int
+    code: str
+    discountPercent: float
+    discountAmount: float
+    minOrder: float
+    maxUses: int
+    usedCount: int
+    isActive: bool
+    startDate: Optional[str] = None
+    endDate: Optional[str] = None
+    description: Optional[str] = None
+    createdAt: datetime
 
 
-class AiProductPrediction(BaseModel):
-    productId: int
-    productName: str
-    firstHalfQty: float
-    secondHalfQty: float
-    growthPct: float
-    category: Literal["talab_yuqori", "talab_past", "stabil"]
-    prediction: str
-    stockStatus: Optional[str] = None
+class PromoCodeInput(BaseModel):
+    code: str
+    discountPercent: float = 0
+    discountAmount: float = 0
+    minOrder: float = 0
+    maxUses: int = 0
+    startDate: Optional[str] = None
+    endDate: Optional[str] = None
+    description: Optional[str] = None
 
 
-class AiDemandPrediction(BaseModel):
-    analyzedDays: int
-    totalProducts: int
-    highDemandCount: int
-    lowStockCount: int
-    predictions: List[AiProductPrediction]
-    alerts: Dict[str, List[AiProductPrediction]]
+# ---------------------------------------------------------------------------
+# Do'kon mijozlarining onlayn buyurtmalari
 
-
-class AiInventoryItem(BaseModel):
+class PublicShopProduct(BaseModel):
     id: int
     name: str
     category: str
-    unit: str
-    currentQty: float
-    minQty: float
-    optimalMinQty: float
-    monthlyUsage: float
-    dailyUsage: float
-    daysLeft: Optional[int] = None
-    status: Literal["tugagan", "kritik", "ogohlantirish", "yaxshi"]
-    suggestedOrderQty: float
-    expiryDate: Optional[str] = None
-    daysToExpiry: Optional[int] = None
-    expiryAlert: Optional[bool] = None
-
-
-class AiOrderSuggestion(BaseModel):
-    itemId: int
-    name: str
-    unit: str
-    suggestedQty: float
-    reason: str
-
-
-class AiInventoryAnalysis(BaseModel):
-    totalItems: int
-    criticalCount: int
-    orderSuggestionsCount: int
-    recommendations: List[str]
-    items: List[AiInventoryItem]
-    criticalAlerts: List[AiInventoryItem]
-    orderSuggestions: List[AiOrderSuggestion]
-
-
-class AiRecipeIngredient(BaseModel):
-    name: str
-    required: float
-    available: float
-    unit: str
-    sufficient: bool
-    portionsAvailable: Optional[int] = None
-
-
-class AiRecipeSuggestion(BaseModel):
-    productId: int
-    productName: str
-    category: str
+    imageUrl: Optional[str] = None
     price: float
-    canMake: bool
-    maxPortions: int
-    ingredients: List[AiRecipeIngredient]
+    unit: str
+    isScale: bool
+    inStock: bool
+    packUnit: Optional[str] = None
+    packSize: Optional[float] = None
+    packPrice: Optional[float] = None
 
 
-class AiRecipeAnalysis(BaseModel):
-    totalRecipes: int
-    canMakeCount: int
-    cannotMakeCount: int
-    recommendations: List[str]
-    suggestions: List[AiRecipeSuggestion]
+class PublicShop(BaseModel):
+    id: int
+    name: str
+    logoUrl: Optional[str] = None
+    address: Optional[str] = None
+    phone: Optional[str] = None
+    products: List[PublicShopProduct]
 
 
-class AiFeatures(BaseModel):
-    salesForecast: bool = True
-    smartReports: bool = True
-    demandPrediction: bool = True
-    inventoryAi: bool = True
-    recipeAi: bool = True
+class PublicShopOrderItem(BaseModel):
+    productId: int
+    quantity: float = Field(gt=0, lt=1e6)
+    byPack: bool = False
 
 
-class AiDashboard(BaseModel):
-    salesTrend: Literal["up", "down", "stable"]
-    weekGrowthPct: float
-    avgDailySales: float
-    avgDailyOrders: float
-    inventoryCritical: int
-    last7Days: List[Dict[str, Any]]
-    features: AiFeatures
+class PublicShopOrderInput(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    phone: str = Field(max_length=30)
+    address: Optional[str] = Field(default=None, max_length=300)
+    latitude: Optional[float] = Field(default=None, ge=-90, le=90)
+    longitude: Optional[float] = Field(default=None, ge=-180, le=180)
+    deliveryType: Literal["pickup", "delivery"] = "delivery"
+    notes: Optional[str] = Field(default=None, max_length=300)
+    items: List[PublicShopOrderItem] = Field(min_length=1, max_length=100)
+
+
+class PublicShopOrderDone(BaseModel):
+    id: int
+    totalAmount: float
+
+
+class CustomerOrderItem(BaseModel):
+    name: str
+    quantity: float
+    unit: str
+    price: float
+    total: float
+
+
+class CustomerOrder(BaseModel):
+    id: int
+    name: str
+    phone: Optional[str] = None
+    address: Optional[str] = None
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
+    isNew: bool  # do'kondan birinchi marta buyurtma beryapti
+    deliveryType: str
+    notes: Optional[str] = None
+    status: str
+    source: str  # online — mijoz o'zi bergan, phone — xodim yozib olgan
+    courierName: Optional[str] = None
+    totalAmount: float
+    createdAt: datetime
+    items: List[CustomerOrderItem]
+
+
+class StaffOrderItem(PublicShopOrderItem):
+    unitPrice: float = Field(ge=0, lt=1e10)  # tanlangan birlik (dona yoki qadoq) narxi
+
+
+class StaffOrderInput(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    phone: str = Field(max_length=30)
+    address: Optional[str] = Field(default=None, max_length=300)
+    deliveryType: Literal["pickup", "delivery"] = "delivery"
+    notes: Optional[str] = Field(default=None, max_length=300)
+    status: Literal["accepted", "ready"] = "accepted"
+    items: List[StaffOrderItem] = Field(min_length=1, max_length=100)
+
+
+class CustomerOrderStatus(BaseModel):
+    status: Literal["accepted", "ready", "delivering", "delivered", "cancelled"]
+    # Faqat topshirilganda kerak
+    paymentType: Literal["cash", "card", "transfer"] = "cash"
+
+
+class MyDelivery(BaseModel):
+    id: int
+    name: str
+    address: Optional[str] = None
+    totalAmount: float
+    paymentType: str
+    at: datetime
+
+
+class MyIntake(BaseModel):
+    productId: int
+    name: str
+    unit: str
+    quantity: float
+    isNew: bool  # yangi mahsulot kiritilgan; aks holda borining kirimi
+    at: datetime
+
+
+class MyWork(BaseModel):
+    deliveries: List[MyDelivery]
+    added: List[MyIntake]

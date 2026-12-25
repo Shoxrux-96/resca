@@ -1,3 +1,6 @@
+import { Money } from "@/components/money";
+import { exactSum, formatMoney } from "@/lib/money";
+import { useLive } from "@/lib/live";
 import { useState, useEffect, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -9,9 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useTablePagination, TablePagination } from "@/components/table-pagination";
 import { CreditCard, Search, DollarSign, Plus, Building2, CalendarDays, Pencil } from "lucide-react";
 
-function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ").format(n) + " so'm";
-}
+const fmt = formatMoney;
 
 function fmtDate(d: string) {
   return new Date(d).toLocaleDateString("uz-UZ", { day: "2-digit", month: "short", year: "numeric" });
@@ -74,7 +75,7 @@ function StatusBadge({ status }: { status: string }) {
     refunded: "bg-purple-500/10 text-purple-400",
     active: "bg-green-500/10 text-green-400",
     expired: "bg-red-500/10 text-red-400",
-    cancelled: "bg-zinc-500/10 text-zinc-400",
+    cancelled: "bg-zinc-500/10 text-muted-foreground",
     trial: "bg-blue-500/10 text-blue-400",
   };
   const labels: Record<string, string> = {
@@ -82,7 +83,7 @@ function StatusBadge({ status }: { status: string }) {
     active: "Faol", expired: "Muddati o'tgan", cancelled: "Bekor qilingan", trial: "Sinov",
   };
   return (
-    <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${styles[status] || "bg-zinc-500/10 text-zinc-400"}`}>
+    <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${styles[status] || "bg-zinc-500/10 text-muted-foreground"}`}>
       {labels[status] || status}
     </span>
   );
@@ -100,7 +101,8 @@ export default function OwnerPayments() {
 
   const load = () => apiFetch<Payment[]>("/api/payments").then(setPayments);
 
-  useEffect(() => { load().catch(console.error).finally(() => setLoading(false)); }, []);
+  const live = useLive();
+  useEffect(() => { load().catch(console.error).finally(() => setLoading(false)); }, [live]);
 
   const filtered = payments.filter((p) => {
     const q = search.toLowerCase();
@@ -110,7 +112,7 @@ export default function OwnerPayments() {
   });
 
   const { paginated: paged, resetPage, ...pag } = useTablePagination(filtered);
-  const totalAmount = filtered.reduce((sum, p) => sum + p.amount, 0);
+  const totalAmount = exactSum(filtered.map(p => p.amount));
 
   useEffect(() => { resetPage(); }, [search, statusFilter]);
 
@@ -140,7 +142,7 @@ export default function OwnerPayments() {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <Card className="bg-card border-border">
           <CardHeader className="pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">Jami to'lovlar</CardTitle>
@@ -151,7 +153,7 @@ export default function OwnerPayments() {
           <CardHeader className="pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">Umumiy summa</CardTitle>
           </CardHeader>
-          <CardContent><div className="text-lg font-bold text-green-400">{fmt(totalAmount)}</div></CardContent>
+          <CardContent><Money value={totalAmount} size={1.125} className="text-green-400" /></CardContent>
         </Card>
         <Card className="bg-card border-border">
           <CardHeader className="pb-2">
@@ -171,13 +173,13 @@ export default function OwnerPayments() {
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input placeholder="Korxona nomi bo'yicha qidirish..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9 bg-input border-border" />
+          <Input placeholder="Korxona nomi bo'yicha qidirish..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9 bg-input border-input" />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-full sm:w-44 bg-input border-border">
+          <SelectTrigger className="w-full sm:w-44 bg-input border-input">
             <SelectValue placeholder="Holat" />
           </SelectTrigger>
-          <SelectContent className="bg-input border-border">
+          <SelectContent className="bg-input border-input">
             <SelectItem value="all">Barcha holatlar</SelectItem>
             <SelectItem value="paid">To'langan</SelectItem>
             <SelectItem value="pending">Kutilmoqda</SelectItem>
@@ -357,7 +359,7 @@ function PaymentForm({ payment, onSuccess }: { payment: Payment | null; onSucces
           placeholder="Korxona nomini yozing..."
           value={venueQuery}
           onChange={(e) => { setVenueQuery(e.target.value); setSelectedVenue(null); setSubscription(null); }}
-          className="bg-input border-border"
+          className="bg-input border-input"
         />
         {venueQuery && !selectedVenue && filteredVenues.length > 0 && (
           <div ref={dropdownRef} className="absolute z-50 top-full mt-1 w-full bg-card border border-border rounded-lg shadow-lg max-h-48 overflow-y-auto">
@@ -385,15 +387,15 @@ function PaymentForm({ payment, onSuccess }: { payment: Payment | null; onSucces
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
           <Label className="text-foreground">Summa (so'm)</Label>
-          <Input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} required className="bg-input border-border" />
+          <Input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} required className="bg-input border-input" />
         </div>
         <div className="space-y-2">
           <Label className="text-foreground">To'lov sikli</Label>
           <Select value={billingCycle} onValueChange={setBillingCycle}>
-            <SelectTrigger className="bg-input border-border">
+            <SelectTrigger className="bg-input border-input">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent className="bg-input border-border">
+            <SelectContent className="bg-input border-input">
               <SelectItem value="monthly">Oylik</SelectItem>
               <SelectItem value="yearly">Yillik</SelectItem>
             </SelectContent>
@@ -405,10 +407,10 @@ function PaymentForm({ payment, onSuccess }: { payment: Payment | null; onSucces
         <div className="space-y-2">
           <Label className="text-foreground">Holat</Label>
           <Select value={status} onValueChange={setStatus}>
-            <SelectTrigger className="bg-input border-border">
+            <SelectTrigger className="bg-input border-input">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent className="bg-input border-border">
+            <SelectContent className="bg-input border-input">
               <SelectItem value="paid">To'langan</SelectItem>
               <SelectItem value="pending">Kutilmoqda</SelectItem>
               <SelectItem value="failed">Muvaffaqiyatsiz</SelectItem>
@@ -419,10 +421,10 @@ function PaymentForm({ payment, onSuccess }: { payment: Payment | null; onSucces
         <div className="space-y-2">
           <Label className="text-foreground">To'lov usuli</Label>
           <Select value={paymentMethod} onValueChange={setPaymentMethod}>
-            <SelectTrigger className="bg-input border-border">
+            <SelectTrigger className="bg-input border-input">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent className="bg-input border-border">
+            <SelectContent className="bg-input border-input">
               <SelectItem value="cash">Naqd</SelectItem>
               <SelectItem value="card">Karta</SelectItem>
               <SelectItem value="transfer">Pul o'tkazmasi</SelectItem>
@@ -437,7 +439,7 @@ function PaymentForm({ payment, onSuccess }: { payment: Payment | null; onSucces
 
       <div className="space-y-2">
         <Label className="text-foreground">Izoh</Label>
-        <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Qo'shimcha ma'lumot..." className="bg-input border-border" />
+        <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Qo'shimcha ma'lumot..." className="bg-input border-input" />
       </div>
 
       {savingError && (

@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status, Response
+from fastapi import Depends, HTTPException, status, Response
 from sqlalchemy import select, or_, text
 from sqlalchemy.orm import Session, joinedload
 
 from .. import auth, models, schemas
+from ..routing import APIRouter
 from ..db import get_db
 from ..helpers import (
     require_venue_access, order_item_to_open_item,
@@ -165,6 +167,7 @@ async def create_open_order(
         createdAt=order.created_at,
         items=[order_item_to_open_item(i) for i in order.items],
     )
+    db.commit()  # xabar tarqatilguncha qulf ushlab turilmasin
     await ws_broadcast(venueId, "orders", "new_order", result.model_dump(mode="json"))
     await ws_broadcast(venueId, "tables", "table_occupied", {"tableId": order.table_id, "orderId": order.id})
     return result
@@ -413,7 +416,8 @@ async def send_batch_to_kitchen(
     if order.waiter_id:
         w = db.get(models.User, order.waiter_id)
         waiter_name = (w.name or w.username) if w else None
-    batch_items_text = ", ".join(f"{i.product_name} x{i.quantity}" for i in draft_items)
+    batch_items_text = ", ".join(f"{i.product_name} x{i.quantity:g}" for i in draft_items)
+    db.commit()  # xabar tarqatilguncha qulf ushlab turilmasin
     await ws_broadcast(venueId, "kitchen", "new_batch", {
         "orderId": order.id, "batchNumber": next_batch,
         "tableNumber": order.table_number, "items": batch_items_text,
@@ -505,6 +509,7 @@ async def update_batch_status(
         createdAt=order.created_at,
         items=[order_item_to_open_item(i) for i in order.items],
     )
+    db.commit()  # xabar tarqatilguncha qulf ushlab turilmasin
     await ws_broadcast(venueId, "kitchen", "batch_status_changed", {
         "orderId": orderId, "batchNumber": batchNumber, "status": new_status,
     })
@@ -610,7 +615,7 @@ async def storno_order_item(
 
     storno_qty = payload.quantity
     if storno_qty <= 0 or storno_qty > item.quantity:
-        raise HTTPException(status_code=422, detail=f"Storno miqdori 1 dan {item.quantity} gacha bo'lishi kerak")
+        raise HTTPException(status_code=422, detail=f"Storno miqdori 1 dan {item.quantity:g} gacha bo'lishi kerak")
 
     if storno_qty == item.quantity:
         # Butunlay o'chirish
@@ -1027,6 +1032,7 @@ async def pay_open_order(
         pass
 
     pay_result = schemas.PayOpenOrderResult(id=order.id, status=order.status, totalAmount=float(order.total_amount))
+    db.commit()  # xabar tarqatilguncha qulf ushlab turilmasin
     await ws_broadcast(venueId, "orders", "order_paid", {
         "orderId": order.id, "totalAmount": float(order.total_amount),
         "paymentType": order.payment_type, "tableId": order.table_id,
@@ -1426,7 +1432,7 @@ def deduct_inventory_on_sale(db: Session, venue_id: int, order_items: list, reve
                 item_id=direct_item.id,
                 type="out",
                 quantity=qty_sold,
-                note=f"'{product.name}' sotildi ({qty_sold} dona). Qoldiq: {new_qty:.0f} {direct_item.unit}",
+                note=f"'{product.name}' sotildi ({qty_sold:g} dona). Qoldiq: {new_qty:.0f} {direct_item.unit}",
                 created_at=now,
             ))
             continue
@@ -1447,7 +1453,7 @@ def deduct_inventory_on_sale(db: Session, venue_id: int, order_items: list, reve
                     item_id=inv_item.id,
                     type="out",
                     quantity=deduct,
-                    note=f"'{product.name}' ({qty_sold} dona) uchun sarflandi. Qoldiq: {new_qty:.3f} {inv_item.unit}",
+                    note=f"'{product.name}' ({qty_sold:g} dona) uchun sarflandi. Qoldiq: {new_qty:.3f} {inv_item.unit}",
                     created_at=now,
                 ))
 
@@ -1459,7 +1465,7 @@ def order_items_text(items: list) -> str:
         if i >= 5:
             lines.append(f"  …va yana {len(items)-5} ta")
             break
-        lines.append(f"  {i+1}. {item.product_name} × {item.quantity}")
+        lines.append(f"  {i+1}. {item.product_name} × {item.quantity:g}")
     return "\n".join(lines)
 
 

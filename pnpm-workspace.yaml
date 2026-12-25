@@ -36,6 +36,7 @@ minimumReleaseAgeExclude:
 
 packages:
   - artifacts/*
+  - "!artifacts/mobile"  # Expo ilovasi o'z npm bog'liqliklari bilan
   - lib/*
   - lib/integrations/*
   - scripts

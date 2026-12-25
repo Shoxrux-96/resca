@@ -1,3 +1,4 @@
+import { useLive } from "@/lib/live";
 import { useState, useEffect } from "react";
 import { useTablePagination, TablePagination } from "@/components/table-pagination";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,29 +10,13 @@ import { useToast } from "@/hooks/use-toast";
 import {
   TrendingUp, TrendingDown, Search, ArrowRight, Calendar, Package,
 } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 
 function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ").format(Math.round(n)) + " so'm";
+  return new Intl.NumberFormat("uz-UZ", { maximumFractionDigits: 2 }).format(n) + " so'm";
 }
 
-function getToken(): string | null {
-  try {
-    const stored = localStorage.getItem("restoCrm_auth");
-    if (stored) return JSON.parse(stored).token ?? null;
-  } catch {}
-  return null;
-}
 
-async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
-  const token = getToken();
-  const headers: Record<string, string> = { ...(init?.headers as Record<string, string> || {}) };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  if (init?.body && !(init.body instanceof FormData)) headers["Content-Type"] = "application/json";
-  const res = await fetch(url, { ...init, headers });
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || await res.text());
-  if (res.status === 204) return undefined as T;
-  return res.json();
-}
 
 type Product = { id: number; name: string; price: number; category: string };
 type PriceChange = {
@@ -55,12 +40,13 @@ export default function PriceHistory() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [search, setSearch] = useState("");
 
+  const live = useLive();
   useEffect(() => {
     if (!venueId) return;
     apiFetch<Product[]>(`/api/venues/${venueId}/products`)
       .then(setProducts)
       .finally(() => setLoading(false));
-  }, [venueId]);
+  }, [venueId, live]);
 
   useEffect(() => {
     if (selectedProduct === "all" || !selectedProduct) {
@@ -72,7 +58,7 @@ export default function PriceHistory() {
       .then(setHistory)
       .catch(err => toast({ title: "Xato", description: err.message, variant: "destructive" }))
       .finally(() => setHistoryLoading(false));
-  }, [selectedProduct, toast]);
+  }, [selectedProduct, toast, live]);
 
   const filteredProducts = products.filter(p =>
     p.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -155,7 +141,7 @@ export default function PriceHistory() {
                 {histPag.paginated.map(h => {
                   const increased = h.newPrice > h.oldPrice;
                   const diff = h.newPrice - h.oldPrice;
-                  const pct = h.oldPrice > 0 ? Math.round(Math.abs(diff) / h.oldPrice * 100) : 0;
+                  const pct = h.oldPrice > 0 ? Number((Math.abs(diff) / h.oldPrice * 100).toFixed(2)) : 0;
                   return (
                     <div key={h.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/30">
                       <div className="flex items-center gap-3">

@@ -1,14 +1,16 @@
 """Router: Products"""
 from __future__ import annotations
+from decimal import Decimal
 
 
-from fastapi import APIRouter, Depends, HTTPException, status, Response
-from sqlalchemy import select
+from fastapi import Depends, HTTPException, status, Response
+from sqlalchemy import case, delete, func, select
 from sqlalchemy.orm import Session
 
-from .. import auth, models, schemas
+from .. import auth, batches, models, schemas
+from ..routing import APIRouter
 from ..db import get_db
-from ..helpers import require_venue_access, require_admin_or_owner, product_to_schema
+from ..helpers import exact, require_venue_access, require_admin_or_owner, product_to_schema
 
 router = APIRouter(tags=["Products"])
 
@@ -27,7 +29,29 @@ async def list_products(
 ) -> list[schemas.Product]:
     require_venue_access(current_user, venueId)
     products = db.scalars(select(models.Product).where(models.Product.venue_id == venueId)).all()
-    return [product_to_schema(p) for p in products]
+    result = [product_to_schema(p) for p in products]
+    batch = models.ProductBatch
+    # 1 dona narxi 7 xonada kesiladi (3 250 000 / 300): partiya summasi tiyingacha butun chiqsa, qoldiq o'sha summadan olinadi
+    paid = func.round(batch.quantity * batch.unit_cost, 2)
+    left_cost = case((func.abs(batch.quantity * batch.unit_cost - paid) <= batch.quantity * Decimal("0.00000005"),
+                      batch.remaining * paid / batch.quantity), else_=batch.remaining * batch.unit_cost)
+    open_ones = {row.product_id: row for row in db.execute(
+        select(batch.product_id, func.count().label("count"), func.sum(left_cost).label("cost"))
+        .where(batch.venue_id == venueId, batch.remaining > 0).group_by(batch.product_id)
+    )}
+    last_cost = dict(db.execute(
+        select(batch.product_id, batch.unit_cost).distinct(batch.product_id)
+        .where(batch.venue_id == venueId, batch.unit_cost.is_not(None))
+        .order_by(batch.product_id, batch.id.desc())
+    ).tuples().all())
+    for p in result:
+        if row := open_ones.get(p.id):
+            p.batchCount = row.count
+            if row.cost is not None:
+                p.stockCost, p.stockCostExact = float(row.cost), exact(row.cost)
+        if p.id in last_cost:
+            p.lastCostPrice = float(last_cost[p.id])
+    return result
 
 
 @router.post(
@@ -47,6 +71,7 @@ async def create_product(
     require_venue_access(current_user, venueId)
     p = models.Product(
         venue_id=venueId,
+        created_by=current_user.id,
         name=payload.name,
         price=payload.price,
         cost_price=payload.costPrice or 0,
@@ -58,11 +83,27 @@ async def create_product(
         unit=payload.unit or "dona",
         pack_unit=payload.packUnit,
         pack_size=payload.packSize or 1,
+        pack_price=payload.packPrice,
         expiry_date=payload.expiryDate,
+        manufacturer=payload.manufacturer,
+        country=payload.country,
+        production_date=payload.productionDate,
+        lot_number=payload.lotNumber,
+        is_scale=bool(payload.isScale) if payload.isScale is not None else False,
         is_available=bool(payload.isAvailable) if payload.isAvailable is not None else True,
     )
+    retail = batches.is_retail(db, venueId)
+    stock = p.stock
+    if retail:
+        p.stock = None if stock is None else 0
     db.add(p)
     db.flush()
+    if retail and stock is not None:
+        if not p.is_scale:
+            batches.require_whole(p.name, p.unit, stock)
+        batches.edit(db, p, {"stock": stock})
+        for first in batches.open_batches(db, p):
+            first.lot_number, first.expiry_date = p.lot_number, p.expiry_date
     db.refresh(p)
     return product_to_schema(p)
 
@@ -96,9 +137,22 @@ async def update_product(
         patch["pack_unit"] = patch.pop("packUnit")
     if "packSize" in patch:
         patch["pack_size"] = patch.pop("packSize")
+    if "packPrice" in patch:
+        patch["pack_price"] = patch.pop("packPrice")
     if "expiryDate" in patch:
         patch["expiry_date"] = patch.pop("expiryDate")
+    if "productionDate" in patch:
+        patch["production_date"] = patch.pop("productionDate")
+    if "lotNumber" in patch:
+        patch["lot_number"] = patch.pop("lotNumber")
+    if "isScale" in patch:
+        patch["is_scale"] = patch.pop("isScale")
     old_price = float(p.price)
+    if {"stock", "cost_price"} & patch.keys() and batches.is_retail(db, venueId):
+        batches.lock_product(db, p.id)
+        if "stock" in patch and not patch.get("is_scale", p.is_scale):
+            batches.require_whole(p.name, patch.get("unit") or p.unit, patch["stock"])
+        batches.edit(db, p, {k: patch.pop(k) for k in ("stock", "cost_price") if k in patch})
     for k, val in patch.items():
         setattr(p, k, val)
     if "price" in patch and float(patch["price"]) != old_price:
@@ -131,6 +185,9 @@ async def delete_product(
     p = db.get(models.Product, id)
     if not p or p.venue_id != venueId:
         return Response(status_code=status.HTTP_204_NO_CONTENT)
+    # Mahsulotga bog'langan yozuvlar o'chirishga to'sqinlik qiladi; sotuvlar tarixi saqlanadi
+    db.execute(delete(models.PriceHistory).where(models.PriceHistory.product_id == p.id))
+    db.execute(delete(models.ProductRecipe).where(models.ProductRecipe.product_id == p.id))
     db.delete(p)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
