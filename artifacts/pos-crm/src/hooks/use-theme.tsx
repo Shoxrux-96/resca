@@ -1,4 +1,5 @@
 import { useState, useEffect, createContext, useContext, useCallback } from "react";
+import { tr } from "@/lib/i18n";
 
 type Theme = "dark" | "light";
 

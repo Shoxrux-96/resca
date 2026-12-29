@@ -1,395 +1,220 @@
-import { useState } from "react";
-import { useAuth } from "@/hooks/use-auth";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button } from "@/components/ui/button";
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Bike, Check, ChefHat, MapPin, Navigation, Package, Phone, Printer, ShoppingBag, Truck, X, type LucideIcon } from "lucide-react";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import { PaymentDialog, type PaymentType } from "@/components/payment-dialog";
+import { ShopLink } from "@/components/shop-link";
+import { TablePagination, useTablePagination } from "@/components/table-pagination";
 import { Badge } from "@/components/ui/badge";
-import { useTablePagination, TablePagination } from "@/components/table-pagination";
-import { Phone, MapPin, Clock, Package, Check, X, ChefHat, Truck, Bike, ShoppingBag, Eye } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useAuth } from "@/hooks/use-auth";
+import { useOnlineOrders, type OnlineOrder } from "@/hooks/use-online-orders";
 import { useToast } from "@/hooks/use-toast";
+import { apiFetch } from "@/lib/api";
+import { formatMoney, roundTiyin } from "@/lib/money";
+import { tr } from "@/lib/i18n";
 
-type OnlineOrder = {
-  id: number;
-  venueId: number;
-  customerName: string;
-  customerPhone: string | null;
-  customerAddress: string | null;
-  telegramUserId: string | null;
-  items: { productId: number; name: string; quantity: number; price: number; imageUrl: string | null }[];
-  totalAmount: number;
-  status: "new" | "accepted" | "preparing" | "ready" | "delivering" | "delivered" | "cancelled";
-  notes: string | null;
-  deliveryType: "pickup" | "delivery";
-  acceptedBy: number | null;
-  acceptedByName: string | null;
-  courierId: number | null;
-  courierName: string | null;
-  createdAt: string;
-  updatedAt: string;
+type Status = OnlineOrder["status"];
+const STATUS: Record<Status, { label: string; color: string; icon: LucideIcon }> = {
+  new: { label: tr("Yangi"), color: "bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30", icon: Package },
+  accepted: { label: tr("Qabul qilindi"), color: "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30", icon: Check },
+  preparing: { label: tr("Tayyorlanmoqda"), color: "bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/30", icon: ChefHat },
+  ready: { label: tr("Tayyor"), color: "bg-green-500/15 text-green-700 dark:text-green-400 border-green-500/30", icon: Check },
+  delivering: { label: tr("Yetkazilmoqda"), color: "bg-purple-500/15 text-purple-700 dark:text-purple-400 border-purple-500/30", icon: Bike },
+  delivered: { label: tr("Topshirildi"), color: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30", icon: Check },
+  cancelled: { label: tr("Bekor qilindi"), color: "bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30", icon: X },
 };
-
-const STATUS_META: Record<string, { label: string; color: string; icon: any }> = {
-  new: { label: "Yangi", color: "bg-blue-500/20 text-blue-500 border-blue-500/30", icon: Package },
-  accepted: { label: "Qabul qilindi", color: "bg-amber-500/20 text-amber-500 border-amber-500/30", icon: Check },
-  preparing: { label: "Tayyorlanmoqda", color: "bg-orange-500/20 text-orange-500 border-orange-500/30", icon: ChefHat },
-  ready: { label: "Tayyor", color: "bg-green-500/20 text-green-500 border-green-500/30", icon: Check },
-  delivering: { label: "Yetkazilmoqda", color: "bg-purple-500/20 text-purple-500 border-purple-500/30", icon: Bike },
-  delivered: { label: "Yetkazildi", color: "bg-emerald-500/20 text-emerald-500 border-emerald-500/30", icon: Check },
-  cancelled: { label: "Bekor", color: "bg-red-500/20 text-red-500 border-red-500/30", icon: X },
+const ACTION: Partial<Record<Status, string>> = {
+  accepted: tr("Qabul qilish"), preparing: tr("Oshxonaga yuborish"), ready: tr("Tayyor bo'ldi"), delivering: tr("Yetkazishga olish"), delivered: tr("Topshirildi"), cancelled: tr("Bekor qilish"),
 };
+const isOpen = (o: OnlineOrder) => o.status !== "delivered" && o.status !== "cancelled";
+const when = (iso: string) => new Date(iso).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ", { maximumFractionDigits: 0 }).format(n);
+/** Serverdagi CHANGES (online_orders.py) va ilovadagi nextStatuses bilan bir xil bo'lsin; ruxsatni baribir server tekshiradi. */
+function nextStatuses(o: OnlineOrder, role?: string): Status[] {
+  const boss = role === "admin", desk = boss || role === "kassir", front = desk || role === "dastavkachi";
+  if (o.status === "preparing") return [...(desk || role === "oshpaz" ? ["ready" as const] : []), ...(boss ? ["cancelled" as const] : [])];
+  if (!front || !isOpen(o)) return [];
+  const next: Status = o.status === "new" ? "accepted" : o.status === "accepted" ? "preparing" : o.status === "ready" && o.deliveryType === "delivery" ? "delivering" : "delivered";
+  return [next, ...(boss || o.status === "new" ? ["cancelled" as const] : [])];
 }
 
-function timeAgo(iso: string) {
-  return new Date(iso).toLocaleString("uz-UZ", {
-    day: "2-digit", month: "2-digit", year: "numeric",
-    hour: "2-digit", minute: "2-digit", hour12: false,
+/** Kafening onlayn buyurtmalari. `delivery` bo'lsa faqat yetkaziladiganlari, xaritasi bilan. */
+export default function OnlineOrdersPage({ delivery = false }: { delivery?: boolean }) {
+  const { user } = useAuth(), venueId = user?.venueId ?? 0, role = user?.role as string | undefined;
+  const qc = useQueryClient(), { toast } = useToast();
+  const { orders: all, off, isLoading, error } = useOnlineOrders();
+  const [filter, setFilter] = useState<Status | "open">("open");
+  const [paying, setPaying] = useState<OnlineOrder | null>(null);
+  const [receipt, setReceipt] = useState<OnlineOrder | null>(null);
+  const [onMap, setOnMap] = useState<number | null>(null);
+
+  const orders = delivery ? all.filter(o => o.deliveryType === "delivery") : all;
+  const shown = orders.filter(o => (filter === "open" ? isOpen(o) : o.status === filter));
+  const { paginated, ...pages } = useTablePagination(shown);
+  const located = (delivery && (shown.find(o => o.id === onMap) ?? shown.find(o => o.latitude != null))) || undefined;
+
+  const update = useMutation({
+    mutationFn: ({ id, status, paymentType }: { id: number; status: Status; paymentType?: PaymentType }) =>
+      apiFetch(`/api/venues/${venueId}/online-orders/${id}/status`, { method: "PATCH", body: JSON.stringify({ status, paymentType }) }),
+    onSuccess: () => toast({ title: tr("Holat yangilandi") }),
+    onError: (e: Error) => toast({ title: tr("Xatolik"), description: e.message, variant: "destructive" }),
+    onSettled: () => { setPaying(null); qc.invalidateQueries({ queryKey: ["online-orders", venueId] }); },
   });
-}
-
-export default function OnlineOrdersPage() {
-  const { user, token } = useAuth();
-  const venueId = user?.venueId ?? 0;
-  const role = user?.role;
-  const qc = useQueryClient();
-  const { toast } = useToast();
-  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
-
-  const [filter, setFilter] = useState<string>("new");
-  const [receiptOrder, setReceiptOrder] = useState<OnlineOrder | null>(null);
-
-  const { data: orders = [], isLoading } = useQuery<OnlineOrder[]>({
-    queryKey: ["online-orders", venueId, filter],
-    enabled: !!venueId && !!token,
-    refetchInterval: 5_000,
-    queryFn: async () => {
-      const url = filter === "all"
-        ? `/api/venues/${venueId}/online-orders`
-        : `/api/venues/${venueId}/online-orders?status_filter=${filter}`;
-      const r = await fetch(url, { headers });
-      if (!r.ok) return [];
-      return r.json();
-    },
-  });
-
-  const updateStatus = useMutation({
-    mutationFn: async ({ id, status }: { id: number; status: string }) => {
-      const r = await fetch(`/api/venues/${venueId}/online-orders/${id}/status`, {
-        method: "PATCH", headers, body: JSON.stringify({ status }),
-      });
-      if (!r.ok) throw new Error("Failed");
-      return r.json();
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["online-orders", venueId] });
-      toast({ title: "Holat yangilandi" });
-    },
-    onError: () => toast({ title: "Xatolik", variant: "destructive" }),
-  });
-
-  // Role-based actions
-  function getActions(o: OnlineOrder) {
-    const actions: { label: string; status: string; color: string }[] = [];
-    if (o.status === "cancelled" || o.status === "delivered") return actions;
-
-    if (role === "dastavkachi" || role === "admin" || role === "owner") {
-      if (o.status === "new") {
-        actions.push({ label: "Qabul qilish", status: "accepted", color: "bg-primary hover:bg-primary/90" });
-        actions.push({ label: "Bekor qilish", status: "cancelled", color: "bg-red-600 text-white hover:bg-red-700" });
-      }
-      if (o.status === "accepted") {
-        actions.push({ label: "Oshxonaga yuborish", status: "preparing", color: "bg-primary hover:bg-amber-700" });
-      }
-      if (o.status === "ready" && o.deliveryType === "delivery") {
-        actions.push({ label: "Yetkazishga olish", status: "delivering", color: "bg-purple-600 hover:bg-purple-700" });
-      }
-      if (o.status === "delivering") {
-        actions.push({ label: "Yetkazildi", status: "delivered", color: "bg-success text-success-foreground" });
-      }
-      if (o.status === "ready" && o.deliveryType === "pickup") {
-        actions.push({ label: "Berildi", status: "delivered", color: "bg-success text-success-foreground" });
-      }
-    }
-
-    if (role === "oshpaz" || role === "admin" || role === "owner") {
-      if (o.status === "preparing") {
-        actions.push({ label: "Tayyor", status: "ready", color: "bg-success text-success-foreground" });
-      }
-    }
-
-    return actions;
-  }
-
-  const { paginated: paginatedOrders, ...ordersPag } = useTablePagination(orders);
-
-  const counts = {
-    all: orders.length,
-    new: orders.filter((o) => o.status === "new").length,
-    accepted: orders.filter((o) => o.status === "accepted").length,
-    preparing: orders.filter((o) => o.status === "preparing").length,
-    ready: orders.filter((o) => o.status === "ready").length,
-    delivering: orders.filter((o) => o.status === "delivering").length,
+  const act = (o: OnlineOrder, status: Status) => {
+    if (status === "delivered") setPaying(o); // avval pul qanday olingani so'raladi
+    else if (status !== "cancelled" || window.confirm(tr("#{0} buyurtma bekor qilinsinmi?", o.id))) update.mutate({ id: o.id, status });
   };
 
-  const tabs = [
-    { value: "all", label: "Barchasi", count: counts.all },
-    { value: "new", label: "Yangi", count: counts.new },
-    { value: "accepted", label: "Qabul qilingan", count: counts.accepted },
-    { value: "preparing", label: "Tayyorlanmoqda", count: counts.preparing },
-    { value: "ready", label: "Tayyor", count: counts.ready },
-    { value: "delivering", label: "Yetkazilmoqda", count: counts.delivering },
-  ];
-
   return (
-    <div className="max-w-5xl mx-auto space-y-4">
+    <div className="space-y-4">
       <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-foreground">Onlayn buyurtmalar</h1>
-        <p className="text-muted-foreground text-sm mt-1">Telegram WebApp orqali kelgan buyurtmalar</p>
+        <h1 className="text-xl font-bold text-foreground sm:text-2xl">{delivery ? tr("Yetkazib berish") : tr("Onlayn buyurtmalar")}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{delivery ? tr("Mijozning manziliga olib boriladigan buyurtmalar") : tr("Mijozlar botda yoki sayt sahifasida bergan buyurtmalar")}</p>
       </div>
 
-      {/* Tabs */}
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
-        {tabs.map((t) => (
-          <button
-            key={t.value}
-            onClick={() => setFilter(t.value)}
-            className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-              filter === t.value ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {t.label} {t.count > 0 && <span className="ml-1 opacity-80">({t.count})</span>}
-          </button>
-        ))}
-      </div>
+      {(role === "admin" || role === "kassir") && !!venueId && (off || !delivery) && <ShopLink venueId={venueId} isAdmin={role === "admin"} cafe />}
 
-      {/* Content */}
-      {isLoading ? (
-        <p className="text-center text-muted-foreground py-12">Yuklanmoqda...</p>
-      ) : orders.length === 0 ? (
-        <div className="border border-dashed border-border rounded-2xl p-12 text-center text-muted-foreground">
-          <ShoppingBag className="h-12 w-12 mx-auto mb-3 opacity-30" />
-          <p className="font-medium">Onlayn buyurtmalar yo'q</p>
-          <p className="text-sm mt-1">Telegram WebApp orqali buyurtmalar bu yerda paydo bo'ladi</p>
-        </div>
-      ) : filter === "all" ? (
-        /* ───── RECEIPT TABLE ───── */
-        <div className="overflow-x-auto">
-          <table className="w-full text-base table-fixed">
-            <thead>
-              <tr className="border-b border-border/40 text-muted-foreground text-xs uppercase tracking-wider">
-                <th className="text-left py-2.5 px-2 font-medium w-[8%]">#</th>
-                <th className="text-left py-2.5 px-2 font-medium w-[15%]">Mijoz</th>
-                <th className="text-center py-2.5 px-2 font-medium w-[10%] hidden md:table-cell">Chek</th>
-                <th className="text-right py-2.5 px-2 font-medium w-[12%]">Summa</th>
-                <th className="text-center py-2.5 px-2 font-medium w-[12%]">Holat</th>
-                <th className="text-center py-2.5 px-2 font-medium w-[10%] hidden md:table-cell">Yetkazish</th>
-                <th className="text-center py-2.5 px-2 font-medium w-[18%] hidden md:table-cell">Vaqt</th>
-                <th className="text-right py-2.5 px-2 font-medium w-[15%]">Amal</th>
-              </tr>
-            </thead>
-            <tbody>
-              {paginatedOrders.map((o) => {
-                const meta = STATUS_META[o.status];
-                const StatusIcon = meta.icon;
-                const actions = getActions(o);
-                return (
-                  <tr key={o.id} className="border-b border-border/20">
-                    <td className="py-2 px-2 font-bold text-foreground truncate">#{o.id}</td>
-                    <td className="py-2 px-2 truncate">
-                      <p className="font-medium text-foreground truncate">{o.customerName}</p>
-                      {o.customerPhone && <p className="text-xs text-muted-foreground truncate">{o.customerPhone}</p>}
-                    </td>
-                    <td className="py-2 px-2 text-center hidden md:table-cell">
-                      <button
-                        onClick={() => setReceiptOrder(o)}
-                        className="bg-muted hover:bg-accent text-white text-[11px] font-medium h-7 px-2.5 rounded-md"
-                      >
-                        Chek
-                      </button>
-                    </td>
-                    <td className="py-2 px-2 text-right font-semibold text-foreground whitespace-nowrap truncate">
-                      {fmt(o.totalAmount)} so'm
-                    </td>
-                    <td className="py-2 px-2 text-center">
-                      <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${meta.color.replace('border-', '')}`}>
-                        <StatusIcon className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">{meta.label}</span>
-                      </span>
-                    </td>
-                    <td className="py-2 px-2 text-center text-xs text-muted-foreground truncate hidden md:table-cell">
-                      {o.deliveryType === "delivery" ? "Yetkazish" : "Olib ketish"}
-                    </td>
-                    <td className="py-2 px-2 text-center text-xs text-muted-foreground whitespace-nowrap truncate hidden md:table-cell">
-                      {timeAgo(o.createdAt)}
-                    </td>
-                    <td className="py-2 px-2 text-right">
-                      <div className="flex gap-1 justify-end">
-                        {actions.length > 0 && actions.slice(0, 1).map((a) => (
-                          <button
-                            key={a.status}
-                            className={`${a.color} text-white text-[11px] font-medium h-7 px-2.5 rounded-md`}
-                            onClick={() => updateStatus.mutate({ id: o.id, status: a.status })}
-                            disabled={updateStatus.isPending}
-                          >
-                            {a.label}
-                          </button>
-                        ))}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <TablePagination {...ordersPag} />
-        </div>
+      {off ? (
+        <Empty icon={ShoppingBag} title={tr("Onlayn buyurtma qabul qilish o'chirilgan")}
+          text={role === "admin" ? tr("Yuqoridagi tugmani yoqing. Shundan keyin mijozlar havola yoki QR kod orqali buyurtma beradi va u shu yerda chiqadi.") : tr("Uni admin yoqadi")} />
       ) : (
-        /* ───── CARD VIEW ───── */
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {paginatedOrders.map((o) => {
-            const meta = STATUS_META[o.status];
-            const StatusIcon = meta.icon;
-            const actions = getActions(o);
-            return (
-              <div key={o.id} className="bg-card border border-border rounded-2xl overflow-hidden">
-                {/* Header */}
-                <div className="flex items-center justify-between px-4 py-2.5 border-b border-border bg-muted/30">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-foreground">#{o.id}</span>
-                    <Badge variant="outline" className={`text-[10px] ${meta.color}`}>
-                      <StatusIcon className="h-3 w-3 mr-1" />
-                      {meta.label}
-                    </Badge>
-                    <Badge variant="outline" className="text-[10px]">
-                      {o.deliveryType === "delivery" ? <><Bike className="h-3 w-3 mr-1" /> Yetkazib berish</> : <><Package className="h-3 w-3 mr-1" /> Olib ketish</>}
-                    </Badge>
-                  </div>
-                  <span className="text-xs text-muted-foreground">{timeAgo(o.createdAt)}</span>
-                </div>
-
-                {/* Customer */}
-                <div className="px-4 py-2.5 border-b border-border space-y-1">
-                  <p className="font-semibold text-foreground text-sm">{o.customerName}</p>
-                  {o.customerPhone && (
-                    <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-                      <Phone className="h-3 w-3" />
-                      <a href={`tel:${o.customerPhone}`} className="hover:text-primary">{o.customerPhone}</a>
-                    </p>
-                  )}
-                  {o.customerAddress && (
-                    <p className="text-xs text-muted-foreground flex items-start gap-1.5">
-                      <MapPin className="h-3 w-3 mt-0.5 shrink-0" />
-                      <span>{o.customerAddress}</span>
-                    </p>
-                  )}
-                  {o.notes && (
-                    <p className="text-xs text-amber-500 italic">📝 {o.notes}</p>
-                  )}
-                </div>
-
-                {/* Items */}
-                <div className="px-4 py-2.5 space-y-1">
-                  {o.items.map((it, idx) => (
-                    <div key={idx} className="flex items-center justify-between text-sm">
-                      <span className="text-foreground">{it.name} <span className="text-muted-foreground">× {it.quantity}</span></span>
-                      <span className="font-medium text-foreground">{fmt(it.price * it.quantity)} so'm</span>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Total + status info */}
-                <div className="px-4 py-2.5 border-t border-border bg-muted/20 flex items-center justify-between">
-                  <div className="text-xs text-muted-foreground">
-                    {o.acceptedByName && <p>Qabul qildi: <span className="text-foreground">{o.acceptedByName}</span></p>}
-                    {o.courierName && <p>Kuryer: <span className="text-foreground">{o.courierName}</span></p>}
-                  </div>
-                  <p className="font-bold text-foreground">
-                    {fmt(o.totalAmount)} <span className="text-xs font-normal text-muted-foreground">so'm</span>
-                  </p>
-                </div>
-
-                {/* Actions */}
-                {actions.length > 0 && (
-                  <div className="px-4 py-2.5 border-t border-border flex gap-2 flex-wrap">
-                    {actions.map((a) => (
-                      <Button
-                        key={a.status}
-                        size="sm"
-                        className={`${a.color} text-white text-xs h-8`}
-                        onClick={() => updateStatus.mutate({ id: o.id, status: a.status })}
-                        disabled={updateStatus.isPending}
-                      >
-                        {a.label}
-                      </Button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-      {filter !== "all" && orders.length > 0 && <TablePagination {...ordersPag} />}
-
-      {/* ───── RECEIPT MODAL ───── */}
-      {receiptOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setReceiptOrder(null)}>
-          <div
-            className="bg-white text-black w-[320px] max-h-[90vh] overflow-y-auto p-5 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div className="text-center border-b border-black/20 pb-3 mb-3">
-              <h2 className="text-lg font-bold uppercase">Chek #{receiptOrder.id}</h2>
-              <p className="text-xs text-black/60 mt-0.5">{timeAgo(receiptOrder.createdAt)}</p>
-            </div>
-
-            {/* Customer */}
-            <div className="text-xs space-y-0.5 mb-3 pb-3 border-b border-black/20">
-              <p><span className="text-black/60">Mijoz:</span> <span className="font-medium">{receiptOrder.customerName}</span></p>
-              {receiptOrder.customerPhone && (
-                <p><span className="text-black/60">Tel:</span> {receiptOrder.customerPhone}</p>
-              )}
-              {receiptOrder.customerAddress && (
-                <p><span className="text-black/60">Manzil:</span> {receiptOrder.customerAddress}</p>
-              )}
-              <p><span className="text-black/60">Yetkazish:</span> {receiptOrder.deliveryType === "delivery" ? "Yetkazib berish" : "Olib ketish"}</p>
-            </div>
-
-            {/* Items */}
-            <div className="text-xs space-y-1 mb-3 pb-3 border-b border-black/20">
-              {receiptOrder.items.map((it, idx) => (
-                <div key={idx} className="flex justify-between">
-                  <span>{it.name} ×{it.quantity}</span>
-                  <span className="font-medium">{fmt(it.price * it.quantity)} so'm</span>
-                </div>
-              ))}
-            </div>
-
-            {/* Total */}
-            <div className="flex justify-between text-sm font-bold mb-4">
-              <span>JAMI</span>
-              <span>{fmt(receiptOrder.totalAmount)} so'm</span>
-            </div>
-
-            {/* Status */}
-            <div className="text-center text-xs text-black/60 border-t border-black/20 pt-3">
-              {STATUS_META[receiptOrder.status] && (
-                <p>Holat: {STATUS_META[receiptOrder.status].label}</p>
-              )}
-            </div>
-
-            {/* Close */}
-            <button
-              onClick={() => setReceiptOrder(null)}
-              className="mt-4 w-full py-2 text-xs font-medium bg-black/5 hover:bg-black/10 rounded"
-            >
-              Yopish
-            </button>
+        <>
+          <div className="flex flex-wrap gap-1.5" role="tablist">
+            {(["open", ...Object.keys(STATUS)] as (Status | "open")[]).map(key => {
+              const count = orders.filter(o => (key === "open" ? isOpen(o) : o.status === key)).length;
+              return (
+                <button key={key} role="tab" aria-selected={filter === key} onClick={() => { setFilter(key); pages.resetPage(); }}
+                  className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${filter === key ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
+                  {key === "open" ? tr("Ochiq") : STATUS[key].label}{count > 0 && <span className="ml-1 opacity-80">({count})</span>}
+                </button>
+              );
+            })}
           </div>
-        </div>
+
+          {error ? <Empty icon={X} title={tr("Buyurtmalar yuklanmadi")} text={(error as Error).message} />
+            : isLoading ? <p className="py-12 text-center text-muted-foreground">{tr("Yuklanmoqda...")}</p>
+            : !shown.length ? <Empty icon={delivery ? Truck : ShoppingBag} title={tr("Buyurtma yo'q")} text={tr("Mijoz buyurtma berishi bilan shu yerda chiqadi")} />
+            : (
+              <div className={delivery ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(280px,380px)]" : ""}>
+                <div className={`grid gap-3 md:grid-cols-2 ${delivery ? "lg:grid-cols-1 2xl:grid-cols-2" : "xl:grid-cols-3"}`}>
+                  {paginated.map(o => {
+                    const { icon: Icon, label, color } = STATUS[o.status];
+                    return (
+                      <article key={o.id} className={`flex flex-col overflow-hidden rounded-2xl border bg-card ${located?.id === o.id ? "border-primary" : "border-border"}`}>
+                        <header className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/30 px-4 py-2.5">
+                          <span className="font-bold text-foreground">#{o.id}</span>
+                          <Badge variant="outline" className={`text-xs ${color}`}><Icon className="mr-1 h-3 w-3" />{label}</Badge>
+                          {!delivery && <Badge variant="outline" className="text-xs">{o.deliveryType === "delivery" ? <><Bike className="mr-1 h-3 w-3" />{tr("Yetkazib berish")}</> : <><Package className="mr-1 h-3 w-3" />{tr("Olib ketish")}</>}</Badge>}
+                          <span className="ml-auto text-xs text-muted-foreground">{when(o.createdAt)}</span>
+                        </header>
+                        <div className="space-y-1 border-b border-border px-4 py-2.5 text-xs text-muted-foreground">
+                          <p className="text-sm font-semibold text-foreground">{o.customerName}{o.telegramUsername && <span className="ml-1.5 text-xs font-normal text-muted-foreground">@{o.telegramUsername}</span>}</p>
+                          {o.customerPhone && <a href={`tel:${o.customerPhone}`} className="flex items-center gap-1.5 hover:text-primary"><Phone className="h-3 w-3" />{o.customerPhone}</a>}
+                          {o.customerAddress && <p className="flex items-start gap-1.5"><MapPin className="mt-0.5 h-3 w-3 shrink-0" />{o.customerAddress}</p>}
+                          {o.notes && <p className="text-foreground">{tr("Izoh: {0}", o.notes)}</p>}
+                        </div>
+                        <ul className="flex-1 space-y-1 px-4 py-2.5 text-sm">
+                          {o.items.map((it, i) => (
+                            <li key={i} className="flex justify-between gap-3"><span className="min-w-0 text-foreground">{it.name} <span className="text-muted-foreground">× {it.quantity}</span></span><span className="shrink-0">{formatMoney(roundTiyin(it.price * it.quantity))}</span></li>
+                          ))}
+                        </ul>
+                        <div className="flex items-end justify-between gap-3 border-t border-border bg-muted/20 px-4 py-2.5">
+                          <div className="text-xs text-muted-foreground">
+                            {o.acceptedByName && <p>{tr("Qabul qildi:")} <span className="text-foreground">{o.acceptedByName}</span></p>}
+                            {o.courierName && <p>{tr("Kuryer: {0}", o.courierName)}</p>}
+                          </div>
+                          <p className="shrink-0 font-bold text-foreground">{formatMoney(o.totalAmount)}</p>
+                        </div>
+                        <div className="flex flex-wrap gap-2 border-t border-border px-4 py-2.5">
+                          {nextStatuses(o, role).map(s => <Button key={s} size="sm" variant={s === "cancelled" ? "outline" : "default"} className={s === "cancelled" ? "text-red-500" : ""} disabled={update.isPending} onClick={() => act(o, s)}>{ACTION[s]}</Button>)}
+                          {delivery && o.latitude != null && <Button size="sm" variant="outline" onClick={() => setOnMap(o.id)}><MapPin className="mr-1 h-4 w-4" />{tr("Xarita")}</Button>}
+                          <Button size="sm" variant="ghost" onClick={() => setReceipt(o)}>{tr("Chek")}</Button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+                {delivery && <OrderMap order={located} />}
+              </div>
+            )}
+          {shown.length > 0 && <TablePagination {...pages} />}
+        </>
       )}
+
+      {paying && <PaymentDialog order={paying} busy={update.isPending} onClose={() => setPaying(null)} onPick={paymentType => update.mutate({ id: paying.id, status: "delivered", paymentType })} />}
+      {receipt && <Receipt order={receipt} shop={user?.venueName ?? "resca.uz"} onClose={() => setReceipt(null)} />}
     </div>
+  );
+}
+
+function Empty({ icon: Icon, title, text }: { icon: LucideIcon; title: string; text: string }) {
+  return (
+    <div className="rounded-2xl border border-dashed border-border p-12 text-center text-muted-foreground">
+      <Icon className="mx-auto mb-3 h-12 w-12 opacity-30" />
+      <p className="font-medium text-foreground">{title}</p>
+      <p className="mt-1 text-sm">{text}</p>
+    </div>
+  );
+}
+
+function OrderMap({ order }: { order?: OnlineOrder }) {
+  const box = useRef<HTMLDivElement>(null), lat = order?.latitude, lng = order?.longitude;
+  useEffect(() => {
+    if (!box.current || lat == null || lng == null) return;
+    const map = L.map(box.current).setView([lat, lng], 15);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap" }).addTo(map);
+    L.circleMarker([lat, lng], { radius: 10, color: "#fff", weight: 3, fillColor: "#ff0000", fillOpacity: 1 }).addTo(map);
+    return () => { map.remove(); };
+  }, [lat, lng]);
+  return (
+    <aside className="rounded-xl border border-border bg-card p-3 lg:sticky lg:top-0">
+      <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground"><MapPin className="h-4 w-4 text-primary" />{order ? tr("#{0}, {1}", order.id, order.customerName) : tr("Xarita")}</h3>
+      {lat != null && lng != null ? (
+        <>
+          <div ref={box} className="isolate h-72 overflow-hidden rounded-lg border border-border" />
+          <a href={`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-sm text-primary hover:underline"><Navigation className="h-4 w-4" />{tr("Yo'l ko'rsatish")}</a>
+        </>
+      ) : <div className="flex h-40 items-center justify-center rounded-lg bg-muted px-4 text-center text-xs text-muted-foreground">{tr("Mijoz xaritada joyini belgilamagan")}</div>}
+    </aside>
+  );
+}
+
+function Receipt({ order: o, shop, onClose }: { order: OnlineOrder; shop: string; onClose: () => void }) {
+  const paper = useRef<HTMLDivElement>(null);
+  const print = () => {
+    const w = window.open("", "_blank", "width=380,height=640");
+    if (!w || !paper.current) return;
+    w.document.write(`<title>#${o.id}</title><style>body{font:13px monospace;width:72mm;margin:0 auto;padding:4mm}p{margin:2px 0}[data-row]{display:flex;justify-content:space-between;gap:8px}[data-line]{border-top:1px dashed #000;margin:6px 0}[data-center]{text-align:center}</style>`);
+    w.document.body.innerHTML = paper.current.innerHTML;
+    w.document.close();
+    w.focus();
+    w.print();
+    w.close();
+  };
+  const line = <div data-line className="my-2 border-t border-dashed border-black/40" />;
+  return (
+    <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-xs">
+        <DialogTitle>{tr("Chek #{0}", o.id)}</DialogTitle>
+        <DialogDescription className="sr-only">{o.customerName}</DialogDescription>
+        <div ref={paper} className="rounded-lg bg-white p-4 font-mono text-xs text-black">
+          <p data-center className="text-center text-sm font-bold">{shop}</p>
+          <p data-center className="text-center">{tr("Buyurtma № {0}", o.id)} · {when(o.createdAt)}</p>
+          {line}
+          <p>{tr("Mijoz:")} {o.customerName}</p>
+          {o.customerPhone && <p>{tr("Tel:")} {o.customerPhone}</p>}
+          <p>{o.deliveryType === "delivery" ? `${tr("Manzil:")} ${o.customerAddress || tr("xaritadagi joy")}` : tr("Olib ketish")}</p>
+          {o.notes && <p>{tr("Izoh: {0}", o.notes)}</p>}
+          {line}
+          {o.items.map((it, i) => <p key={i} data-row className="flex justify-between gap-2"><span>{it.name} × {it.quantity}</span><span>{formatMoney(roundTiyin(it.price * it.quantity))}</span></p>)}
+          {line}
+          <p data-row className="flex justify-between gap-2 text-sm font-bold"><b>{tr("JAMI")}</b><b>{formatMoney(o.totalAmount)}</b></p>
+        </div>
+        <Button onClick={print}><Printer className="mr-1.5 h-4 w-4" />{tr("Chop etish")}</Button>
+      </DialogContent>
+    </Dialog>
   );
 }

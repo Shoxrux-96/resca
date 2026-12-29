@@ -1,137 +1,71 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import {
-  useListProducts,
-  useListCustomers,
-  useListTables,
-  useCreateCustomer,
-  useCreateOrder,
-  useListRooms,
-  useListOpenOrders,
-  usePayOpenOrder,
-  getListCustomersQueryKey,
-  getListProductsQueryKey,
-  getListTablesQueryKey,
-  getListRoomsQueryKey,
-  getListOpenOrdersQueryKey,
-  type Product,
-  type Table,
-  type Room,
-  type ActiveOrder,
+  useListProducts, useListCustomers, useListTables, useListRooms, useListOpenOrders,
+  getListCustomersQueryKey, getListProductsQueryKey, getListTablesQueryKey, getListRoomsQueryKey, getListOpenOrdersQueryKey,
+  type Product, type Table, type Room, type ActiveOrder,
 } from "@workspace/api-client-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useVenueSettings } from "@/hooks/use-venue-settings";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { PhoneInput, phoneValid, PHONE_ERROR } from "@/components/phone-input";
-import { Label } from "@/components/ui/label";
-import {
-  Search, Plus, Minus, Trash2, Printer, CheckCircle, ChevronUp, X,
-  Percent, ShoppingBag, UserPlus, DoorOpen, Table2, Shuffle, ClipboardList,
-} from "lucide-react";
+import { localPhone } from "@/components/phone-input";
+import { PaymentFields, usePayment, type Payment } from "@/components/payment-fields";
+import { cartCount, PosCard, PosCategories, PosTabs, POS_GRID, POS_PAGE, WeightInput } from "@/components/pos-card";
+import { ProductPhoto } from "@/components/product-photo";
+import { Search, Plus, Minus, Trash2, Printer, CheckCircle, X, Percent, ShoppingCart, DoorOpen, Table2, ClipboardList, Receipt } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { QRCodeSVG } from "qrcode.react";
 import { formatDateTime24 } from "@/lib/datetime";
+import { apiFetch } from "@/lib/api";
+import { bills, place } from "@/lib/cafe-bills";
+import { findByScan } from "@/lib/scan-code";
+import { BillDialog } from "./bill-dialog";
+import { exactSum, formatMoney, formatNumber, roundTiyin } from "@/lib/money";
+import { tr, trv } from "@/lib/i18n";
 
-type Unit = string;
-const UNITS: { value: string; label: string }[] = [
-  { value: "dona", label: "dona" },
-  { value: "porsiya", label: "porsiya" },
-  { value: "stakan", label: "stakan" },
-  { value: "shisha", label: "shisha" },
-  { value: "quti", label: "quti" },
-  { value: "kg", label: "kg" },
-  { value: "gram", label: "gram" },
-  { value: "litr", label: "litr" },
-  { value: "ml", label: "ml" },
-  { value: "kosa", label: "kosa" },
-  { value: "tarelka", label: "tarelka" },
-  { value: "piyola", label: "piyola" },
-  { value: "lagan", label: "lagan" },
-];
-
-type PayType = "naxt" | "karta" | "qarz" | "aralash";
-
-type SplitPayment = {
-  cash: number;
-  card: number;
-  debt: number;
-};
-
-type CartItem = {
-  product: Product;
-  quantity: number;
-  discount: number;
-  unit: Unit;
-};
+type CartItem = { product: Product; quantity: number; discount: number };
 
 type ReceiptData = {
   orderId: number;
-  venueName: string;
-  venueLogoUrl?: string;
-  items: CartItem[];
+  items: { name: string; quantity: number; price: number; discount: number; total: number }[];
   subtotal: number;
-  totalDiscount: number;
+  discount: number;
+  /** Xizmat haqi, total ichida */
+  service: number;
   total: number;
-  payType: PayType;
-  splitPayment?: SplitPayment;
+  split: { cash: number; card: number; transfer: number; debt: number };
+  /** Mijoz bergan pul va qaytimi */
+  paid: number;
+  change: number;
   customerName?: string;
-  tableNumber?: number;
-  roomName?: string;
+  place: string;
   date: Date;
 };
 
-type TableSelection = {
-  roomId: number | null;
-  roomName: string | null;
-  tableId: number | null;
-  tableNumber: number | null;
-};
+type TableSelection = { roomId: number | null; roomName: string | null; tableId: number | null; tableNumber: number | null };
 
-type TableWithStatus = {
-  id: number;
-  number: number;
-  name?: string | null;
-  capacity?: number | null;
-  isActive: boolean;
-  roomId?: number | null;
-  isOccupied?: boolean;
-  openOrderId?: number | null;
-  openOrderTotal?: number | null;
-};
-
-function itemTotal(item: CartItem) {
-  const base = item.product.price * item.quantity;
-  return base - (base * item.discount) / 100;
-}
-
-function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
-}
+const cartBadge = (c?: CartItem) => c && (c.product.isScale ? "⚖" : c.quantity);
+const itemTotal = (c: CartItem) => roundTiyin((c.product.price * c.quantity * (100 - c.discount)) / 100);
+const percent = (value: string) => Math.min(100, Math.max(0, roundTiyin(Number(value) || 0)));
+const tableText = (t: TableSelection) => (t.tableNumber ? [t.roomName, tr("Stol {0}", t.tableNumber)].filter(Boolean).join(" · ") : "");
+const fmt = formatNumber;
 
 /* ── Thermal Fiscal Receipt ──────────────────────────────── */
-function ThermalReceipt({ data, onClose, showQr, showLogo }: { data: ReceiptData; onClose: () => void; showQr: boolean; showLogo: boolean }) {
+function ThermalReceipt({ data, venueName, logoUrl, cashier, onClose, showQr, showLogo }: { data: ReceiptData; venueName: string; logoUrl?: string; cashier: string; onClose: () => void; showQr: boolean; showLogo: boolean }) {
   const receiptRef = useRef<HTMLDivElement>(null);
   const dateStr = data.date.toLocaleString("uz-UZ", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
   const checkNum = String(data.orderId).padStart(6, "0");
 
   const qrData = JSON.stringify({
     id: data.orderId,
-    venue: data.venueName,
+    venue: venueName,
     total: data.total,
     date: data.date.toISOString().slice(0, 10),
   });
 
-  const payLabel = (type: PayType, split?: SplitPayment) => {
-    if (type === "aralash" && split) {
-      const parts: string[] = [];
-      if (split.cash > 0) parts.push(`Naqd: ${fmt(split.cash)} so'm`);
-      if (split.card > 0) parts.push(`Karta: ${fmt(split.card)} so'm`);
-      if (split.debt > 0) parts.push(`Qarz: ${fmt(split.debt)} so'm`);
-      return parts.join(" / ");
-    }
-    return type === "naxt" ? "Naqd pul" : type === "karta" ? "Bank kartasi" : "Qarzga";
-  };
+  const parts = ([[tr("Naqd pul:"), data.split.cash], [tr("Bank kartasi:"), data.split.card], [tr("O'tkazma:"), data.split.transfer], [tr("Qarz:"), data.split.debt]] as const).filter(([, sum]) => sum > 0);
 
   const handlePrint = () => {
     const win = window.open("", "_blank", "width=400,height=600");
@@ -139,7 +73,7 @@ function ThermalReceipt({ data, onClose, showQr, showLogo }: { data: ReceiptData
     const content = receiptRef.current?.innerHTML ?? "";
     win.document.write(`<!DOCTYPE html><html><head>
       <meta charset="utf-8"/>
-      <title>CHEK #${checkNum}</title>
+      <title>${tr("CHEK #")}${checkNum}</title>
       <style>
         * { margin:0; padding:0; box-sizing:border-box; }
         @page { margin: 0; }
@@ -182,7 +116,7 @@ function ThermalReceipt({ data, onClose, showQr, showLogo }: { data: ReceiptData
         <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
           <div className="flex items-center gap-2">
             <CheckCircle className="h-5 w-5 text-green-600" />
-            <span className="font-semibold text-gray-800 text-sm">Sotuv muvaffaqiyatli!</span>
+            <span className="font-semibold text-gray-800 text-sm">{tr("Sotuv muvaffaqiyatli!")}</span>
           </div>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-700 p-1">
             <X className="h-4 w-4" />
@@ -196,97 +130,76 @@ function ThermalReceipt({ data, onClose, showQr, showLogo }: { data: ReceiptData
             style={{ fontFamily: "'Courier New', monospace", fontSize: "10px", maxWidth: "300px", color: "#000", lineHeight: "1.35" }}
           >
             <div style={{ textAlign: "center", marginBottom: "2px" }}>
-              {showLogo && data.venueLogoUrl && (
+              {showLogo && logoUrl && (
                 <img
-                  src={data.venueLogoUrl}
-                  alt={data.venueName}
+                  src={logoUrl}
+                  alt={venueName}
                   style={{ maxWidth: "80px", maxHeight: "40px", margin: "0 auto 4px", objectFit: "contain" }}
                 />
               )}
               <div style={{ fontWeight: "bold", fontSize: "14px", letterSpacing: "1px" }}>
-                {data.venueName.toUpperCase()}
+                {venueName.toUpperCase()}
               </div>
-              <div style={{ fontSize: "9px", color: "#555" }}>Savdo cheki / Товарный чек</div>
+              <div style={{ fontSize: "9px", color: "#555" }}>{tr("Savdo cheki / Товарный чек")}</div>
             </div>
             <Solid />
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px" }}>
-              <span>CHEK: <b>#{checkNum}</b></span>
+              <span>{tr("CHEK:")}{" "}<b>#{checkNum}</b></span>
               <span>{dateStr}</span>
             </div>
             {data.customerName && (
-              <div style={{ fontSize: "9px" }}>Mijoz: <b>{data.customerName}</b></div>
+              <div style={{ fontSize: "9px" }}>{tr("Mijoz:")}{" "}<b>{data.customerName}</b></div>
             )}
-            {(data.roomName || data.tableNumber) && (
-              <div style={{ fontSize: "9px" }}>
-                Joy: <b>{[data.roomName, data.tableNumber ? `Stol #${data.tableNumber}` : ""].filter(Boolean).join(" · ")}</b>
-              </div>
-            )}
+            {data.place && <div style={{ fontSize: "9px" }}>{tr("Joy:")}{" "}<b>{data.place}</b></div>}
+            <div style={{ fontSize: "9px" }}>{tr("Kassir: {0}", cashier)}</div>
             <Dash />
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px", color: "#555" }}>
-              <span style={{ flex: 1 }}>MAHSULOT</span>
-              <span style={{ width: "70px", textAlign: "right" }}>SUMMA</span>
+              <span style={{ flex: 1 }}>{tr("MAHSULOT")}</span>
+              <span style={{ width: "70px", textAlign: "right" }}>{tr("SUMMA")}</span>
             </div>
             <Dash />
-            {data.items.map((item, i) => {
-              const lineTotal = itemTotal(item);
-              return (
-                <div key={i} style={{ marginBottom: "3px" }}>
-                  <div style={{ fontWeight: "bold", fontSize: "10px" }}>
-                    {i + 1}. {item.product.name}
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px" }}>
-                    <span>
-                      {item.quantity} {item.unit} × {fmt(item.product.price)}
-                      {item.discount > 0 ? ` (-${item.discount}%)` : ""}
-                    </span>
-                    <span style={{ fontWeight: "bold" }}>{fmt(lineTotal)}</span>
-                  </div>
+            {data.items.map((item, i) => (
+              <div key={i} style={{ marginBottom: "3px" }}>
+                <div style={{ fontWeight: "bold", fontSize: "10px" }}>{i + 1}. {item.name}</div>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px" }}>
+                  <span>{fmt(item.quantity)} × {fmt(item.price)}{item.discount > 0 ? ` (-${item.discount}%)` : ""}</span>
+                  <span style={{ fontWeight: "bold" }}>{fmt(item.total)}</span>
                 </div>
-              );
-            })}
+              </div>
+            ))}
             <Dash />
-            {data.totalDiscount > 0 && (
+            {data.discount > 0 && (
               <>
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px" }}>
-                  <span>Jami (chegirmasiz):</span>
-                  <span>{fmt(data.subtotal)} so'm</span>
+                  <span>{tr("Jami (chegirmasiz):")}</span>
+                  <span>{tr("{0} so'm", fmt(data.subtotal))}</span>
                 </div>
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px", color: "#c00" }}>
-                  <span>Chegirma:</span>
-                  <span>-{fmt(data.totalDiscount)} so'm</span>
+                  <span>{tr("Chegirma:")}</span>
+                  <span>{tr("-{0} so'm", fmt(data.discount))}</span>
                 </div>
               </>
             )}
+            {data.service > 0 && (
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px" }}>
+                <span>{tr("Xizmat haqi:")}</span>
+                <span>{tr("{0} so'm", fmt(data.service))}</span>
+              </div>
+            )}
             <Dbl />
             <div style={{ display: "flex", justifyContent: "space-between", fontWeight: "bold", fontSize: "14px" }}>
-              <span>JAMI:</span>
-              <span>{fmt(data.total)} so'm</span>
+              <span>{tr("JAMI:")}</span>
+              <span>{tr("{0} so'm", fmt(data.total))}</span>
             </div>
             <Dbl />
-            {data.payType === "aralash" && data.splitPayment ? (
-              <div style={{ fontSize: "9px", marginTop: "2px" }}>
-                <div style={{ fontWeight: "bold", marginBottom: "1px" }}>To'lov:</div>
-                {data.splitPayment.cash > 0 && (
-                  <div style={{ display: "flex", justifyContent: "space-between" }}>
-                    <span>Naqd pul:</span><span>{fmt(data.splitPayment.cash)} so'm</span>
-                  </div>
-                )}
-                {data.splitPayment.card > 0 && (
-                  <div style={{ display: "flex", justifyContent: "space-between" }}>
-                    <span>Bank kartasi:</span><span>{fmt(data.splitPayment.card)} so'm</span>
-                  </div>
-                )}
-                {data.splitPayment.debt > 0 && (
-                  <div style={{ display: "flex", justifyContent: "space-between", color: "#c00" }}>
-                    <span>Qarz:</span><span>{fmt(data.splitPayment.debt)} so'm</span>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px" }}>
-                <span>To'lov turi:</span>
-                <span style={{ fontWeight: "bold" }}>{payLabel(data.payType)}</span>
-              </div>
+            {parts.map(([label, sum]) => (
+              <div key={label} style={{ display: "flex", justifyContent: "space-between", fontSize: "9px" }}><span>{label}</span><span style={{ fontWeight: "bold" }}>{tr("{0} so'm", fmt(sum))}</span></div>
+            ))}
+            {data.change > 0 && (
+              <>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px" }}><span>{tr("Berildi:")}</span><span>{tr("{0} so'm", fmt(data.paid))}</span></div>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px" }}><span>{tr("Qaytim:")}</span><span>{tr("{0} so'm", fmt(data.change))}</span></div>
+              </>
             )}
             <Dash />
             {showQr && (
@@ -294,15 +207,12 @@ function ThermalReceipt({ data, onClose, showQr, showLogo }: { data: ReceiptData
                 <div style={{ display: "flex", justifyContent: "center", margin: "4px 0" }}>
                   <QRCodeSVG value={qrData} size={72} level="M" />
                 </div>
-                <div style={{ textAlign: "center", fontSize: "8px", color: "#555" }}>Chekni skaner qiling</div>
+                <div style={{ textAlign: "center", fontSize: "8px", color: "#555" }}>{tr("Chekni skaner qiling")}</div>
               </>
             )}
             <Solid />
             <div style={{ textAlign: "center", fontSize: "9px", marginTop: "3px" }}>
-              <div style={{ fontWeight: "bold" }}>✦ XARID UCHUN RAHMAT ✦</div>
-              <div style={{ fontSize: "8px", color: "#777", marginTop: "2px" }}>
-                Ushbu chek fiskal hujjat hisoblanadi
-              </div>
+              <div style={{ fontWeight: "bold" }}>{tr("✦ XARID UCHUN RAHMAT ✦")}</div>
             </div>
           </div>
         </div>
@@ -310,241 +220,13 @@ function ThermalReceipt({ data, onClose, showQr, showLogo }: { data: ReceiptData
         <div className="flex gap-2 p-3 border-t border-gray-200">
           <Button onClick={handlePrint} className="flex-1 text-sm gap-1.5">
             <Printer className="h-3.5 w-3.5" />
-            Chop etish
+            {tr("Chop etish")}
           </Button>
           <Button variant="outline" onClick={onClose} className="flex-1 text-sm">
-            Yopish
+            {tr("Yopish")}
           </Button>
         </div>
       </div>
-    </div>
-  );
-}
-
-/* ── Split Payment Panel ─────────────────────────────────── */
-function SplitPaymentPanel({
-  total, customers, venueId, onConfirm, onCancel, qc,
-}: {
-  total: number;
-  customers: { id: number; name: string; phone?: string | null }[];
-  venueId: number;
-  onConfirm: (split: SplitPayment, customer?: { id?: number; name: string; phone?: string }) => void;
-  onCancel: () => void;
-  qc: ReturnType<typeof useQueryClient>;
-}) {
-  const [cashAmt, setCashAmt] = useState(String(Math.round(total)));
-  const [cardAmt, setCardAmt] = useState("0");
-  const [debtAmt, setDebtAmt] = useState("0");
-  const [debtMode, setDebtMode] = useState<"existing" | "new">("existing");
-  const [selectedCustomerId, setSelectedCustomerId] = useState("");
-  const [newName, setNewName] = useState("");
-  const [newPhone, setNewPhone] = useState("");
-  const createCustomer = useCreateCustomer();
-  const { toast } = useToast();
-
-  const cash = parseFloat(cashAmt) || 0;
-  const card = parseFloat(cardAmt) || 0;
-  const debt = parseFloat(debtAmt) || 0;
-  const entered = cash + card + debt;
-  const remaining = Math.round(total - entered);
-  const hasDebt = debt > 0;
-
-  const autoBalance = (field: "cash" | "card" | "debt", val: number) => {
-    const others = { cash, card, debt, [field]: val };
-    const sumOthers = Object.entries(others).filter(([k]) => k !== field).reduce((s, [, v]) => s + v, 0);
-    return Math.max(0, total - sumOthers);
-  };
-
-  const handleConfirm = async () => {
-    if (Math.abs(cash + card + debt - total) > 1) {
-      toast({ title: `Summa to'g'ri kelmayapti. Farq: ${fmt(Math.abs(remaining))} so'm`, variant: "destructive" });
-      return;
-    }
-    if (hasDebt) {
-      let customer: { id?: number; name: string; phone?: string } | undefined;
-      if (debtMode === "existing") {
-        if (!selectedCustomerId) { toast({ title: "Mijozni tanlang", variant: "destructive" }); return; }
-        const c = customers.find((x) => String(x.id) === selectedCustomerId);
-        customer = { id: c?.id, name: c?.name ?? "", phone: c?.phone ?? "" };
-      } else {
-        if (!newName.trim()) { toast({ title: "Ism kiriting", variant: "destructive" }); return; }
-        if (!phoneValid(newPhone)) { toast({ title: PHONE_ERROR, variant: "destructive" }); return; }
-        try {
-          const newC = await new Promise<{ id: number; name: string; phone?: string | null }>((resolve, reject) => {
-            createCustomer.mutate(
-              { venueId, data: { name: newName.trim(), phone: newPhone.trim() || undefined } },
-              { onSuccess: resolve, onError: reject }
-            );
-          });
-          qc.invalidateQueries({ queryKey: getListCustomersQueryKey(venueId) });
-          customer = { id: newC.id, name: newC.name, phone: newC.phone ?? "" };
-        } catch { toast({ title: "Xatolik", variant: "destructive" }); return; }
-      }
-      onConfirm({ cash, card, debt }, customer);
-    } else {
-      onConfirm({ cash, card, debt });
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-40 flex flex-col justify-end" onClick={onCancel}>
-      <div
-        className="bg-muted border-t border-border rounded-t-2xl shadow-2xl p-5 max-w-lg mx-auto w-full max-h-[90vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-        style={{ animation: "slideUp 0.25s ease-out" }}
-      >
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <Shuffle className="h-5 w-5 text-purple-400" />
-            <h3 className="text-lg font-bold text-foreground">Aralash To'lov</h3>
-          </div>
-          <button onClick={onCancel} className="text-muted-foreground hover:text-foreground"><X className="h-5 w-5" /></button>
-        </div>
-        <div className="bg-muted rounded-xl p-3 flex justify-between items-center mb-4">
-          <span className="text-muted-foreground text-sm">To'lov summasi:</span>
-          <span className="text-xl font-bold text-foreground">{fmt(total)} so'm</span>
-        </div>
-        <div className="space-y-3 mb-4">
-          {[
-            { key: "cash" as const, label: "💵 Naqd pul", color: "text-green-400", val: cashAmt, set: setCashAmt },
-            { key: "card" as const, label: "💳 Bank kartasi", color: "text-blue-400", val: cardAmt, set: setCardAmt },
-            { key: "debt" as const, label: "📝 Qarzga", color: "text-red-400", val: debtAmt, set: setDebtAmt },
-          ].map(({ key, label, color, val, set }) => (
-            <div key={key} className="flex items-center gap-3">
-              <span className={`text-sm font-medium w-28 shrink-0 ${color}`}>{label}</span>
-              <Input type="number" value={val} onChange={(e) => set(e.target.value)} className="bg-input border-input text-foreground" placeholder="0" />
-              <button onClick={() => set(String(Math.round(autoBalance(key, 0))))} className="text-xs text-muted-foreground hover:text-foreground shrink-0 whitespace-nowrap">
-                Avto
-              </button>
-            </div>
-          ))}
-        </div>
-        <div className={`flex justify-between text-sm p-2 rounded-lg mb-4 ${Math.abs(remaining) < 1 ? "bg-green-500/10 text-green-400" : "bg-red-500/10 text-red-400"}`}>
-          <span>{Math.abs(remaining) < 1 ? "✓ Balans to'g'ri" : "Farq:"}</span>
-          {Math.abs(remaining) >= 1 && <span>{remaining > 0 ? `+${fmt(remaining)}` : fmt(remaining)} so'm</span>}
-        </div>
-        {hasDebt && (
-          <div className="border border-red-500/40 rounded-xl p-3 mb-4 space-y-3">
-            <p className="text-sm text-red-400 font-medium">Qarz uchun mijoz tanlang ({fmt(debt)} so'm)</p>
-            <div className="flex gap-2">
-              <button onClick={() => setDebtMode("existing")} className={`flex-1 py-1.5 rounded-lg text-xs font-medium transition-colors ${debtMode === "existing" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>Mavjud</button>
-              <button onClick={() => setDebtMode("new")} className={`flex-1 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center justify-center gap-1 ${debtMode === "new" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}><UserPlus className="h-3 w-3" />Yangi</button>
-            </div>
-            {debtMode === "existing" ? (
-              <select value={selectedCustomerId} onChange={(e) => setSelectedCustomerId(e.target.value)} className="w-full bg-input border border-input text-foreground rounded-lg px-3 py-2 text-sm focus:outline-none">
-                <option value="">— Mijozni tanlang —</option>
-                {customers.map((c) => <option key={c.id} value={String(c.id)}>{c.name} {c.phone ? `(${c.phone})` : ""}</option>)}
-              </select>
-            ) : (
-              <>
-                <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Ism *" className="bg-input border-input text-foreground" />
-                <PhoneInput value={newPhone} onChange={setNewPhone} />
-              </>
-            )}
-          </div>
-        )}
-        <Button
-          onClick={handleConfirm}
-          disabled={Math.abs(cash + card + debt - total) > 1 || createCustomer.isPending}
-          className="w-full bg-purple-600 hover:bg-purple-700 font-semibold"
-        >
-          {createCustomer.isPending ? "Saqlanmoqda..." : "To'lovni amalga oshirish"}
-        </Button>
-      </div>
-      <style>{`@keyframes slideUp{from{transform:translateY(100%);opacity:0}to{transform:translateY(0);opacity:1}}`}</style>
-    </div>
-  );
-}
-
-/* ── Debt Panel ──────────────────────────────────────────── */
-function DebtPanel({
-  total, customers, venueId, onConfirm, onCancel, qc,
-}: {
-  total: number;
-  customers: { id: number; name: string; phone?: string | null }[];
-  venueId: number;
-  onConfirm: (info: { customerId?: number; customerName: string; phone: string; deadline: string }) => void;
-  onCancel: () => void;
-  qc: ReturnType<typeof useQueryClient>;
-}) {
-  const [mode, setMode] = useState<"existing" | "new">("existing");
-  const [selectedId, setSelectedId] = useState("");
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [deadline, setDeadline] = useState(() => {
-    const d = new Date(); d.setDate(d.getDate() + 30);
-    return d.toISOString().split("T")[0];
-  });
-  const createCustomer = useCreateCustomer();
-  const { toast } = useToast();
-  const selectedCustomer = customers.find((c) => String(c.id) === selectedId);
-
-  const handleConfirm = async () => {
-    if (mode === "existing") {
-      if (!selectedId) { toast({ title: "Mijozni tanlang", variant: "destructive" }); return; }
-      onConfirm({ customerId: Number(selectedId), customerName: selectedCustomer?.name ?? "", phone: selectedCustomer?.phone ?? "", deadline });
-    } else {
-      if (!name.trim()) { toast({ title: "Ism kiriting", variant: "destructive" }); return; }
-      if (!phoneValid(phone)) { toast({ title: PHONE_ERROR, variant: "destructive" }); return; }
-      createCustomer.mutate(
-        { venueId, data: { name: name.trim(), phone: phone.trim() || undefined } },
-        {
-          onSuccess: (c) => {
-            qc.invalidateQueries({ queryKey: getListCustomersQueryKey(venueId) });
-            onConfirm({ customerId: c.id, customerName: c.name, phone: c.phone ?? "", deadline });
-          },
-          onError: () => toast({ title: "Xatolik", variant: "destructive" }),
-        }
-      );
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-40 flex flex-col justify-end" onClick={onCancel}>
-      <div
-        className="bg-muted border-t border-border rounded-t-2xl shadow-2xl p-5 max-w-lg mx-auto w-full"
-        onClick={(e) => e.stopPropagation()}
-        style={{ animation: "slideUp 0.25s ease-out" }}
-      >
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-bold text-foreground flex items-center gap-2"><ChevronUp className="h-5 w-5 text-red-400" />Qarzga Sotuv</h3>
-          <button onClick={onCancel} className="text-muted-foreground hover:text-foreground"><X className="h-5 w-5" /></button>
-        </div>
-        <div className="bg-muted rounded-xl p-3 flex justify-between mb-4">
-          <span className="text-muted-foreground text-sm">Qarz summasi:</span>
-          <span className="text-xl font-bold text-red-400">{fmt(total)} so'm</span>
-        </div>
-        <div className="flex gap-2 mb-4">
-          <button onClick={() => setMode("existing")} className={`flex-1 py-2 rounded-lg text-sm font-medium ${mode === "existing" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>Mavjud mijoz</button>
-          <button onClick={() => setMode("new")} className={`flex-1 py-2 rounded-lg text-sm font-medium flex items-center justify-center gap-1 ${mode === "new" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}><UserPlus className="h-4 w-4" />Yangi</button>
-        </div>
-        <div className="space-y-3">
-          {mode === "existing" ? (
-            <select value={selectedId} onChange={(e) => setSelectedId(e.target.value)} className="w-full bg-input border border-input text-foreground rounded-lg px-3 py-2 text-sm focus:outline-none">
-              <option value="">— Mijozni tanlang —</option>
-              {customers.map((c) => <option key={c.id} value={String(c.id)}>{c.name} {c.phone ? `(${c.phone})` : ""}</option>)}
-            </select>
-          ) : (
-            <>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ism *" className="bg-input border-input text-foreground" />
-              <PhoneInput value={phone} onChange={setPhone} />
-            </>
-          )}
-          <div>
-            <Label className="text-muted-foreground text-sm">Qarz muddati</Label>
-            <Input
-              type="date"
-              value={deadline}
-              onChange={(e) => setDeadline(e.target.value)}
-              className="bg-input border-input text-foreground mt-1"
-            />
-          </div>
-          <Button onClick={handleConfirm} disabled={createCustomer.isPending} className="w-full bg-red-600 hover:bg-red-700 font-semibold">
-            {createCustomer.isPending ? "Saqlanmoqda..." : "Qarzga Sotish"}
-          </Button>
-        </div>
-      </div>
-      <style>{`@keyframes slideUp{from{transform:translateY(100%);opacity:0}to{transform:translateY(0);opacity:1}}`}</style>
     </div>
   );
 }
@@ -556,1005 +238,324 @@ type RoomBooking = {
   startAt: string; endAt: string; notes?: string | null;
   status: "active" | "completed" | "cancelled"; createdAt: string;
 };
+const NO_TABLE: TableSelection = { roomId: null, roomName: null, tableId: null, tableNumber: null };
+const POLL = 60_000; // o'zgarishlar jonli signal (lib/live.ts) bilan keladi, bu faqat zaxira
 
 export default function AdminPos() {
-  const { user, token } = useAuth();
-  const venueId = user?.venueId ?? 0;
+  const { user } = useAuth();
+  const venueId = user?.venueId ?? 0, base = `/api/venues/${venueId}`;
   const { data: settings } = useVenueSettings();
-  const { data: venue } = useQuery({
-    queryKey: ["venue", venueId],
-    enabled: !!venueId && !!token && user?.role !== "waiter",
-    queryFn: async () => {
-      const r = await fetch(`/api/venues/${venueId}`, { headers: { Authorization: `Bearer ${token}` } });
-      if (!r.ok) throw new Error("Failed");
-      return r.json();
-    },
-  });
-  const { data: products } = useListProducts(venueId, { query: { enabled: !!venueId, queryKey: getListProductsQueryKey(venueId) } });
-  const { data: customers } = useListCustomers(venueId, { query: { enabled: !!venueId, queryKey: getListCustomersQueryKey(venueId) } });
-
-  // Omborxonadagi tayyor (direct) mahsulotlar
-  const { data: directItems } = useQuery<any[]>({
-    queryKey: ["inventory-direct", venueId],
-    enabled: !!venueId && !!token,
-    refetchInterval: 10_000,
-    queryFn: async () => {
-      const r = await fetch(`/api/venues/${venueId}/inventory`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!r.ok) return [];
-      const all = await r.json();
-      return all.filter((i: any) => i.itemType === "direct" && i.quantity > 0);
-    },
-  });
-  const { data: rooms } = useListRooms(venueId, { query: { enabled: !!venueId, queryKey: getListRoomsQueryKey(venueId), refetchInterval: 5_000 } });
-  const { data: tables } = useListTables(venueId, { query: { enabled: !!venueId, queryKey: getListTablesQueryKey(venueId), refetchInterval: 5_000 } });
-  const { data: openOrders, refetch: refetchOpenOrders } = useListOpenOrders(venueId, {
-    query: { enabled: !!venueId, refetchInterval: 5_000, queryKey: getListOpenOrdersQueryKey(venueId) },
-  });
-  const { data: bookings } = useQuery<RoomBooking[]>({
-    queryKey: ["room-bookings", venueId],
-    enabled: !!venueId && !!token,
-    refetchInterval: 5_000,
-    queryFn: async () => {
-      const res = await fetch(`/api/venues/${venueId}/room-bookings`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) return [];
-      return res.json();
-    },
-  });
-  const createOrder = useCreateOrder();
-  const payOpenOrder = usePayOpenOrder();
+  const { data: venue } = useQuery({ queryKey: ["venue", venueId], enabled: !!venueId, queryFn: () => apiFetch<{ logoUrl?: string }>(base) });
+  const { data: products, isLoading } = useListProducts(venueId, { query: { enabled: !!venueId, queryKey: getListProductsQueryKey(venueId) } });
+  const { data: customers = [] } = useListCustomers(venueId, { query: { enabled: !!venueId, queryKey: getListCustomersQueryKey(venueId) } });
+  const { data: rooms } = useListRooms(venueId, { query: { enabled: !!venueId, queryKey: getListRoomsQueryKey(venueId), refetchInterval: POLL } });
+  const { data: tables } = useListTables(venueId, { query: { enabled: !!venueId, queryKey: getListTablesQueryKey(venueId), refetchInterval: POLL } });
+  const { data: openOrders } = useListOpenOrders(venueId, { query: { enabled: !!venueId, refetchInterval: POLL, queryKey: getListOpenOrdersQueryKey(venueId) } });
+  const { data: bookings } = useQuery({ queryKey: ["room-bookings", venueId], enabled: !!venueId, refetchInterval: POLL, queryFn: () => apiFetch<RoomBooking[]>(`${base}/room-bookings`).catch(() => []) });
   const qc = useQueryClient();
   const { toast } = useToast();
 
   const [search, setSearch] = useState("");
-  const [activeCategory, setActiveCategory] = useState<string>("Barchasi");
+  const [category, setCategory] = useState<string | null>(null);
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [activeOpenOrderId, setActiveOpenOrderId] = useState<number | null>(null);
-  const [showDebtPanel, setShowDebtPanel] = useState(false);
-  const [showSplitPanel, setShowSplitPanel] = useState(false);
+  const [allDiscount, setAllDiscount] = useState(0);
+  const [showDiscount, setShowDiscount] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
-  const [onlinePayOrder, setOnlinePayOrder] = useState<ActiveOrder | null>(null);
-  const [onlineDebtOrder, setOnlineDebtOrder] = useState<ActiveOrder | null>(null);
-  const [onlineSplitOrder, setOnlineSplitOrder] = useState<ActiveOrder | null>(null);
-  const [showSuggestions, setShowSuggestions] = useState(false);
-  const [showTablePanel, setShowTablePanel] = useState(false);
-  const [tableSelection, setTableSelection] = useState<TableSelection>({ roomId: null, roomName: null, tableId: null, tableNumber: null });
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const [showTables, setShowTables] = useState(false);
+  const [table, setTable] = useState(NO_TABLE);
+  // Tor ekranda uchtasidan bittasi ko'rinadi, keng ekranda menyu doim ochiq
+  const [view, setView] = useState<"menu" | "cart" | "bills">("menu");
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const availableProducts = useMemo(() => {
-    return ((products ?? []).filter((p) => p.isAvailable)) as any[];
+  const available = useMemo(() => (products ?? []).filter((p) => p.isAvailable), [products]);
+  const categories = useMemo(() => [...new Set(available.map((p) => p.category).filter(Boolean))], [available]);
+  const q = search.trim().toLowerCase();
+  const shown = available.filter((p) => (!category || p.category === category) && (!q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)));
+
+  // Narx boshqa joyda o'zgarsa, savatdagi taom ham yangilanadi
+  useEffect(() => {
+    if (products) setCart((prev) => prev.map((c) => ({ ...c, product: products.find((p) => p.id === c.product.id) ?? c.product })));
   }, [products]);
-  const suggestions = search.length > 0 ? availableProducts.filter((p: any) => p.name.toLowerCase().includes(search.toLowerCase())).slice(0, 8) : [];
 
-  const categories = useMemo(() => {
-    const cats = Array.from(new Set(availableProducts.filter((p) => p.category).map((p) => p.category!)));
-    return ["Barchasi", ...cats];
-  }, [availableProducts]);
+  // Umumiy va taomning o'z chegirmasi birga; server foizni 2 xonagacha saqlaydi
+  const lines = cart.map((c) => ({ ...c, discount: roundTiyin(100 - ((100 - c.discount) * (100 - allDiscount)) / 100) }));
+  const subtotal = roundTiyin(Number(exactSum(cart.map((c) => [c.quantity, c.product.price]))));
+  const dishes = Number(exactSum(lines.map(itemTotal)));
+  const discount = roundTiyin(subtotal - dishes);
+  // Stolga yozilgan sotuvga xizmat haqi qo'shiladi (Sozlamalar)
+  const servicePct = table.tableId ? settings?.servicePercent ?? 0 : 0;
+  const service = roundTiyin((dishes * servicePct) / 100);
+  const total = roundTiyin(dishes + service);
+  const count = cartCount(cart);
+  const pay = usePayment(total);
+  const mayDiscount = user?.role !== "kassir" || !!settings?.kassirGiveDiscount;
 
-  const filteredProducts = useMemo(() =>
-    availableProducts.filter((p) => {
-      const matchCat = activeCategory === "Barchasi" || p.category === activeCategory;
-      const matchSearch = !search.trim() || p.name.toLowerCase().includes(search.toLowerCase());
-      return matchCat && matchSearch;
-    }),
-    [availableProducts, activeCategory, search]
-  );
+  const openBills = useMemo(() => bills(openOrders ?? []).sort((a, b) => Number(b.closed) - Number(a.closed)), [openOrders]);
+  const viewed = openBills.find((b) => b.key === viewing);
 
-  const subtotal = cart.reduce((s, i) => s + i.product.price * i.quantity, 0);
-  const totalDiscount = cart.reduce((s, i) => s + (i.product.price * i.quantity * i.discount) / 100, 0);
-  const total = subtotal - totalDiscount;
-  const cartCount = cart.reduce((s, i) => s + i.quantity, 0);
-
-  /* Load open order items into cart */
-  const loadOpenOrder = (order: ActiveOrder) => {
-    if (!products) return;
-    if (order.waiterId && !order.waiterClosed) {
-      toast({ title: "Hali afitsiant buyurtmani yopmadi", variant: "destructive" });
-      return;
-    }
-    const newCart: CartItem[] = order.items
-      .map((item) => {
-        const product = products.find((p) => p.id === item.productId);
-        if (!product) return null;
-        return {
-          product,
-          quantity: item.quantity,
-          discount: item.discountPct ?? 0,
-          unit: "dona",
-        };
-      })
-      .filter(Boolean) as CartItem[];
-    setCart(newCart);
-    setActiveOpenOrderId(order.id);
-    toast({ title: `Stol #${order.tableNumber ?? ""} buyurtmasi yuklandi` });
-  };
-
-  /* When a table is selected, check if it has an open order and auto-load */
-  const handleTableSelect = (sel: TableSelection) => {
-    if (sel.tableId && bookings) {
-      const now = new Date();
-      const booked = bookings.find((b) => {
-        if (b.status !== "active") return false;
-        if (b.tableId !== sel.tableId) return false;
-        return new Date(b.startAt) <= now && now <= new Date(b.endAt);
-      });
-      if (booked && !openOrders?.find((o) => o.tableId === sel.tableId)) {
-        toast({ title: `Bu stol bron qilingan (${booked.customerName})`, variant: "destructive" });
-        return;
-      }
-    }
-    setTableSelection(sel);
-    setShowTablePanel(false);
-    if (sel.tableId && openOrders) {
-      const existingOrder = openOrders.find((o) => o.tableId === sel.tableId);
-      if (existingOrder && products) {
-        loadOpenOrder(existingOrder);
-      }
-    }
-  };
-
-  const addProduct = (product: Product) => {
-    setCart((prev) => {
-      const existing = prev.find((i) => i.product.id === product.id);
-      if (existing) return prev.map((i) => i.product.id === product.id ? { ...i, quantity: i.quantity + 1 } : i);
-      return [...prev, { product, quantity: 1, discount: 0, unit: "dona" }];
-    });
-    setSearch(""); setShowSuggestions(false);
-    searchRef.current?.focus();
-  };
-
-  const updateItem = (productId: number, field: Partial<Omit<CartItem, "product">>) =>
-    setCart((prev) => prev.map((i) => (i.product.id === productId ? { ...i, ...field } : i)));
-
-  const removeItem = (productId: number) => setCart((prev) => prev.filter((i) => i.product.id !== productId));
-
-  const clearCart = () => {
-    setCart([]);
-    setActiveOpenOrderId(null);
-    setTableSelection({ roomId: null, roomName: null, tableId: null, tableNumber: null });
+  const refreshBills = () => {
     qc.invalidateQueries({ queryKey: getListRoomsQueryKey(venueId) });
+    qc.invalidateQueries({ queryKey: getListTablesQueryKey(venueId) });
     qc.invalidateQueries({ queryKey: getListOpenOrdersQueryKey(venueId) });
   };
 
-  const placeOrder = (opts: {
-    customerId?: number;
-    customerName?: string;
-    payType: PayType;
-    apiPayType: "cash" | "card" | "transfer" | "debt";
-    splitPayment?: SplitPayment;
-    notes?: string;
-  }) => {
-    const apiSplit = opts.splitPayment && opts.payType === "aralash"
-      ? {
-          ...(opts.splitPayment.cash > 0 && { cash: opts.splitPayment.cash }),
-          ...(opts.splitPayment.card > 0 && { card: opts.splitPayment.card }),
-          ...(opts.splitPayment.debt > 0 && { debt: opts.splitPayment.debt }),
-        }
-      : undefined;
-
-    const onSuccess = (order: { id: number }) => {
-      setReceipt({
-        orderId: order.id,
-        venueName: user?.venueName ?? "Kafe",
-        venueLogoUrl: venue?.logoUrl,
-        items: [...cart],
-        subtotal, totalDiscount, total,
-        payType: opts.payType,
-        splitPayment: opts.splitPayment,
-        customerName: opts.customerName,
-        tableNumber: tableSelection.tableNumber ?? undefined,
-        roomName: tableSelection.roomName ?? undefined,
-        date: new Date(),
-      });
-      clearCart();
-      setShowDebtPanel(false);
-      setShowSplitPanel(false);
-    };
-
-    /* If there's an active open order, close it via the open orders endpoint */
-    if (activeOpenOrderId) {
-      const activeOrder = openOrders?.find((o) => o.id === activeOpenOrderId);
-      if (activeOrder?.waiterId && !activeOrder.waiterClosed) {
-        toast({ title: "Hali afitsiant buyurtmani yopmadi", variant: "destructive" });
-        return;
-      }
-      payOpenOrder.mutate(
-        {
-          venueId,
-          orderId: activeOpenOrderId,
-          data: {
-            paymentType: opts.apiPayType,
-            paymentSplit: apiSplit,
-            customerId: opts.customerId ?? null,
-            notes: opts.notes,
-            items: cart.map((i) => ({
-              productId: i.product.id,
-              quantity: i.quantity,
-              discountPct: i.discount,
-            })),
-          },
-        },
-        {
-          onSuccess,
-          onError: () => toast({ title: "Xatolik yuz berdi", variant: "destructive" }),
-        }
-      );
+  const selectTable = (sel: TableSelection) => {
+    const bill = sel.tableId ? openBills.find((b) => b.orders[0].tableId === sel.tableId) : undefined;
+    const now = new Date();
+    const booked = sel.tableId && !bill && bookings?.find((b) => b.status === "active" && b.tableId === sel.tableId && new Date(b.startAt) <= now && now <= new Date(b.endAt));
+    if (booked) {
+      toast({ title: tr("Bu stol bron qilingan ({0})", booked.customerName), variant: "destructive" });
       return;
     }
-
-    /* Otherwise create a new order */
-    createOrder.mutate(
-      {
-        venueId,
-        data: {
-          customerId: opts.customerId ?? null,
-          roomId: tableSelection.roomId ?? null,
-          tableId: tableSelection.tableId ?? null,
-          tableNumber: tableSelection.tableNumber ?? null,
-          roomName: tableSelection.roomName ?? null,
-          items: cart.map((i) => ({ productId: i.product.id, quantity: i.quantity })),
-          paymentType: opts.apiPayType,
-          paymentSplit: apiSplit,
-          notes: opts.notes,
-        },
-      },
-      {
-        onSuccess,
-        onError: () => toast({ title: "Xatolik yuz berdi", variant: "destructive" }),
-      }
-    );
+    setTable(sel);
+    setShowTables(false);
+    if (bill) setViewing(bill.key);
   };
 
-  const handleDebtConfirm = (info: { customerId?: number; customerName: string; phone: string; deadline: string }) => {
-    placeOrder({
-      customerId: info.customerId,
-      customerName: info.customerName,
-      payType: "qarz",
-      apiPayType: "debt",
-      notes: `Qarz muddati: ${info.deadline}${info.phone ? `, Tel: ${info.phone}` : ""}`,
-    });
+  // Tortiladigan taom savatga og'irliksiz tushadi, kassir tarozidagi vaznni yozadi
+  const add = (product: Product) => {
+    if (product.isScale) setView("cart");
+    setCart((prev) => prev.some((c) => c.product.id === product.id)
+      ? prev.map((c) => (c.product.id === product.id && !product.isScale ? { ...c, quantity: c.quantity + 1 } : c))
+      : [...prev, { product, quantity: product.isScale ? 0 : 1, discount: 0 }]);
+  };
+  const change = (id: number, patch: Partial<CartItem>) => setCart((prev) => prev.map((c) => (c.product.id === id ? { ...c, ...patch } : c)));
+  const remove = (id: number) => setCart((prev) => prev.filter((c) => c.product.id !== id));
+  /** Shtrix-kod skaneri kodni yozib Enter bosadi; qo'lda qidirilganda yagona topilgan taom qo'shiladi. */
+  const enter = () => {
+    const found = findByScan(available, search) ?? (shown.length === 1 ? shown[0] : undefined);
+    if (!search.trim()) return;
+    if (!found) return void toast({ title: tr("Mahsulot topilmadi"), variant: "destructive" });
+    add(found);
+    setSearch("");
+  };
+  const clearCart = () => { setCart([]); setNote(""); setAllDiscount(0); setShowDiscount(false); setTable(NO_TABLE); pay.reset(); };
+
+  /** Qarz egasi: tanlangan mijoz, shu raqamli mijoz yoki yangisi. */
+  const customerFor = async (p: Payment): Promise<{ id: number; name: string } | null> => {
+    if (p.debt <= 0) return null;
+    const name = p.form.name.trim(), phone = localPhone(p.form.phone);
+    const known = customers.find((c) => (p.form.customerId ? c.id === p.form.customerId : phone ? localPhone(c.phone) === phone : c.name === name));
+    if (known) return known;
+    const made = await apiFetch<{ id: number; name: string }>(`${base}/customers`, { method: "POST", body: JSON.stringify({ name, phone: p.form.phone || null }) });
+    p.set({ customerId: made.id }); // to'lov o'tmasa, mijoz ikkinchi marta yozilmasin
+    qc.invalidateQueries({ queryKey: getListCustomersQueryKey(venueId) });
+    return made;
   };
 
-  const handleSplitConfirm = (split: SplitPayment, customer?: { id?: number; name: string; phone?: string }) => {
-    // If any amount is marked as debt, treat the whole sale as "debt" so it is
-    // recorded in the debts ledger (the backend stores the debt portion).
-    const apiType =
-      split.debt > 0 ? "debt" : split.card >= split.cash ? "card" : "cash";
-    const notesParts: string[] = [];
-    if (customer) notesParts.push(`Mijoz: ${customer.name}${customer.phone ? ` (${customer.phone})` : ""}`);
-    placeOrder({
-      customerId: customer?.id,
-      customerName: customer?.name,
-      payType: "aralash",
-      apiPayType: apiType,
-      splitPayment: split,
-      notes: notesParts.join(", ") || undefined,
-    });
+  /** Savatdagi sotuv yoki ochiq hisob to'lovi. Muvaffaqiyatli bo'lsa chek chiqadi. */
+  const sell = async (p: Payment, path: string, body: object, sale: Pick<ReceiptData, "items" | "subtotal" | "discount" | "service" | "total" | "place">) => {
+    setBusy(true);
+    try {
+      const customer = await customerFor(p);
+      const split = { cash: roundTiyin(p.cash - p.change), card: p.card, transfer: p.transfer, debt: p.debt };
+      const paymentType = p.debt > 0 ? "debt" : (["cash", "card", "transfer"] as const).reduce((a, b) => (split[b] > split[a] ? b : a));
+      // Summa doim yuboriladi: ekrandagi hisob eskirgan bo'lsa, server to'lovni qabul qilmaydi
+      const order = await apiFetch<{ id: number }>(`${base}/${path}`, { method: "POST", body: JSON.stringify({ ...body, paymentType, paymentSplit: split, customerId: customer?.id ?? null }) });
+      setReceipt({ ...sale, orderId: order.id, split, paid: p.paid, change: p.change, customerName: customer?.name, date: new Date() });
+      return true;
+    } catch (e) {
+      toast({ title: tr("Xato"), description: (e as Error).message, variant: "destructive" });
+      return false;
+    } finally {
+      setBusy(false);
+      refreshBills();
+      qc.invalidateQueries({ queryKey: getListProductsQueryKey(venueId) });
+      qc.invalidateQueries({ queryKey: getListCustomersQueryKey(venueId) });
+    }
   };
 
-  /* ── Online buyurtmani to'lash ─────────────────────────── */
-  const handleOnlinePay = (order: ActiveOrder, apiPayType: "cash" | "card" | "debt", splitPayment?: SplitPayment, customer?: { id?: number; name: string; phone?: string }) => {
-    const apiSplit = splitPayment && apiPayType === "debt"
-      ? {
-          ...(splitPayment.cash > 0 && { cash: splitPayment.cash }),
-          ...(splitPayment.card > 0 && { card: splitPayment.card }),
-          ...(splitPayment.debt > 0 && { debt: splitPayment.debt }),
-        }
-      : undefined;
-
-    const notesPart = `Onlayn buyurtma #${order.id}`;
-    payOpenOrder.mutate(
-      {
-        venueId,
-        orderId: order.id,
-        data: {
-          paymentType: apiPayType,
-          paymentSplit: apiSplit,
-          customerId: customer?.id ?? null,
-          notes: customer ? `${notesPart}, Mijoz: ${customer.name}` : notesPart,
-          items: order.items.map((i) => ({
-            productId: i.productId,
-            quantity: i.quantity,
-            discountPct: 0,
-          })),
-        },
-      },
-      {
-        onSuccess: () => {
-          setReceipt({
-            orderId: order.id,
-            venueName: user?.venueName ?? "Kafe",
-            venueLogoUrl: venue?.logoUrl,
-            items: order.items.map((i) => ({
-              product: { id: i.productId, name: i.productName, price: i.unitPrice, category: "", description: "", isAvailable: true, venueId: 0 } as Product,
-              quantity: i.quantity,
-              discount: 0,
-              unit: "dona",
-            })),
-            subtotal: order.totalAmount,
-            totalDiscount: 0,
-            total: order.totalAmount,
-            payType: apiPayType === "cash" ? "naxt" : apiPayType === "card" ? "karta" : "qarz",
-            splitPayment,
-            customerName: customer?.name,
-            date: new Date(),
-          });
-          setOnlinePayOrder(null);
-          setOnlineDebtOrder(null);
-          setOnlineSplitOrder(null);
-        },
-        onError: () => toast({ title: "Xatolik yuz berdi", variant: "destructive" }),
-      }
-    );
+  const items = lines.map((c) => ({ productId: c.product.id, quantity: c.quantity, discountPct: c.discount }));
+  const checkout = async () => {
+    const done = await sell(pay, "orders", { ...table, items, notes: note.trim() || null },
+      { items: lines.map((c) => ({ name: c.product.name, quantity: c.quantity, price: c.product.price, discount: c.discount, total: itemTotal(c) })), subtotal, discount, service, total, place: tableText(table) });
+    if (done) { clearCart(); setView("menu"); }
   };
 
-  const isPaying = createOrder.isPending || payOpenOrder.isPending;
-  const [mobileTab, setMobileTab] = useState<"cart" | "payment">("cart");
+  /** Savatdagi taomlar oshxonaga: stol tanlangan bo'lsa uning hisobiga, bo'lmasa alohida hisobga yoziladi */
+  const cook = async () => {
+    setBusy(true);
+    try {
+      await apiFetch(`${base}/open-orders`, { method: "POST", body: JSON.stringify({ ...table, notes: note.trim() || null, sendToKitchen: true, items }) });
+      toast({ title: tr("Oshxonaga yuborildi"), description: tr("Hisobi ochiq hisoblar ro'yxatida turadi") });
+      clearCart();
+      setView("menu");
+    } catch (e) {
+      toast({ title: tr("Xato"), description: (e as Error).message, variant: "destructive" });
+    } finally {
+      setBusy(false);
+      refreshBills();
+    }
+  };
 
-  const regularOpenOrders = useMemo(() => (openOrders ?? []).filter((o) => o.source !== "online"), [openOrders]);
-  const onlineOpenOrders = useMemo(() => (openOrders ?? []).filter((o) => o.source === "online"), [openOrders]);
+  const unweighed = cart.find((c) => !c.quantity);
+  const blocker = !cart.length ? tr("Savat bo'sh") : unweighed ? tr("{0}: og'irligini yozing", unweighed.product.name) : pay.problem;
+  if (isLoading) return <div className="flex h-64 items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" /></div>;
 
   return (
-    <div className="flex flex-col h-[calc(100svh-56px)] md:h-[calc(100vh-0px)] gap-0 overflow-hidden -m-4 md:-m-6 lg:-m-8">
-      {/* Top bar */}
-      <div className="bg-card border-b border-border px-3 md:px-4 py-2.5 flex items-center gap-2 md:gap-3">
-        <ShoppingBag className="h-5 w-5 text-primary shrink-0" />
-        <h1 className="text-foreground font-bold text-base md:text-lg">Kassa POS</h1>
-        {/* Active open order badge */}
-        {activeOpenOrderId && (
-          <span className="text-xs bg-red-500/10 text-red-400 border border-red-500/40 px-2 py-0.5 rounded-full font-medium">
-            Ochiq buyurtma #{activeOpenOrderId}
-          </span>
-        )}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => setShowTablePanel(true)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") setShowTablePanel(true);
-          }}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ml-2 cursor-pointer select-none ${
-            tableSelection.tableNumber
-              ? "bg-primary/20 text-primary border border-primary/40 hover:bg-primary/30"
-              : "bg-muted text-muted-foreground border border-border hover:bg-accent hover:text-foreground"
-          }`}
-        >
-          <Table2 className="h-3.5 w-3.5" />
-          {tableSelection.tableNumber
-            ? `${tableSelection.roomName ? `${tableSelection.roomName} · ` : ""}Stol #${tableSelection.tableNumber}`
-            : "Stol tanlash"}
-          {tableSelection.tableNumber && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setTableSelection({ roomId: null, roomName: null, tableId: null, tableNumber: null });
-                setActiveOpenOrderId(null);
-              }}
-              className="ml-1 text-muted-foreground hover:text-foreground"
-              aria-label="Stol tanlovini tozalash"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          )}
-        </div>
-        <span className="text-muted-foreground text-sm ml-auto">{user?.venueName}</span>
-      </div>
-
-      {/* Mobile tabs */}
-      <div className="flex md:hidden border-b border-border bg-card shrink-0">
-        <button
-          onClick={() => setMobileTab("cart")}
-          className={`flex-1 py-2.5 text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 ${mobileTab === "cart" ? "text-primary border-b-2 border-primary" : "text-muted-foreground"}`}
-        >
-          <ShoppingBag className="h-4 w-4" />
-          Savat {cart.length > 0 && <span className="bg-primary text-primary-foreground text-xs rounded-full px-1.5 py-0.5 leading-none">{cart.reduce((s, i) => s + i.quantity, 0)}</span>}
-        </button>
-        <button
-          onClick={() => setMobileTab("payment")}
-          className={`flex-1 py-2.5 text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 ${mobileTab === "payment" ? "text-green-400 border-b-2 border-green-500" : "text-muted-foreground"}`}
-        >
-          💵 To'lov
-          {cart.length > 0 && <span className="text-xs font-bold text-foreground bg-muted px-2 py-0.5 rounded-full">{fmt(total)}</span>}
-        </button>
-      </div>
-
-      <div className="flex flex-1 overflow-hidden">
-        {/* Left: Search + Cart */}
-        <div
-          className={`flex flex-col flex-1 overflow-hidden bg-muted ${
-            mobileTab === "payment" ? "hidden md:flex" : "flex"
-          }`}
-        >
-          {/* Search */}
-          <div className="p-4 border-b border-border relative">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                ref={searchRef}
-                value={search}
-                onChange={(e) => { setSearch(e.target.value); setShowSuggestions(true); }}
-                onFocus={() => setShowSuggestions(true)}
-                placeholder="Mahsulot nomini yozing..."
-                className="pl-9 bg-input border-input text-foreground placeholder:text-muted-foreground text-base"
-                autoComplete="off"
-              />
-              {search && (
-                <button onClick={() => { setSearch(""); setShowSuggestions(false); }} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                  <X className="h-4 w-4" />
-                </button>
-              )}
+    <div className={POS_PAGE}>
+      <PosTabs className="mx-3 mt-3 flex lg:hidden" value={view} onChange={setView} tabs={[
+        { key: "menu", label: tr("Taomlar") }, { key: "cart", label: tr("Savat"), badge: count }, { key: "bills", label: tr("Hisoblar"), badge: openBills.length },
+      ]} />
+      <div className="flex min-h-0 flex-1 gap-4 p-3 lg:p-4">
+        {/* Chapda: menyu */}
+        <div className={`min-w-0 flex-1 flex-col gap-3 ${view === "menu" ? "flex" : "hidden lg:flex"}`}>
+          <div className="flex flex-wrap gap-2">
+            <div className="relative min-w-52 flex-1">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input ref={searchRef} value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") enter(); }} placeholder={tr("Taom nomi yoki shtrix-kodi...")} aria-label={tr("Taom nomi yoki shtrix-kodi...")} className="h-10 px-10" autoComplete="off" />
+              {search && <button type="button" aria-label={tr("Tozalash")} onClick={() => { setSearch(""); searchRef.current?.focus(); }} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"><X className="h-4 w-4" /></button>}
             </div>
-            {showSuggestions && suggestions.length > 0 && (
-              <div className="absolute left-4 right-4 top-full mt-1 z-30 bg-input border border-border rounded-xl shadow-2xl overflow-hidden">
-                {suggestions.map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => addProduct(p)}
-                    className="w-full flex items-center justify-between px-4 py-3 hover:bg-accent transition-colors text-left"
-                  >
-                    <div>
-                      <p className="text-foreground font-medium">{p.name}</p>
-                      <p className="text-xs text-muted-foreground">{p.category}</p>
-                    </div>
-                    <span className="text-primary font-semibold text-sm">{fmt(p.price)} so'm</span>
-                  </button>
-                ))}
-              </div>
-            )}
-            {showSuggestions && search.length > 0 && suggestions.length === 0 && (
-              <div className="absolute left-4 right-4 top-full mt-1 z-30 bg-input border border-border rounded-xl shadow-xl px-4 py-3">
-                <p className="text-muted-foreground text-sm">"{search}" topilmadi</p>
-              </div>
-            )}
+            <Button variant={table.tableId ? "default" : "outline"} className="h-10" onClick={() => setShowTables(true)}>
+              <Table2 className="h-4 w-4" />{tableText(table) || tr("Stol tanlash")}
+            </Button>
+            {table.tableId && <Button variant="outline" size="icon" className="h-10 w-10" aria-label={tr("Stol tanlovini tozalash")} onClick={() => setTable(NO_TABLE)}><X className="h-4 w-4" /></Button>}
           </div>
-
-          {/* Cart items — between search and products */}
-          {cart.length > 0 && (
-            <div className="border-b border-border bg-muted ">
-              <div className="px-4 py-2.5 max-h-[30vh] overflow-y-auto">
-                <div className="flex items-center justify-between mb-1.5">
-                  <h3 className="text-xs font-semibold text-foreground flex items-center gap-1">
-                    <ShoppingBag className="h-3.5 w-3.5" />
-                    Savat ({cartCount} ta)
-                  </h3>
-                  <button onClick={clearCart} className="text-[11px] text-red-400 hover:text-red-400">Tozalash</button>
-                </div>
-                <div className="space-y-1.5">
-                  {cart.map((item, idx) => {
-                    const lineTotal = itemTotal(item);
-                    return (
-                      <div key={item.product.id} className="bg-card border border-border rounded-lg p-2">
-                        <div className="flex items-start justify-between mb-1">
-                          <div className="flex items-start gap-1.5 min-w-0">
-                            {(item.product as any).imageUrl ? (
-                              <img src={(item.product as any).imageUrl} alt="" className="w-7 h-7 rounded object-cover shrink-0 mt-0.5" />
-                            ) : (
-                              <div className="w-7 h-7 rounded bg-muted flex items-center justify-center shrink-0 mt-0.5">
-                                <span className="text-sm opacity-40">🍽️</span>
-                              </div>
-                            )}
-                            <div className="min-w-0">
-                              <span className="text-xs text-muted-foreground mr-0.5">{idx + 1}.</span>
-                              <span className="text-foreground font-semibold text-xs leading-tight">{item.product.name}</span>
-                            </div>
-                          </div>
-                          <button onClick={() => removeItem(item.product.id)} className="text-red-500 hover:bg-red-500/10 rounded p-0.5 ml-1 shrink-0">
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <div className="flex items-center bg-muted rounded overflow-hidden">
-                            <button
-                              onClick={() => updateItem(item.product.id, { quantity: Math.max(1, item.quantity - 1) })}
-                              className="px-1.5 py-1 text-foreground hover:bg-accent "
-                            >
-                              <Minus className="h-3 w-3" />
-                            </button>
-                            <input
-                              type="number"
-                              value={item.quantity}
-                              onChange={(e) => updateItem(item.product.id, { quantity: Math.max(1, parseInt(e.target.value) || 1) })}
-                              className="w-8 text-center bg-transparent text-foreground text-xs font-semibold focus:outline-none"
-                            />
-                            <button
-                              onClick={() => updateItem(item.product.id, { quantity: item.quantity + 1 })}
-                              className="px-1.5 py-1 text-foreground hover:bg-accent "
-                            >
-                              <Plus className="h-3 w-3" />
-                            </button>
-                          </div>
-                          <div className="ml-auto text-right">
-                            {item.discount > 0 && <p className="text-[10px] text-muted-foreground line-through">{fmt(item.product.price * item.quantity)} so'm</p>}
-                            <p className="text-foreground font-bold text-xs">{fmt(lineTotal)} so'm</p>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Category tabs + Product grid */}
-          <div className="flex-1 overflow-y-auto" onClick={() => setShowSuggestions(false)}>
-            {/* Category tabs */}
-            {categories.length > 1 && (
-              <div className="flex gap-2 px-4 pt-3 pb-2 overflow-x-auto shrink-0 scrollbar-none">
-                {categories.map((cat) => (
-                  <button
-                    key={cat}
-                    onClick={() => { setActiveCategory(cat); setSearch(""); }}
-                    className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium transition-all active:scale-95 ${
-                      activeCategory === cat
-                        ? "bg-primary text-primary-foreground shadow-sm"
-                        : "bg-card border border-border text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
+          <PosCategories items={categories} value={category} cafe all={tr("Barchasi")} onChange={setCategory} />
+          <div className="min-h-0 flex-1 overflow-y-auto p-1">
+            {shown.length === 0 ? <div className="py-12 text-center text-muted-foreground">{available.length ? tr("Mahsulot topilmadi") : tr("Menyu bo'sh. Avval Mahsulotlar sahifasida qo'shing")}</div> : (
+              <div className={POS_GRID}>
+                {shown.map((p) => <PosCard key={p.id} cafe product={p} count={cartBadge(cart.find((c) => c.product.id === p.id))} onClick={() => add(p)}>{p.isScale && <span className="block text-xs text-muted-foreground">⚖ 1 {trv(p.unit)}</span>}</PosCard>)}
               </div>
             )}
-
-            {/* Product grid — grouped by category when "Barchasi" is selected */}
-            <div className="px-4 pb-3">
-              {filteredProducts.length === 0 && search.length > 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-6">"<b>{search}</b>" bo'yicha mahsulot topilmadi</p>
-              ) : filteredProducts.length > 0 ? (
-                activeCategory === "Barchasi" && !search.trim() ? (
-                  (() => {
-                    const grouped: Record<string, any[]> = {};
-                    filteredProducts.forEach((p) => {
-                      const cat = p.category || "Boshqa";
-                      if (!grouped[cat]) grouped[cat] = [];
-                      grouped[cat].push(p);
-                    });
-                    return Object.entries(grouped).map(([cat, prods]) => (
-                      <div key={cat} className="mb-5">
-                        <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2.5 px-0.5">{cat}</h3>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
-                          {prods.map((product: any) => {
-                            const inCart = cart.find((i) => i.product.id === product.id);
-                            const unit = product.unit || "";
-                            return (
-                              <button
-                                key={product.id}
-                                onClick={() => addProduct(product)}
-                                className={`relative flex flex-col items-start p-2.5 rounded-xl border text-left transition-all active:scale-[0.97] ${
-                                  inCart
-                                    ? "border-primary/50 bg-primary/10"
-                                    : "border-border bg-card hover:border-border/80 hover:bg-accent/50"
-                                }`}
-                              >
-                                {inCart && (
-                                  <span className="absolute top-2 right-2 w-5 h-5 bg-primary text-primary-foreground text-[10px] font-bold rounded-full flex items-center justify-center leading-none z-10">
-                                    {inCart.quantity}
-                                  </span>
-                                )}
-                                {product.imageUrl ? (
-                                  <img
-                                    src={product.imageUrl}
-                                    alt={product.name}
-                                    className="w-full aspect-square object-cover rounded-lg mb-2"
-                                  />
-                                ) : (
-                                  <div className="w-full aspect-square rounded-lg bg-muted flex items-center justify-center mb-2">
-                                    <span className="text-2xl opacity-40">{product._isDirect ? "📦" : "🍽️"}</span>
-                                  </div>
-                                )}
-                                <p className="text-sm font-semibold text-foreground leading-tight line-clamp-2">{product.name}</p>
-                                {unit && <span className="text-[10px] px-1.5 py-0.5 bg-primary/10 text-primary rounded font-medium mt-0.5">{unit}</span>}
-                                <p className="text-sm font-bold text-primary mt-1">{fmt(product.price)} so'm</p>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ));
-                  })()
-                ) : (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
-                    {filteredProducts.map((product: any) => {
-                      const inCart = cart.find((i) => i.product.id === product.id);
-                      const unit = product.unit || "";
-                      return (
-                        <button
-                          key={product.id}
-                          onClick={() => addProduct(product)}
-                          className={`relative flex flex-col items-start p-2.5 rounded-xl border text-left transition-all active:scale-[0.97] ${
-                            inCart
-                              ? "border-primary/50 bg-primary/10"
-                              : "border-border bg-card hover:border-border/80 hover:bg-accent/50"
-                          }`}
-                        >
-                          {inCart && (
-                            <span className="absolute top-2 right-2 w-5 h-5 bg-primary text-primary-foreground text-[10px] font-bold rounded-full flex items-center justify-center leading-none z-10">
-                              {inCart.quantity}
-                            </span>
-                          )}
-                          {product.imageUrl ? (
-                            <img
-                              src={product.imageUrl}
-                              alt={product.name}
-                              className="w-full aspect-square object-cover rounded-lg mb-2"
-                            />
-                          ) : (
-                            <div className="w-full aspect-square rounded-lg bg-muted flex items-center justify-center mb-2">
-                              <span className="text-2xl opacity-40">{product._isDirect ? "📦" : "🍽️"}</span>
-                            </div>
-                          )}
-                          <p className="text-sm font-semibold text-foreground leading-tight line-clamp-2">{product.name}</p>
-                          <div className="flex items-center gap-1.5 mt-0.5">
-                            <span className="text-[10px] px-1.5 py-0.5 bg-zinc-500/10 text-muted-foreground rounded font-medium">{product.category}</span>
-                          </div>
-                          {unit && <span className="text-[10px] px-1.5 py-0.5 bg-primary/10 text-primary rounded font-medium">{unit}</span>}
-                          <p className="text-sm font-bold text-primary mt-1">{fmt(product.price)} so'm</p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )
-              ) : null}
-            </div>
           </div>
         </div>
 
-        {/* Right: Summary + Payment + Open Orders */}
-        <div className={`flex flex-col bg-card border-l border-border overflow-hidden w-full md:w-72 md:flex ${mobileTab === "cart" ? "hidden md:flex" : "flex"}`}>
-          {/* Totals */}
-          <div className="p-4 border-b border-border space-y-2">
-            <div className="flex justify-between text-sm text-muted-foreground">
-              <span>Mahsulotlar:</span>
-              <span className="text-foreground">{cart.reduce((s, i) => s + i.quantity, 0)} ta</span>
-            </div>
-            {totalDiscount > 0 && (
-              <>
-                <div className="flex justify-between text-sm text-muted-foreground">
-                  <span>Chegirmasiz:</span><span className="text-foreground">{fmt(subtotal)} so'm</span>
-                </div>
-                <div className="flex justify-between text-sm text-green-500">
-                  <span>Chegirma:</span><span>−{fmt(totalDiscount)} so'm</span>
-                </div>
-              </>
-            )}
-            <div className="flex justify-between text-xl font-bold border-t border-border pt-2 mt-1">
-              <span className="text-foreground">Jami:</span>
-              <span className="text-foreground">{fmt(total)} so'm</span>
-            </div>
-          </div>
-
-          {/* Payment buttons */}
-          <div className="p-4 space-y-2.5 border-b border-border">
-            <p className="text-xs text-muted-foreground uppercase tracking-wider font-medium">To'lov turi</p>
-            <button
-              onClick={() => { if (!cart.length) return; placeOrder({ payType: "naxt", apiPayType: "cash" }); }}
-              disabled={!cart.length || isPaying}
-              className={`w-full py-3 rounded-xl font-bold text-base transition-all ${cart.length ? "bg-success text-success-foreground hover:opacity-90" : "bg-muted text-muted-foreground cursor-not-allowed"}`}
-            >
-              💵 Naqd Pul
-            </button>
-            <button
-              onClick={() => { if (!cart.length) return; placeOrder({ payType: "karta", apiPayType: "card" }); }}
-              disabled={!cart.length || isPaying}
-              className={`w-full py-3 rounded-xl font-bold text-base transition-all ${
-                cart.length
-                  ? "bg-primary hover:bg-primary/90 text-primary-foreground"
-                  : "bg-muted text-muted-foreground cursor-not-allowed"
-              }`}
-            >
-              💳 Karta
-            </button>
-            <button
-              onClick={() => { if (!cart.length) return; setShowDebtPanel(true); }}
-              disabled={!cart.length || isPaying}
-              className={`w-full py-3 rounded-xl font-bold text-base transition-all ${cart.length ? "bg-red-600 hover:bg-red-500 text-white" : "bg-muted text-muted-foreground cursor-not-allowed"}`}
-            >
-              📝 Qarzga
-            </button>
-            <button
-              onClick={() => { if (!cart.length) return; setShowSplitPanel(true); }}
-              disabled={!cart.length || isPaying}
-              className={`w-full py-3 rounded-xl font-bold text-base transition-all ${cart.length ? "bg-purple-600 hover:bg-purple-500 text-white" : "bg-muted text-muted-foreground cursor-not-allowed"}`}
-            >
-              🔀 Aralash
-            </button>
-            {cart.length > 0 && (
-              <button onClick={clearCart} className="w-full py-2 text-sm text-muted-foreground hover:text-red-400 transition-colors">
-                Savatni tozalash
-              </button>
-            )}
-          </div>
-
-          {/* Online Orders Section — "Onlayn Buyurtmalar" */}
-          {onlineOpenOrders.length > 0 && (
-            <div className="overflow-y-auto max-h-[40vh] border-b border-border">
-              <div className="px-4 pt-3 pb-1 flex items-center gap-1.5">
-                <ShoppingBag className="h-4 w-4 text-green-500" />
-                <span className="text-xs font-semibold text-green-500 uppercase tracking-wider">Onlayn Buyurtmalar</span>
-                <span className="bg-green-600 text-white text-xs rounded-full px-1.5 py-0.5 font-bold leading-none">
-                  {onlineOpenOrders.length}
-                </span>
-              </div>
-              <div className="px-3 pb-3 space-y-2 mt-1">
-                {onlineOpenOrders.map((order) => (
-                  <div
-                    key={order.id}
-                    className="rounded-xl border border-green-500/40 bg-green-500/10 p-3 transition-all hover:border-green-600/60"
-                  >
-                    <div className="flex items-start justify-between mb-1.5">
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <ShoppingBag className="h-3.5 w-3.5 text-green-500" />
-                          <span className="text-sm font-semibold text-foreground">
-                            Buyurtma #{order.id}
-                          </span>
-                        </div>
-                        <p className="text-xs text-muted-foreground mt-0.5">
-                          {new Date(order.createdAt).toLocaleString("uz-UZ", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
-                        </p>
-                      </div>
-                      <span className="text-sm font-bold text-foreground whitespace-nowrap">
-                        {fmt(order.totalAmount)} so'm
-                      </span>
-                    </div>
-                    <div className="text-xs text-muted-foreground mb-2">
-                      {order.items.length} mahsulot
-                      {order.items.slice(0, 2).map((i) => ` · ${i.productName} ×${i.quantity}`).join("")}
-                      {order.items.length > 2 && ` +${order.items.length - 2}`}
-                    </div>
-                    <button
-                      onClick={() => setOnlinePayOrder(order)}
-                      className="w-full py-1.5 rounded-lg text-xs font-semibold bg-green-600 text-white hover:bg-green-500 transition-colors"
-                    >
-                      To'lovni amalga oshirish
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Open Orders Section — "Ochiq Buyurtmalar" */}
-          <div className="flex-1 overflow-y-auto">
-            <div className="px-4 pt-3 pb-1 flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <ClipboardList className="h-4 w-4 text-muted-foreground" />
-                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Ochiq Buyurtmalar</span>
-                {(regularOpenOrders ?? []).length > 0 && (
-                  <span className="bg-red-600 text-white text-xs rounded-full px-1.5 py-0.5 font-bold leading-none">
-                    {(regularOpenOrders ?? []).length}
+        {/* O'ngda: savat va to'lov yoki ochiq hisoblar */}
+        <Card className={`w-full min-w-0 shrink-0 flex-col lg:w-[400px] ${view === "menu" ? "hidden lg:flex" : "flex"}`}>
+          <PosTabs className="m-3 mb-0 hidden lg:flex" value={view === "bills" ? "bills" : "cart"} onChange={setView} tabs={[
+            { key: "cart", label: tr("Savat"), badge: count }, { key: "bills", label: tr("Ochiq hisoblar"), badge: openBills.length },
+          ]} />
+          {view === "bills" ? (
+            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+              {openBills.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">{tr("Ochiq hisob yo'q")}</p>}
+              {openBills.map((b) => (
+                <button key={b.key} type="button" onClick={() => setViewing(b.key)}
+                  className={`w-full space-y-1 rounded-xl border p-3 text-left transition-colors hover:bg-accent ${b.closed ? "border-primary bg-primary/5" : "border-border bg-muted/50"}`}>
+                  <span className="flex items-start justify-between gap-2 text-sm">
+                    <span className="font-semibold text-foreground">{place(b.orders[0])}</span>
+                    <span className="whitespace-nowrap font-bold text-foreground">{formatMoney(b.total)}</span>
                   </span>
-                )}
-              </div>
-              <button
-                onClick={() => refetchOpenOrders()}
-                className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-              >
-                ↺
-              </button>
+                  <span className="block truncate text-xs text-muted-foreground">{b.orders.flatMap((o) => o.items).map((i) => `${fmt(i.quantity)}× ${i.productName}`).join(", ")}</span>
+                  <span className="flex items-center justify-between text-xs">
+                    <span className="truncate text-muted-foreground">{b.orders[0].waiterName ?? b.orders[0].notes ?? tr("Kassa")}</span>
+                    <span className={b.closed ? "font-semibold text-primary" : "text-amber-600"}>{b.closed ? tr("To'lov kutmoqda") : tr("Zalda ochiq")}</span>
+                  </span>
+                </button>
+              ))}
             </div>
-
-            <div className="px-3 pb-3 space-y-2 mt-1">
-              {(regularOpenOrders ?? []).length === 0 ? (
-                <p className="text-xs text-muted-foreground text-center py-3">Ochiq buyurtma yo'q</p>
-              ) : (
-                (regularOpenOrders ?? []).map((order) => (
-                  <div
-                    key={order.id}
-                    className={`rounded-xl border p-3 transition-all ${
-                      activeOpenOrderId === order.id
-                        ? "border-primary bg-primary/10"
-                        : "border-border bg-muted hover:border-border"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between mb-1.5">
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <Table2 className="h-3.5 w-3.5 text-muted-foreground" />
-                          <span className="text-sm font-semibold text-foreground">
-                            Stol #{order.tableNumber ?? "?"}
-                          </span>
-                        </div>
-                        {order.roomName && (
-                          <p className="text-xs text-muted-foreground mt-0.5">{order.roomName}</p>
-                        )}
-                        {order.waiterName && (
-                          <p className="text-xs text-muted-foreground">{order.waiterName}</p>
-                        )}
-                        {order.waiterClosed === false && order.waiterId && (
-                          <span className="text-[10px] text-amber-500 font-medium">Afitsiant yopmagan</span>
-                        )}
-                      </div>
-                      <span className="text-sm font-bold text-foreground whitespace-nowrap">
-                        {fmt(order.totalAmount)} so'm
-                      </span>
-                    </div>
-
-                    <div className="text-xs text-muted-foreground mb-2">
-                      {order.items.length} mahsulot
-                      {order.items.slice(0, 2).map((i) => ` · ${i.productName} ×${i.quantity}`).join("")}
-                      {order.items.length > 2 && ` +${order.items.length - 2}`}
-                    </div>
-
-                    <button
-                      onClick={() => loadOpenOrder(order)}
-                      disabled={!products}
-                      className={`w-full py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                        activeOpenOrderId === order.id
-                          ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                          : "bg-muted text-foreground hover:bg-accent"
-                      }`}
-                    >
-                      {activeOpenOrderId === order.id ? "✓ Yuklandi" : "Yuklash"}
-                    </button>
-                  </div>
-                ))
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
+              {cart.length > 0 && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-sm font-semibold text-foreground">{tableText(table) || tr("Stolsiz sotuv")}</span>
+                  <span className="flex shrink-0">
+                    {mayDiscount && <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setShowDiscount(!showDiscount)}><Percent className="mr-1 h-3 w-3" />{" "}{tr("Chegirma")}</Button>}
+                    <Button size="sm" variant="ghost" className="h-7 text-xs text-red-500" onClick={clearCart}><Trash2 className="mr-1 h-3 w-3" />{" "}{tr("Tozalash")}</Button>
+                  </span>
+                </div>
               )}
+              {showDiscount && cart.length > 0 && (
+                <label className="flex items-center gap-2 rounded-lg bg-muted/50 p-2 text-xs text-muted-foreground">
+                  {tr("Umumiy chegirma:")}
+                  <Input type="number" min={0} max={100} value={allDiscount || ""} onChange={(e) => setAllDiscount(percent(e.target.value))} placeholder="0" className="h-7 w-20 text-xs" />%
+                </label>
+              )}
+              <div className="min-h-24 flex-1 space-y-1.5 overflow-y-auto">
+                {cart.length === 0 && <div className="py-12 text-center text-muted-foreground"><ShoppingCart className="mx-auto mb-2 h-10 w-10 opacity-30" />{tr("Mahsulot qo'shing")}</div>}
+                {cart.map((c, i) => (
+                  <div key={c.product.id} className="space-y-1 rounded-lg bg-muted/50 p-2">
+                    <div className="flex items-center gap-2">
+                      <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg"><ProductPhoto url={c.product.imageUrl} category={c.product.category} cafe /></div>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-medium text-foreground" title={c.product.name}>{c.product.name}</div>
+                        <div className="text-sm font-bold text-foreground">{formatMoney(itemTotal(lines[i]))}</div>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {c.product.isScale ? <WeightInput value={c.quantity} unit={c.product.unit} name={c.product.name} onChange={(quantity) => change(c.product.id, { quantity })} /> : <>
+                        <Button size="icon" variant="outline" className="h-7 w-7" aria-label={tr("{0}: kamaytirish", c.product.name)} onClick={() => (c.quantity > 1 ? change(c.product.id, { quantity: c.quantity - 1 }) : remove(c.product.id))}><Minus className="h-3 w-3" /></Button>
+                        <input type="number" min={1} value={c.quantity} aria-label={tr("Miqdori")} onChange={(e) => change(c.product.id, { quantity: Math.min(100_000, Math.max(1, parseInt(e.target.value) || 1)) })}
+                          className="w-9 bg-transparent text-center text-sm font-bold text-foreground outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
+                        <Button size="icon" variant="outline" className="h-7 w-7" aria-label={tr("{0}: ko'paytirish", c.product.name)} onClick={() => add(c.product)}><Plus className="h-3 w-3" /></Button>
+                        </>}
+                        <Button size="icon" variant="ghost" className="h-7 w-7 shrink-0 text-red-500" aria-label={tr("O'chirish")} onClick={() => remove(c.product.id)}><X className="h-3 w-3" /></Button>
+                      </div>
+                    </div>
+                    {showDiscount ? (
+                      <label className="flex items-center gap-1 pl-12 text-xs text-muted-foreground">
+                        <Input type="number" min={0} max={100} value={c.discount || ""} aria-label={tr("Chegirma")} onChange={(e) => change(c.product.id, { discount: percent(e.target.value) })} placeholder="0" className="h-6 w-16 text-xs" />%
+                      </label>
+                    ) : lines[i].discount > 0 && <div className="pl-12 text-xs text-emerald-500">{tr("-{0}% chegirma", lines[i].discount)}</div>}
+                  </div>
+                ))}
+              </div>
+              {cart.length > 0 && (
+                <>
+                  <div className="flex gap-1.5">
+                    <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} aria-label={tr("Izoh")} placeholder={tr("Izoh: mijoz ismi, tuzsiz...")} className="h-9 min-w-0 flex-1 text-sm" />
+                    <Button variant="outline" className="h-9" disabled={busy || !!unweighed} onClick={cook}>{tr("👨‍🍳 Oshxonaga berish")}</Button>
+                  </div>
+                  <PaymentFields pay={pay} customers={customers} />
+                </>
+              )}
+              <div className="space-y-2 border-t border-border pt-3">
+                {discount > 0 && <div className="flex justify-between text-sm"><span className="text-muted-foreground">{tr("Chegirma:")}</span><span className="text-emerald-500">-{formatMoney(discount)}</span></div>}
+                {service > 0 && <div className="flex justify-between text-sm"><span className="text-muted-foreground">{tr("Xizmat haqi {0}%:", formatNumber(servicePct))}</span><span className="text-foreground">{formatMoney(service)}</span></div>}
+                <div className="flex items-center justify-between text-foreground"><span className="text-lg font-bold">{tr("Jami:")}</span><span className="text-2xl font-bold">{formatMoney(total)}</span></div>
+                <Button variant="success" className="h-12 w-full text-lg" disabled={busy || !!blocker} onClick={checkout}>
+                  <Receipt className="mr-2 h-5 w-5" />
+                  {busy ? tr("Yuklanmoqda...") : blocker ?? (pay.debt > 0 ? tr("Sotish ({0} qarz)", formatMoney(pay.debt)) : tr("Sotish"))}
+                </Button>
+                {cart.length > 0 && <p className="text-center text-xs text-muted-foreground">{tr("\"Sotish\" pulini darrov oladi, sotuv oshxonaga ko'rinmaydi.")}</p>}
+              </div>
             </div>
-          </div>
-        </div>
+          )}
+        </Card>
       </div>
 
-      {showDebtPanel && <DebtPanel total={total} customers={customers ?? []} venueId={venueId} onConfirm={handleDebtConfirm} onCancel={() => setShowDebtPanel(false)} qc={qc} />}
-      {showSplitPanel && <SplitPaymentPanel total={total} customers={customers ?? []} venueId={venueId} onConfirm={handleSplitConfirm} onCancel={() => setShowSplitPanel(false)} qc={qc} />}
-      {receipt && <ThermalReceipt data={receipt} onClose={() => setReceipt(null)} showQr={settings?.receiptQrEnabled ?? true} showLogo={settings?.receiptLogoEnabled ?? true} />}
-      {showTablePanel && (
-        <TableSelectionPanel
-          rooms={rooms ?? []}
-          tables={tables ?? []}
-          products={products ?? []}
-          openOrders={openOrders ?? []}
-          bookings={bookings ?? []}
-          current={tableSelection}
-          onSelect={handleTableSelect}
-          onCancel={() => setShowTablePanel(false)}
-        />
-      )}
-
-      {/* Onlayn buyurtma to'lov modal */}
-      {onlinePayOrder && !onlineDebtOrder && !onlineSplitOrder && (
-        <OnlinePayModal
-          order={onlinePayOrder}
-          isPaying={payOpenOrder.isPending}
-          onCash={() => handleOnlinePay(onlinePayOrder, "cash")}
-          onCard={() => handleOnlinePay(onlinePayOrder, "card")}
-          onDebt={() => setOnlineDebtOrder(onlinePayOrder)}
-          onSplit={() => setOnlineSplitOrder(onlinePayOrder)}
-          onCancel={() => setOnlinePayOrder(null)}
-        />
-      )}
-      {onlineDebtOrder && (
-        <DebtPanel
-          total={onlineDebtOrder.totalAmount}
-          customers={customers ?? []}
+      {viewed && !receipt && (
+        <BillDialog
+          key={viewed.key}
+          bill={viewed}
           venueId={venueId}
-          onConfirm={(info) => {
-            handleOnlinePay(onlineDebtOrder, "debt", undefined, { id: info.customerId, name: info.customerName, phone: info.phone });
-            setOnlineDebtOrder(null);
+          customers={customers}
+          canCancel={user?.role === "admin" || !!settings?.kassirCancelReceipt}
+          paying={busy}
+          onPay={async (p, now, parts) => {
+            const o = viewed.orders[0];
+            const done = await sell(p, `open-orders/${o.id}/pay`, parts ? { parts } : o.tableId ? { tableId: o.tableId } : {},
+              { items: now.lines.map((l) => ({ ...l, discount: 0 })), subtotal: roundTiyin(now.total - now.service), discount: 0, service: now.service, total: now.total, place: place(o) });
+            if (done && !parts) setViewing(null); // hisobning qolgani bo'lsa, oyna ochiq qoladi
+            return done;
           }}
-          onCancel={() => { setOnlineDebtOrder(null); }}
-          qc={qc}
+          onAddDishes={viewed.orders[0].tableId ? () => {
+            const o = viewed.orders[0];
+            setTable({ roomId: o.roomId, roomName: o.roomName, tableId: o.tableId, tableNumber: o.tableNumber });
+            setViewing(null);
+            setView("menu");
+          } : undefined}
+          onChanged={refreshBills}
+          onMoved={(id) => setViewing(`t${id}-${viewed.closed}`)}
+          onClose={() => setViewing(null)}
         />
       )}
-      {onlineSplitOrder && (
-        <SplitPaymentPanel
-          total={onlineSplitOrder.totalAmount}
-          customers={customers ?? []}
-          venueId={venueId}
-          onConfirm={(split, customer) => {
-            handleOnlinePay(onlineSplitOrder, "debt", split, customer);
-            setOnlineSplitOrder(null);
-          }}
-          onCancel={() => { setOnlineSplitOrder(null); }}
-          qc={qc}
-        />
+      {receipt && <ThermalReceipt data={receipt} venueName={user?.venueName ?? tr("Kafe")} logoUrl={venue?.logoUrl} cashier={user?.name || user?.phone || ""} onClose={() => setReceipt(null)} showQr={settings?.receiptQrEnabled ?? true} showLogo={settings?.receiptLogoEnabled ?? true} />}
+      {showTables && (
+        <TableSelectionPanel rooms={rooms ?? []} tables={tables ?? []} openOrders={openOrders ?? []} bookings={bookings ?? []} current={table} onSelect={selectTable} onCancel={() => setShowTables(false)} />
       )}
-    </div>
-  );
-}
-
-/* ── Onlayn Buyurtma To'lov Modal ───────────────────────── */
-function OnlinePayModal({
-  order, isPaying, onCash, onCard, onDebt, onSplit, onCancel,
-}: {
-  order: ActiveOrder;
-  isPaying: boolean;
-  onCash: () => void;
-  onCard: () => void;
-  onDebt: () => void;
-  onSplit: () => void;
-  onCancel: () => void;
-}) {
-  return (
-    <div className="fixed inset-0 z-40 flex flex-col justify-end" onClick={onCancel}>
-      <div
-        className="bg-muted border-t border-border rounded-t-2xl shadow-2xl p-5 max-w-lg mx-auto w-full max-h-[85vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-        style={{ animation: "slideUp 0.25s ease-out" }}
-      >
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <ShoppingBag className="h-5 w-5 text-green-500" />
-            <h3 className="text-lg font-bold text-foreground">Onlayn Buyurtma #{order.id}</h3>
-          </div>
-          <button onClick={onCancel} className="text-muted-foreground hover:text-foreground"><X className="h-5 w-5" /></button>
-        </div>
-
-        <p className="text-xs text-muted-foreground mb-3">
-          {new Date(order.createdAt).toLocaleString("uz-UZ", {
-            day: "2-digit", month: "2-digit", year: "numeric",
-            hour: "2-digit", minute: "2-digit",
-          })}
-        </p>
-
-        <div className="bg-muted rounded-xl p-3 mb-4 space-y-1.5 max-h-44 overflow-y-auto">
-          {order.items.map((item, i) => (
-            <div key={i} className="flex items-center justify-between text-sm">
-              <span className="text-foreground">
-                {i + 1}. {item.productName} <span className="text-muted-foreground">x{item.quantity}</span>
-              </span>
-              <span className="text-foreground font-medium">
-                {new Intl.NumberFormat("uz-UZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(item.unitPrice * item.quantity)} so'm
-              </span>
-            </div>
-          ))}
-        </div>
-
-        <div className="bg-card border border-border rounded-xl p-3 flex justify-between items-center mb-4">
-          <span className="text-muted-foreground text-sm">Jami:</span>
-          <span className="text-xl font-bold text-foreground">
-            {new Intl.NumberFormat("uz-UZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(order.totalAmount)} so'm
-          </span>
-        </div>
-
-        <div className="space-y-2.5">
-          <button
-            onClick={onCash}
-            disabled={isPaying}
-            className="w-full py-3 rounded-xl font-bold text-base bg-green-600 hover:bg-green-500 text-white transition-all disabled:opacity-50"
-          >
-            💵 Naqd Pul
-          </button>
-          <button
-            onClick={onCard}
-            disabled={isPaying}
-            className="w-full py-3 rounded-xl font-bold text-base bg-primary hover:bg-primary/90 text-primary-foreground transition-all disabled:opacity-50"
-          >
-            💳 Karta
-          </button>
-          <button
-            onClick={onDebt}
-            disabled={isPaying}
-            className="w-full py-3 rounded-xl font-bold text-base bg-red-600 hover:bg-red-500 text-white transition-all disabled:opacity-50"
-          >
-            📝 Qarzga
-          </button>
-          <button
-            onClick={onSplit}
-            disabled={isPaying}
-            className="w-full py-3 rounded-xl font-bold text-base bg-purple-600 hover:bg-purple-500 text-white transition-all disabled:opacity-50"
-          >
-            🔀 Aralash
-          </button>
-        </div>
-      </div>
-      <style>{`@keyframes slideUp{from{transform:translateY(100%);opacity:0}to{transform:translateY(0);opacity:1}}`}</style>
     </div>
   );
 }
 
 /* ── Table Selection Panel ────────────────────────────────── */
 function TableSelectionPanel({
-  rooms, tables, products, openOrders, bookings, current, onSelect, onCancel,
+  rooms, tables, openOrders, bookings, current, onSelect, onCancel,
 }: {
   rooms: Room[];
   tables: Table[];
-  products: Product[];
   openOrders: ActiveOrder[];
   bookings: RoomBooking[];
   current: TableSelection;
@@ -1584,9 +585,12 @@ function TableSelectionPanel({
   }, [activeBookings]);
 
   const roomTables = useMemo(() => {
-    const orderByTable = new Map<number, ActiveOrder>();
+    // Stolda bir nechta buyurtma bo'lsa, hammasi birga ko'rsatiladi
+    const orderByTable = new Map<number, { items: ActiveOrder["items"]; totalAmount: number }>();
     for (const o of openOrders) {
-      if (o.tableId != null) orderByTable.set(o.tableId, o);
+      if (o.tableId == null) continue;
+      const prev = orderByTable.get(o.tableId);
+      orderByTable.set(o.tableId, { items: [...(prev?.items ?? []), ...o.items], totalAmount: roundTiyin((prev?.totalAmount ?? 0) + o.totalAmount) });
     }
     return rooms
       .filter((r) => r.isActive)
@@ -1621,13 +625,13 @@ function TableSelectionPanel({
         <div className="flex items-center justify-between px-5 py-4 border-b border-border shrink-0">
           <div className="flex items-center gap-2">
             <Table2 className="h-5 w-5 text-primary" />
-            <h3 className="text-lg font-bold text-foreground">Xona va Stol tanlash</h3>
+            <h3 className="text-lg font-bold text-foreground">{tr("Xona va Stol tanlash")}</h3>
           </div>
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-3 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />{freeCount} bo'sh</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" />{tr("{0} bo'sh", freeCount)}</span>
               <span className="text-muted-foreground">·</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block" />{occupiedCount} band</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block" />{tr("{0} band", occupiedCount)}</span>
             </div>
             <button onClick={onCancel} className="text-muted-foreground hover:text-foreground p-1"><X className="h-5 w-5" /></button>
           </div>
@@ -1639,9 +643,9 @@ function TableSelectionPanel({
             <div className="w-44 lg:w-52 border-r border-border overflow-y-auto py-2 shrink-0">
               <button
                 onClick={() => setSelectedRoomId(null)}
-                className={`w-full flex items-center gap-2 px-4 py-2.5 text-sm transition-colors text-left ${selectedRoomId === null ? "bg-primary/10 text-primary font-medium" : "text-muted-foreground hover:text-foreground hover:bg-accent"}`}
+                className={`w-full flex items-center gap-2 px-4 py-2.5 text-sm transition-colors text-left ${selectedRoomId === null ? "bg-primary text-primary-foreground font-medium" : "text-muted-foreground hover:text-foreground hover:bg-accent"}`}
               >
-                <Table2 className="h-4 w-4 shrink-0" />Barcha stollar
+                <Table2 className="h-4 w-4 shrink-0" />{tr("Barcha stollar")}
               </button>
     {roomTables.map(({ room, tables: rt }) => {
       const busy = rt.filter((t) => t.order || t.isBooked).length;
@@ -1649,11 +653,11 @@ function TableSelectionPanel({
         <button
           key={room.id}
           onClick={() => setSelectedRoomId(room.id)}
-          className={`w-full flex items-center gap-2 px-4 py-2.5 text-sm transition-colors text-left ${selectedRoomId === room.id ? "bg-primary/10 text-primary font-medium" : "text-muted-foreground hover:text-foreground hover:bg-accent"}`}
+          className={`w-full flex items-center gap-2 px-4 py-2.5 text-sm transition-colors text-left ${selectedRoomId === room.id ? "bg-primary text-primary-foreground font-medium" : "text-muted-foreground hover:text-foreground hover:bg-accent"}`}
         >
           <DoorOpen className="h-4 w-4 shrink-0" />
           <span className="truncate flex-1">{room.name}</span>
-          <span className="text-xs text-muted-foreground">{busy > 0 ? `${busy}/${rt.length}` : String(rt.length)}</span>
+          <span className="text-xs opacity-80">{busy > 0 ? `${busy}/${rt.length}` : String(rt.length)}</span>
         </button>
       );
     })}
@@ -1665,7 +669,7 @@ function TableSelectionPanel({
             {allFiltered.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-32 text-muted-foreground">
                 <Table2 className="h-8 w-8 mb-2 opacity-30" />
-                <p className="text-sm">Stol topilmadi</p>
+                <p className="text-sm">{tr("Stol topilmadi")}</p>
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
@@ -1689,7 +693,7 @@ function TableSelectionPanel({
                     >
                       {/* Top row: table number + status dot */}
                       <div className="flex items-center gap-2 w-full">
-                        <span className={`text-lg font-bold ${isOccupied ? "text-red-400" : "text-white"}`}>#{table.number}</span>
+                        <span className={`text-lg font-bold ${isOccupied ? "text-red-400" : "text-foreground"}`}>#{table.number}</span>
                         <div className={`ml-auto w-2.5 h-2.5 rounded-full ${isOccupied ? "bg-red-500 animate-pulse" : "bg-emerald-500"}`} />
                       </div>
 
@@ -1700,7 +704,7 @@ function TableSelectionPanel({
                         <div className="mt-2 w-full space-y-1">
                           <div className="text-xs text-red-400 font-medium flex items-center gap-1">
                             <ClipboardList className="h-3 w-3" />
-                            Buyurtma
+                            {tr("Buyurtma")}
                           </div>
                           <div className="space-y-0.5">
                             {order.items.slice(0, 4).map((item) => (
@@ -1712,13 +716,13 @@ function TableSelectionPanel({
                               </div>
                             ))}
                             {order.items.length > 4 && (
-                              <p className="text-xs text-muted-foreground">+ {order.items.length - 4} ta mahsulot</p>
+                              <p className="text-xs text-muted-foreground">{tr("+ {0} ta mahsulot", order.items.length - 4)}</p>
                             )}
                           </div>
                           <div className="flex items-center justify-between pt-1 border-t border-red-500/40 mt-1">
-                            <span className="text-xs text-muted-foreground">Jami:</span>
+                            <span className="text-xs text-muted-foreground">{tr("Jami:")}</span>
                             <span className="text-xs font-bold text-red-400">
-                              {new Intl.NumberFormat("uz-UZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(order.totalAmount)} so'm
+                              {tr("{0} so'm", formatNumber(order.totalAmount))}
                             </span>
                           </div>
                         </div>
@@ -1729,7 +733,7 @@ function TableSelectionPanel({
                         <div className="mt-2 w-full space-y-1">
                           <div className="text-xs text-yellow-400 font-medium flex items-center gap-1">
                             <DoorOpen className="h-3 w-3" />
-                            Bron
+                            {tr("Bron")}
                           </div>
                           {tableBookings.slice(0, 2).map((b: RoomBooking) => (
                             <div key={b.id} className="text-xs text-muted-foreground">
@@ -1741,13 +745,13 @@ function TableSelectionPanel({
                             {formatDateTime24(tableBookings[0].startAt)} - {formatDateTime24(tableBookings[0].endAt)}
                           </div>
                           <div className="text-[9px] text-muted-foreground">
-                            Bron qilingan: {formatDateTime24(tableBookings[0].createdAt)}
+                            {tr("Bron qilingan: {0}", formatDateTime24(tableBookings[0].createdAt))}
                           </div>
                         </div>
                       )}
 
                       {!isOccupied && (
-                        <span className="text-xs text-emerald-600 font-medium mt-1.5">Bo'sh</span>
+                        <span className="text-xs text-emerald-600 font-medium mt-1.5">{tr("Bo'sh")}</span>
                       )}
                     </button>
                   );
@@ -1764,7 +768,7 @@ function TableSelectionPanel({
               onClick={() => onSelect({ roomId: null, roomName: null, tableId: null, tableNumber: null })}
               className="w-full py-2 text-sm text-muted-foreground hover:text-red-400 transition-colors"
             >
-              Stol tanlovini bekor qilish
+              {tr("Stol tanlovini bekor qilish")}
             </button>
           </div>
         )}

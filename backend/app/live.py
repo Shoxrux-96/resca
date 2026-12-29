@@ -37,13 +37,9 @@ def _supplier_venues(uid: int) -> set[int]:
 
 def _user_venue(token: str) -> tuple[bool, str | None, int | None]:
     """(token to'g'rimi, roli, korxonasi)."""
-    try:
-        uid = int(auth.decode_token(token)["uid"])
-    except Exception:
-        return False, None, None
     with session_scope() as db:
-        user = db.get(models.User, uid)
-        return (True, user.role, user.venue_id) if user else (False, None, None)
+        user = auth.user_by_token(token, db)
+        return (True, user.role, user.venueId) if user else (False, None, None)
 
 
 @router.websocket("/api/ws")

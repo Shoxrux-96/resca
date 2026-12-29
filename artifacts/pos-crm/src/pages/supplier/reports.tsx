@@ -8,9 +8,10 @@ import { BarChart3, Printer } from "lucide-react";
 import { MONTHS } from "../retail/chart-kit";
 import { printTables } from "../retail/report-print";
 import { acceptRate, average, selectClass, useReport, type Stats } from "./report-data";
+import { tr, trv } from "@/lib/i18n";
 
-const STAT_HEAD = ["Yuborilgan", "Qabul qilingan", "Kutilmoqda", "Rad etilgan"];
-const cell = (count: number, sum: string) => (count ? `${formatNumber(sum)} (${count} ta)` : "—");
+const STAT_HEAD = [tr("Yuborilgan"), tr("Qabul qilingan"), tr("Kutilmoqda"), tr("Rad etilgan")];
+const cell = (count: number, sum: string) => (count ? tr("{0} ({1} ta)", formatNumber(sum), count) : "—");
 const statCells = (s: Stats) => [cell(s.sentCount, s.sent), cell(s.acceptedCount, s.accepted), cell(s.pendingCount, s.pending), cell(s.rejectedCount, s.rejected)];
 
 function Table({ title, head, rows, empty }: { title: string; head: string[]; rows: string[][]; empty: string }) {
@@ -53,28 +54,28 @@ export default function SupplierReports() {
   // Sarlavha yuklangan hisobotning o'z davridan olinadi
   const [y, m, d] = report.points[0].date.split("-").map(Number);
   const daily = d !== undefined;
-  const period = daily ? `${MONTHS[m - 1]} ${y}` : `${y}-yil`;
+  const period = daily ? `${MONTHS[m - 1]} ${y}` : tr("{0}-yil", y);
   const t = report.totals;
   const rate = acceptRate(t);
   const points = report.points.filter(p => p.sentCount).map(p => [daily ? p.date.split("-").reverse().join(".") : MONTHS[Number(p.date.slice(5)) - 1], ...statCells(p)]);
   const byShop = [...report.byShop].filter(s => s.sentCount).sort((a, b) => a.name.localeCompare(b.name)).sort((a, b) => Number(b.accepted) - Number(a.accepted)).map(s => [s.name, ...statCells(s)]);
-  const goods = report.products.map(p => [p.name, `${formatNumber(p.quantity)} ${p.unit ?? ""}`.trim(), formatNumber(p.total)]);
+  const goods = report.products.map(p => [p.name, `${formatNumber(p.quantity)} ${trv(p.unit ?? "")}`.trim(), formatNumber(p.total)]);
   const tables: [string, string[], string[][]][] = [
-    [daily ? "Kunlar bo'yicha, so'm" : "Oylar bo'yicha, so'm", [daily ? "Sana" : "Oy", ...STAT_HEAD], points],
-    ["Korxonalar bo'yicha, so'm", ["Korxona", ...STAT_HEAD], byShop],
-    ["Qabul qilingan mahsulotlar", ["Mahsulot", "Miqdori", "Summasi, so'm"], goods],
+    [daily ? tr("Kunlar bo'yicha, so'm") : tr("Oylar bo'yicha, so'm"), [daily ? tr("Sana") : tr("Oy"), ...STAT_HEAD], points],
+    [tr("Korxonalar bo'yicha, so'm"), [tr("Korxona"), ...STAT_HEAD], byShop],
+    [tr("Qabul qilingan mahsulotlar"), [tr("Mahsulot"), tr("Miqdori"), tr("Summasi, so'm")], goods],
   ];
   const cards = [
-    { title: "Qabul qilingan", value: t.accepted, note: `${t.acceptedCount} ta yuk xati` },
-    { title: "Kutilmoqda", value: t.pending, note: `${t.pendingCount} ta yuk xati` },
-    { title: "Rad etilgan", value: t.rejected, note: `${t.rejectedCount} ta yuk xati` },
-    { title: "O'rtacha yuk xati", value: average(t), note: rate === null ? "Qabul qilish foizi: hali javob yo'q" : `Qabul qilish foizi: ${formatNumber(rate)}%` },
+    { title: tr("Qabul qilingan"), value: t.accepted, note: tr("{0} ta yuk xati", t.acceptedCount) },
+    { title: tr("Kutilmoqda"), value: t.pending, note: tr("{0} ta yuk xati", t.pendingCount) },
+    { title: tr("Rad etilgan"), value: t.rejected, note: tr("{0} ta yuk xati", t.rejectedCount) },
+    { title: tr("O'rtacha yuk xati"), value: average(t), note: rate === null ? tr("Qabul qilish foizi: hali javob yo'q") : tr("Qabul qilish foizi: {0}%", formatNumber(rate)) },
   ];
   const years = Array.from({ length: now.getFullYear() - (all?.firstYear ?? now.getFullYear()) + 1 }, (_, i) => now.getFullYear() - i);
   const print = () => {
     const who = [user?.name, venueId && shops.find(s => s.venueId === venueId)?.name].filter(Boolean).join(" → ");
-    printTables(`${who} — yuk xatlari hisoboti, ${period}`, [
-      ["Jami", ["Ko'rsatkich", "Summa, so'm", "Izoh"], [["Yuborilgan", formatNumber(t.sent), `${t.sentCount} ta yuk xati`], ...cards.map(c => [c.title, formatNumber(c.value), c.note])]],
+    printTables(tr("{0} — yuk xatlari hisoboti, {1}", who, period), [
+      [tr("Jami"), [tr("Ko'rsatkich"), tr("Summa, so'm"), tr("Izoh")], [[tr("Yuborilgan"), formatNumber(t.sent), tr("{0} ta yuk xati", t.sentCount)], ...cards.map(c => [c.title, formatNumber(c.value), c.note])]],
       ...tables,
     ]);
   };
@@ -83,19 +84,19 @@ export default function SupplierReports() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold"><BarChart3 className="h-6 w-6" /> Hisobotlarim</h1>
-          <p className="text-sm text-muted-foreground">{period}, yuk xatidagi sana bo'yicha</p>
+          <h1 className="flex items-center gap-2 text-2xl font-bold"><BarChart3 className="h-6 w-6" />{" "}{tr("Hisobotlarim")}</h1>
+          <p className="text-sm text-muted-foreground">{tr("{0}, yuk xatidagi sana bo'yicha", period)}</p>
         </div>
-        <Button variant="outline" onClick={print} disabled={!t.sentCount}><Printer className="mr-2 h-4 w-4" /> Chop etish / PDF</Button>
+        <Button variant="outline" onClick={print} disabled={!t.sentCount}><Printer className="mr-2 h-4 w-4" />{" "}{tr("Chop etish / PDF")}</Button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {([[false, "Oylik"], [true, "Yillik"]] as const).map(([v, name]) => (
+        {([[false, tr("Oylik")], [true, tr("Yillik")]] as const).map(([v, name]) => (
           <Button key={name} size="sm" aria-pressed={yearly === v} variant={yearly === v ? "default" : "outline"} onClick={() => setYearly(v)}>{name}</Button>
         ))}
-        {!yearly && <select aria-label="Oy" className={selectClass} value={month} onChange={e => setMonth(Number(e.target.value))}>{MONTHS.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}</select>}
-        <select aria-label="Yil" className={selectClass} value={year} onChange={e => setYear(Number(e.target.value))}>{years.map(v => <option key={v} value={v}>{v}</option>)}</select>
-        <select aria-label="Korxona" className={`${selectClass} max-w-full`} value={venueId ?? ""} onChange={e => setVenueId(Number(e.target.value) || undefined)}>
-          <option value="">Barcha korxonalar</option>
+        {!yearly && <select aria-label={tr("Oy")} className={selectClass} value={month} onChange={e => setMonth(Number(e.target.value))}>{MONTHS.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}</select>}
+        <select aria-label={tr("Yil")} className={selectClass} value={year} onChange={e => setYear(Number(e.target.value))}>{years.map(v => <option key={v} value={v}>{v}</option>)}</select>
+        <select aria-label={tr("Korxona")} className={`${selectClass} max-w-full`} value={venueId ?? ""} onChange={e => setVenueId(Number(e.target.value) || undefined)}>
+          <option value="">{tr("Barcha korxonalar")}</option>
           {shops.map(s => <option key={s.venueId} value={s.venueId}>{s.name}</option>)}
         </select>
       </div>
@@ -108,8 +109,8 @@ export default function SupplierReports() {
           </CardContent></Card>
         ))}
       </div>
-      {tables.map(([title, head, rows], i) => <Table key={i} title={title} head={head} rows={rows} empty={i === 2 ? "Bu davrda qabul qilingan mahsulot yo'q" : "Bu davrda yuk xati yo'q"} />)}
-      {t.withdrawnCount > 0 && <p className="text-xs text-muted-foreground">O'zingiz qaytarib olgan {t.withdrawnCount} ta yuk xati hisobga kirmagan.</p>}
+      {tables.map(([title, head, rows], i) => <Table key={i} title={title} head={head} rows={rows} empty={i === 2 ? tr("Bu davrda qabul qilingan mahsulot yo'q") : tr("Bu davrda yuk xati yo'q")} />)}
+      {t.withdrawnCount > 0 && <p className="text-xs text-muted-foreground">{tr("O'zingiz qaytarib olgan {0} ta yuk xati hisobga kirmagan.", t.withdrawnCount)}</p>}
     </div>
   );
 }

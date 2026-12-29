@@ -1,6 +1,8 @@
+import { tr, trv } from "@/lib/i18n";
+
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const num = (v: number) => new Intl.NumberFormat("uz-UZ", { maximumFractionDigits: 2 }).format(v);
-const PERIODS: Record<string, string> = { daily: "Kunlik", weekly: "Haftalik", monthly: "Oylik", yearly: "Yillik" };
+const num = (v: number) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(v);
+const PERIODS: Record<string, string> = { daily: tr("Kunlik"), weekly: tr("Haftalik"), monthly: tr("Oylik"), yearly: tr("Yillik") };
 
 function table(title: string, head: string[], rows: unknown[][]) {
   if (!rows.length) return "";
@@ -50,51 +52,51 @@ function adviceHtml(title: string, a?: AdviceReport) {
   const list = (rows: string[]) => rows.length ? `<ol>${rows.map(r => `<li>${r}</li>`).join("")}</ol>` : "";
   return `<h2>${esc(title)}</h2><div class="ai">${esc(a.summary)}</div>
     ${list(a.findings.map(f => `<b>${esc(f.title)}.</b> ${esc(f.detail)}`))}
-    ${a.actions.length ? "<h2>Nima qilish kerak</h2>" : ""}${list(a.actions.map(x => `<b>${esc(x.title)}.</b> ${esc(x.reason)}`))}
-    <div class="muted">Bu qismni sun'iy intellekt yozgan, xulosalari xato bo'lishi mumkin.</div>`;
+    ${a.actions.length ? tr("<h2>Nima qilish kerak</h2>") : ""}${list(a.actions.map(x => `<b>${esc(x.title)}.</b> ${esc(x.reason)}`))}
+    <div class="muted">${tr("Bu qismni sun'iy intellekt yozgan, xulosalari xato bo'lishi mumkin.")}</div>`;
 }
 
-const URGENCY: Record<string, string> = { today: "Bugun", week: "Shu hafta", later: "Keyinroq", decide: "O'zingiz hal qiling" };
+const URGENCY: Record<string, string> = { today: tr("Bugun"), week: tr("Shu hafta"), later: tr("Keyinroq"), decide: tr("O'zingiz hal qiling") };
 
 function purchaseTable(stock: any) {
-  return table("Xarid ro'yxati", ["Mahsulot", "Qachon", "Qoldiq", "Olish kerak", "Ta'minotchi", "Taxminiy summa (so'm)"],
-    stock.orderSuggestions.map((s: any) => [s.itemName, URGENCY[s.urgency], `${num(s.currentQty)} ${s.unit}`,
-      s.suggestedQty == null ? "" : `${num(s.suggestedQty)} ${s.unit}`, s.supplier ?? "", s.estimatedCost == null ? "" : num(s.estimatedCost)]))
-    + (stock.orderSuggestions.length ? `<p><b>Jami taxminan: ${esc(num(stock.orderTotal))} so'm</b></p>` : "");
+  return table(tr("Xarid ro'yxati"), [tr("Mahsulot"), tr("Qachon"), tr("Qoldiq"), tr("Olish kerak"), tr("Ta'minotchi"), tr("Taxminiy summa (so'm)")],
+    stock.orderSuggestions.map((s: any) => [s.itemName, URGENCY[s.urgency], `${num(s.currentQty)} ${trv(s.unit)}`,
+      s.suggestedQty == null ? "" : `${num(s.suggestedQty)} ${trv(s.unit)}`, s.supplier ?? "", s.estimatedCost == null ? "" : num(s.estimatedCost)]))
+    + (stock.orderSuggestions.length ? `<p><b>${tr("Jami taxminan:")} ${esc(num(stock.orderTotal))} ${tr("so'm")}</b></p>` : "");
 }
 
 function expiringTable(stock: any) {
-  return table("Muddati yaqin yoki o'tgan", ["Mahsulot", "Miqdor", "Muddat", "Holat"], stock.expiring.map((e: any) =>
-    [e.itemName, `${num(e.currentQty)} ${e.unit}`, e.expiryDate.split("-").reverse().join("."), e.daysLeft < 0 ? "Muddati o'tgan" : `${e.daysLeft} kun qoldi`]));
+  return table(tr("Muddati yaqin yoki o'tgan"), [tr("Mahsulot"), tr("Miqdor"), tr("Muddat"), tr("Holat")], stock.expiring.map((e: any) =>
+    [e.itemName, `${num(e.currentQty)} ${trv(e.unit)}`, e.expiryDate.split("-").reverse().join("."), e.daysLeft < 0 ? tr("Muddati o'tgan") : tr("{0} kun qoldi", e.daysLeft)]));
 }
 
-const header = (title: string) => `<h1>${esc(title)}</h1><div class="muted">Tayyorlandi: ${esc(new Date().toLocaleString("ru-RU"))}</div>`;
+const header = (title: string) => `<h1>${esc(title)}</h1><div class="muted">${tr("Tayyorlandi:")} ${esc(new Date().toLocaleString("ru-RU"))}</div>`;
 
 /** Hisobotni A4 ko'rinishida ochadi; chop etish oynasida "PDF sifatida saqlash" tanlanadi. */
 export function printReport(venueName: string, period: string, report: any, stock: any | null, sales: any | null, advice?: AdviceReport) {
   const m = report.metrics;
-  const title = `${venueName} — ${PERIODS[period]} hisobot, ${periodLabel(period, report.period)}`;
-  const sold = (list: any[]) => list.map(p => [p.name, `${num(p.quantity)} ${p.unit}`, num(p.revenue), p.costKnown ? num(p.profit) : "tan narxi yo'q"]);
-  const goods = ["Mahsulot", "Miqdor", "Tushum (so'm)", "Foyda (so'm)"];
+  const title = tr("{0} — {1} hisobot, {2}", venueName, PERIODS[period], periodLabel(period, report.period));
+  const sold = (list: any[]) => list.map(p => [p.name, `${num(p.quantity)} ${trv(p.unit)}`, num(p.revenue), p.costKnown ? num(p.profit) : tr("tan narxi yo'q")]);
+  const goods = [tr("Mahsulot"), tr("Miqdor"), tr("Tushum (so'm)"), tr("Foyda (so'm)")];
   openPrint(title, `${header(title)}
-  ${table("Ko'rsatkichlar", ["Jami savdo (so'm)", "Sotuvlar soni", "O'rtacha chek (so'm)", "Foyda, xarajatlarsiz (so'm)"],
+  ${table(tr("Ko'rsatkichlar"), [tr("Jami savdo (so'm)"), tr("Sotuvlar soni"), tr("O'rtacha chek (so'm)"), tr("Foyda, xarajatlarsiz (so'm)")],
     [[num(m.totalRevenue), m.totalOrders, num(m.avgCheck), num(m.profit)]])}
-  ${report.unknownCost.length ? `<p class="muted">Tan narxi yozilmagan mahsulotlar bor (${report.unknownCost.length} ta), foyda haqiqatdan ko'p ko'rinadi.</p>` : ""}
-  ${report.period.current ? `<p class="muted">Davr hali tugamagan, raqamlar hozirgi holatga.</p>` : ""}
-  ${table("Oylar kesimida", ["Oy", "Tushum (so'm)", "Foyda (so'm)", "Sotuvlar soni"],
+  ${report.unknownCost.length ? `<p class="muted">${tr("Tan narxi yozilmagan mahsulotlar bor ({0} ta), foyda haqiqatdan ko'p ko'rinadi.", report.unknownCost.length)}</p>` : ""}
+  ${report.period.current ? `<p class="muted">${tr("Davr hali tugamagan, raqamlar hozirgi holatga.")}</p>` : ""}
+  ${table(tr("Oylar kesimida"), [tr("Oy"), tr("Tushum (so'm)"), tr("Foyda (so'm)"), tr("Sotuvlar soni")],
     report.months.map((x: any) => [x.month.split("-").reverse().join("."), num(x.revenue), num(x.profit), x.orders]))}
-  ${adviceHtml("AI hisobot", advice)}
-  ${table("Eng ko'p sotilgan", goods, sold(report.topProducts))}
-  ${table("Sust sotilgan", goods, sold(report.slowProducts))}
-  ${table("30 kunda sotilmagan", ["Mahsulot"], report.unsoldProducts.map((n: string) => [n]))}
-  ${!sales ? "" : table("Keyingi 7 kun prognozi", ["Sana", "Taxminiy tushum (so'm)"], sales.forecast.map((d: any) => [d.date.split("-").reverse().join("."), num(d.predicted)]))}
-  ${sales?.model ? `<p class="muted">Usul: ${esc(sales.model.name)}${sales.model.errorPct == null ? "" : `, o'tgan kunlardagi o'rtacha xatosi ${num(sales.model.errorPct)}%`}</p>` : ""}
+  ${adviceHtml(tr("AI hisobot"), advice)}
+  ${table(tr("Eng ko'p sotilgan"), goods, sold(report.topProducts))}
+  ${table(tr("Sust sotilgan"), goods, sold(report.slowProducts))}
+  ${table(tr("30 kunda sotilmagan"), [tr("Mahsulot")], report.unsoldProducts.map((n: string) => [n]))}
+  ${!sales ? "" : table(tr("Keyingi 7 kun prognozi"), [tr("Sana"), tr("Taxminiy tushum (so'm)")], sales.forecast.map((d: any) => [d.date.split("-").reverse().join("."), num(d.predicted)]))}
+  ${sales?.model ? `<p class="muted">${tr("Usul:")} ${esc(sales.model.name)}${sales.model.errorPct == null ? "" : tr(", o'tgan kunlardagi o'rtacha xatosi {0}%", num(sales.model.errorPct))}</p>` : ""}
   ${stock ? purchaseTable(stock) + expiringTable(stock) : ""}`);
 }
 
 export function printPurchaseList(venueName: string, stock: any, advice?: AdviceReport) {
-  const title = `${venueName} — Xarid ro'yxati ${new Date().toLocaleDateString("ru-RU")}`;
-  openPrint(title, `${header(title)}${purchaseTable(stock)}${expiringTable(stock)}${adviceHtml("AI xarid rejasi", advice)}`);
+  const title = tr("{0} — Xarid ro'yxati {1}", venueName, new Date().toLocaleDateString("ru-RU"));
+  openPrint(title, `${header(title)}${purchaseTable(stock)}${expiringTable(stock)}${adviceHtml(tr("AI xarid rejasi"), advice)}`);
 }
 
 /** Ta'minotchining davr hisoboti: tayyor jadvallar [sarlavha, ustunlar, qatorlar]. */

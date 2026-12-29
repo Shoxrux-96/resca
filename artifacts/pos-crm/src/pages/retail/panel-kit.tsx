@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import type { LucideIcon } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { tr } from "@/lib/i18n";
 
 /** Kassir va omborchi panellari uchun umumiy qismlar. */
 export type Action = { href: string; label: string; icon: LucideIcon };
@@ -12,7 +13,7 @@ export function PanelHeader({ title, icon: Icon, actions }: { title: string; ico
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 className="flex items-center gap-2 text-2xl font-bold"><Icon className="h-6 w-6" /> {title}</h1>
-        <p className="text-sm text-muted-foreground">Bugun, {new Date().toLocaleDateString("ru-RU")}</p>
+        <p className="text-sm text-muted-foreground">{tr("Bugun, {0}", new Date().toLocaleDateString("ru-RU"))}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {actions.map((a, i) => (

@@ -11,15 +11,16 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { useToast } from "@/hooks/use-toast";
 import { useTablePagination, TablePagination } from "@/components/table-pagination";
 import { CreditCard, Search, DollarSign, Plus, Building2, CalendarDays, Pencil } from "lucide-react";
+import { LOCALE, tr } from "@/lib/i18n";
 
 const fmt = formatMoney;
 
 function fmtDate(d: string) {
-  return new Date(d).toLocaleDateString("uz-UZ", { day: "2-digit", month: "short", year: "numeric" });
+  return new Date(d).toLocaleDateString(LOCALE, { day: "2-digit", month: "short", year: "numeric" });
 }
 
 function fmtDateTime(d: string) {
-  return new Date(d).toLocaleDateString("uz-UZ", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return new Date(d).toLocaleDateString(LOCALE, { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 type Payment = {
@@ -44,6 +45,7 @@ type TariffPlan = {
 };
 
 type VenueSubscription = {
+  endDate: string;
   id: number; venueId: number; tariffPlanId: number;
   billingCycle: string; status: string;
   tariffPlan: TariffPlan | null;
@@ -79,8 +81,8 @@ function StatusBadge({ status }: { status: string }) {
     trial: "bg-blue-500/10 text-blue-400",
   };
   const labels: Record<string, string> = {
-    paid: "To'langan", pending: "Kutilmoqda", failed: "Muvaffaqiyatsiz", refunded: "Qaytarilgan",
-    active: "Faol", expired: "Muddati o'tgan", cancelled: "Bekor qilingan", trial: "Sinov",
+    paid: tr("To'langan"), pending: tr("Kutilmoqda"), failed: tr("Muvaffaqiyatsiz"), refunded: tr("Qaytarilgan"),
+    active: tr("Faol"), expired: tr("Muddati o'tgan"), cancelled: tr("Bekor qilingan"), trial: tr("Sinov"),
   };
   return (
     <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${styles[status] || "bg-zinc-500/10 text-muted-foreground"}`}>
@@ -126,18 +128,18 @@ export default function OwnerPayments() {
   };
 
   if (loading) {
-    return <div className="flex items-center justify-center h-64 text-muted-foreground">Yuklanmoqda...</div>;
+    return <div className="flex items-center justify-center h-64 text-muted-foreground">{tr("Yuklanmoqda...")}</div>;
   }
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">To'lovlar</h1>
-          <p className="text-muted-foreground mt-1">Barcha to'lovlar tarixi</p>
+          <h1 className="text-2xl font-bold text-foreground">{tr("To'lovlar")}</h1>
+          <p className="text-muted-foreground mt-1">{tr("Barcha to'lovlar tarixi")}</p>
         </div>
-        <Button onClick={openCreate} className="bg-green-600 hover:bg-green-700">
-          <Plus className="h-4 w-4 mr-1" /> Yangi to'lov
+        <Button onClick={openCreate} className="bg-primary hover:bg-primary/90">
+          <Plus className="h-4 w-4 mr-1" />{" "}{tr("Yangi to'lov")}
         </Button>
       </div>
 
@@ -145,27 +147,27 @@ export default function OwnerPayments() {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <Card className="bg-card border-border">
           <CardHeader className="pb-2">
-            <CardTitle className="text-xs font-medium text-muted-foreground">Jami to'lovlar</CardTitle>
+            <CardTitle className="text-xs font-medium text-muted-foreground">{tr("Jami to'lovlar")}</CardTitle>
           </CardHeader>
-          <CardContent><div className="text-lg font-bold text-foreground">{payments.length} ta</div></CardContent>
+          <CardContent><div className="text-lg font-bold text-foreground">{tr("{0} ta", payments.length)}</div></CardContent>
         </Card>
         <Card className="bg-card border-border">
           <CardHeader className="pb-2">
-            <CardTitle className="text-xs font-medium text-muted-foreground">Umumiy summa</CardTitle>
+            <CardTitle className="text-xs font-medium text-muted-foreground">{tr("Umumiy summa")}</CardTitle>
           </CardHeader>
           <CardContent><Money value={totalAmount} size={1.125} className="text-green-400" /></CardContent>
         </Card>
         <Card className="bg-card border-border">
           <CardHeader className="pb-2">
-            <CardTitle className="text-xs font-medium text-muted-foreground">To'langan</CardTitle>
+            <CardTitle className="text-xs font-medium text-muted-foreground">{tr("To'langan")}</CardTitle>
           </CardHeader>
-          <CardContent><div className="text-lg font-bold text-foreground">{payments.filter((p) => p.status === "paid").length} ta</div></CardContent>
+          <CardContent><div className="text-lg font-bold text-foreground">{tr("{0} ta", payments.filter((p) => p.status === "paid").length)}</div></CardContent>
         </Card>
         <Card className="bg-card border-border">
           <CardHeader className="pb-2">
-            <CardTitle className="text-xs font-medium text-muted-foreground">Kutilayotgan</CardTitle>
+            <CardTitle className="text-xs font-medium text-muted-foreground">{tr("Kutilayotgan")}</CardTitle>
           </CardHeader>
-          <CardContent><div className="text-lg font-bold text-yellow-400">{payments.filter((p) => p.status === "pending").length} ta</div></CardContent>
+          <CardContent><div className="text-lg font-bold text-yellow-400">{tr("{0} ta", payments.filter((p) => p.status === "pending").length)}</div></CardContent>
         </Card>
       </div>
 
@@ -173,18 +175,18 @@ export default function OwnerPayments() {
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input placeholder="Korxona nomi bo'yicha qidirish..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9 bg-input border-input" />
+          <Input placeholder={tr("Korxona nomi bo'yicha qidirish...")} value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9 bg-input border-input" />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
           <SelectTrigger className="w-full sm:w-44 bg-input border-input">
-            <SelectValue placeholder="Holat" />
+            <SelectValue placeholder={tr("Holat")} />
           </SelectTrigger>
           <SelectContent className="bg-input border-input">
-            <SelectItem value="all">Barcha holatlar</SelectItem>
-            <SelectItem value="paid">To'langan</SelectItem>
-            <SelectItem value="pending">Kutilmoqda</SelectItem>
-            <SelectItem value="failed">Muvaffaqiyatsiz</SelectItem>
-            <SelectItem value="refunded">Qaytarilgan</SelectItem>
+            <SelectItem value="all">{tr("Barcha holatlar")}</SelectItem>
+            <SelectItem value="paid">{tr("To'langan")}</SelectItem>
+            <SelectItem value="pending">{tr("Kutilmoqda")}</SelectItem>
+            <SelectItem value="failed">{tr("Muvaffaqiyatsiz")}</SelectItem>
+            <SelectItem value="refunded">{tr("Qaytarilgan")}</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -192,12 +194,12 @@ export default function OwnerPayments() {
       {/* Payments Table */}
       <Card className="bg-card border-border">
         <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle className="text-foreground text-sm">To'lovlar ro'yxati</CardTitle>
+          <CardTitle className="text-foreground text-sm">{tr("To'lovlar ro'yxati")}</CardTitle>
           <CreditCard className="h-4 w-4 text-muted-foreground" />
         </CardHeader>
         <CardContent className="p-0">
           {paged.length === 0 ? (
-            <p className="text-muted-foreground text-sm py-8 text-center">To'lovlar topilmadi</p>
+            <p className="text-muted-foreground text-sm py-8 text-center">{tr("To'lovlar topilmadi")}</p>
           ) : (
             <>
               <div className="overflow-x-auto">
@@ -205,13 +207,13 @@ export default function OwnerPayments() {
                   <thead>
                     <tr className="border-b border-border">
                       <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">#</th>
-                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">Korxona</th>
-                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">Summa</th>
-                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">Sikl</th>
-                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">To'lov usuli</th>
-                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">Sana</th>
-                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">Holat</th>
-                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">Amallar</th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">{tr("Korxona")}</th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">{tr("Summa")}</th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">{tr("Sikl")}</th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">{tr("To'lov usuli")}</th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">{tr("Sana")}</th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">{tr("Holat")}</th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-muted-foreground">{tr("Amallar")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -224,7 +226,7 @@ export default function OwnerPayments() {
                           </a>
                         </td>
                         <td className="px-4 py-3"><span className="font-semibold text-foreground">{fmt(p.amount)}</span></td>
-                        <td className="px-4 py-3 text-muted-foreground">{p.billingCycle === "yearly" ? "Yillik" : "Oylik"}</td>
+                        <td className="px-4 py-3 text-muted-foreground">{p.billingCycle === "yearly" ? tr("Yillik") : tr("Oylik")}</td>
                         <td className="px-4 py-3 text-muted-foreground">{p.paymentMethod || "—"}</td>
                         <td className="px-4 py-3 text-muted-foreground">{fmtDateTime(p.createdAt)}</td>
                         <td className="px-4 py-3"><StatusBadge status={p.status} /></td>
@@ -255,7 +257,7 @@ export default function OwnerPayments() {
         <DialogContent className="bg-card border-border max-w-xl">
           <DialogHeader>
             <DialogTitle className="text-foreground">
-              {editingPayment ? "To'lovni tahrirlash" : "Yangi to'lov qo'shish"}
+              {editingPayment ? tr("To'lovni tahrirlash") : tr("Yangi to'lov qo'shish")}
             </DialogTitle>
           </DialogHeader>
           <PaymentForm key={editingPayment?.id || "new"} payment={editingPayment} onSuccess={handleSaved} />
@@ -275,6 +277,7 @@ function PaymentForm({ payment, onSuccess }: { payment: Payment | null; onSucces
   const [status, setStatus] = useState("paid");
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [notes, setNotes] = useState("");
+  const [extend, setExtend] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savingError, setSavingError] = useState<string | null>(null);
   const { toast } = useToast();
@@ -295,6 +298,7 @@ function PaymentForm({ payment, onSuccess }: { payment: Payment | null; onSucces
         setStatus(payment.status);
         setPaymentMethod(payment.paymentMethod || "none");
         setNotes(payment.notes || "");
+        loadSubscription(payment.venueId).catch(() => {});
       }
     }).catch(() => {});
   }, [payment]);
@@ -303,12 +307,19 @@ function PaymentForm({ payment, onSuccess }: { payment: Payment | null; onSucces
     v.name.toLowerCase().includes(venueQuery.toLowerCase())
   );
 
+  // Tugagan yoki 7 kundan kam qolgan obuna to'lov bilan uzayadi; yangi ochilganining birinchi oyi allaqachon hisoblangan
+  const loadSubscription = async (venueId: number) => {
+    const s = await apiFetch<VenueSubscription | null>(`/api/venues/${venueId}/subscription`);
+    setSubscription(s);
+    if (s) setExtend(new Date(s.endDate).getTime() - Date.now() <= 7 * 86_400_000);
+    return s;
+  };
+
   const selectVenue = (v: Venue) => {
     setSelectedVenue(v);
     setVenueQuery(v.name);
     if (!isEdit) {
-      apiFetch<VenueSubscription | null>(`/api/venues/${v.id}/subscription`).then((s) => {
-        setSubscription(s);
+      loadSubscription(v.id).then((s) => {
         if (s?.tariffPlan) {
           setBillingCycle(s.billingCycle);
           setAmount(String(s.billingCycle === "yearly" ? s.tariffPlan.yearlyPrice : s.tariffPlan.monthlyPrice));
@@ -332,19 +343,20 @@ function PaymentForm({ payment, onSuccess }: { payment: Payment | null; onSucces
         paymentMethod: paymentMethod === "none" ? null : paymentMethod,
         billingCycle,
         notes: notes || null,
+        extendSubscription: subscription ? extend : null,
       };
       if (isEdit) {
         await apiFetch(`/api/payments/${payment!.id}`, { method: "PATCH", body: JSON.stringify(body) });
-        toast({ title: "To'lov yangilandi" });
+        toast({ title: tr("To'lov yangilandi") });
       } else {
         await apiFetch("/api/payments", { method: "POST", body: JSON.stringify(body) });
-        toast({ title: "To'lov qo'shildi" });
+        toast({ title: tr("To'lov qo'shildi") });
       }
       onSuccess();
     } catch (e: any) {
-      const msg = e.message || "Xatolik yuz berdi";
+      const msg = e.message || tr("Xatolik yuz berdi");
       setSavingError(msg);
-      toast({ title: "Xatolik", description: msg, variant: "destructive" });
+      toast({ title: tr("Xatolik"), description: msg, variant: "destructive" });
     } finally {
       setSaving(false);
     }
@@ -354,9 +366,9 @@ function PaymentForm({ payment, onSuccess }: { payment: Payment | null; onSucces
     <form onSubmit={handleSubmit} className="space-y-4">
       {/* Venue Search */}
       <div className="space-y-2 relative">
-        <Label className="text-foreground">Korxona</Label>
+        <Label className="text-foreground">{tr("Korxona")}</Label>
         <Input
-          placeholder="Korxona nomini yozing..."
+          placeholder={tr("Korxona nomini yozing...")}
           value={venueQuery}
           onChange={(e) => { setVenueQuery(e.target.value); setSelectedVenue(null); setSubscription(null); }}
           className="bg-input border-input"
@@ -379,25 +391,32 @@ function PaymentForm({ payment, onSuccess }: { payment: Payment | null; onSucces
         <div className="p-3 bg-muted/20 rounded-lg border border-border">
           <p className="text-xs text-muted-foreground flex items-center gap-1">
             <CalendarDays className="h-3 w-3" />
-            Faol obuna: <span className="font-medium text-foreground">{subscription.tariffPlan?.name || "—"}</span>
+            {tr("Obuna:")}{" "}<span className="font-medium text-foreground">{subscription.tariffPlan?.name || "—"}</span>
+            <span>· {new Date(subscription.endDate).getTime() > Date.now() ? tr("tugaydi") : tr("tugagan")}: {new Date(subscription.endDate).toLocaleDateString("ru-RU")}</span>
           </p>
+          {status === "paid" && (
+            <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm text-foreground">
+              <input type="checkbox" checked={extend} onChange={(e) => setExtend(e.target.checked)} />
+              {tr("Shu to'lov bilan obuna {0} uzaysin", billingCycle === "yearly" ? tr("1 yilga") : tr("1 oyga"))}
+            </label>
+          )}
         </div>
       )}
 
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
-          <Label className="text-foreground">Summa (so'm)</Label>
+          <Label className="text-foreground">{tr("Summa (so'm)")}</Label>
           <Input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} required className="bg-input border-input" />
         </div>
         <div className="space-y-2">
-          <Label className="text-foreground">To'lov sikli</Label>
+          <Label className="text-foreground">{tr("To'lov sikli")}</Label>
           <Select value={billingCycle} onValueChange={setBillingCycle}>
             <SelectTrigger className="bg-input border-input">
               <SelectValue />
             </SelectTrigger>
             <SelectContent className="bg-input border-input">
-              <SelectItem value="monthly">Oylik</SelectItem>
-              <SelectItem value="yearly">Yillik</SelectItem>
+              <SelectItem value="monthly">{tr("Oylik")}</SelectItem>
+              <SelectItem value="yearly">{tr("Yillik")}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -405,41 +424,41 @@ function PaymentForm({ payment, onSuccess }: { payment: Payment | null; onSucces
 
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
-          <Label className="text-foreground">Holat</Label>
+          <Label className="text-foreground">{tr("Holat")}</Label>
           <Select value={status} onValueChange={setStatus}>
             <SelectTrigger className="bg-input border-input">
               <SelectValue />
             </SelectTrigger>
             <SelectContent className="bg-input border-input">
-              <SelectItem value="paid">To'langan</SelectItem>
-              <SelectItem value="pending">Kutilmoqda</SelectItem>
-              <SelectItem value="failed">Muvaffaqiyatsiz</SelectItem>
-              <SelectItem value="refunded">Qaytarilgan</SelectItem>
+              <SelectItem value="paid">{tr("To'langan")}</SelectItem>
+              <SelectItem value="pending">{tr("Kutilmoqda")}</SelectItem>
+              <SelectItem value="failed">{tr("Muvaffaqiyatsiz")}</SelectItem>
+              <SelectItem value="refunded">{tr("Qaytarilgan")}</SelectItem>
             </SelectContent>
           </Select>
         </div>
         <div className="space-y-2">
-          <Label className="text-foreground">To'lov usuli</Label>
+          <Label className="text-foreground">{tr("To'lov usuli")}</Label>
           <Select value={paymentMethod} onValueChange={setPaymentMethod}>
             <SelectTrigger className="bg-input border-input">
               <SelectValue />
             </SelectTrigger>
             <SelectContent className="bg-input border-input">
-              <SelectItem value="cash">Naqd</SelectItem>
-              <SelectItem value="card">Karta</SelectItem>
-              <SelectItem value="transfer">Pul o'tkazmasi</SelectItem>
-              <SelectItem value="click">Click</SelectItem>
-              <SelectItem value="payme">Payme</SelectItem>
-              <SelectItem value="uzum">Uzum</SelectItem>
-              <SelectItem value="none">Ko'rsatilmagan</SelectItem>
+              <SelectItem value="cash">{tr("Naqd")}</SelectItem>
+              <SelectItem value="card">{tr("Karta")}</SelectItem>
+              <SelectItem value="transfer">{tr("Pul o'tkazmasi")}</SelectItem>
+              <SelectItem value="click">{tr("Click")}</SelectItem>
+              <SelectItem value="payme">{tr("Payme")}</SelectItem>
+              <SelectItem value="uzum">{tr("Uzum")}</SelectItem>
+              <SelectItem value="none">{tr("Ko'rsatilmagan")}</SelectItem>
             </SelectContent>
           </Select>
         </div>
       </div>
 
       <div className="space-y-2">
-        <Label className="text-foreground">Izoh</Label>
-        <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Qo'shimcha ma'lumot..." className="bg-input border-input" />
+        <Label className="text-foreground">{tr("Izoh")}</Label>
+        <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={tr("Qo'shimcha ma'lumot...")} className="bg-input border-input" />
       </div>
 
       {savingError && (
@@ -449,9 +468,9 @@ function PaymentForm({ payment, onSuccess }: { payment: Payment | null; onSucces
       )}
 
       <div className="flex justify-end gap-2 pt-2">
-        <Button type="button" variant="ghost" onClick={onSuccess} disabled={saving}>Bekor qilish</Button>
-        <Button type="submit" disabled={saving || !selectedVenue || !amount} className="bg-green-600 hover:bg-green-700">
-          {saving ? "Saqlanmoqda..." : isEdit ? "Yangilash" : "To'lovni qo'shish"}
+        <Button type="button" variant="ghost" onClick={onSuccess} disabled={saving}>{tr("Bekor qilish")}</Button>
+        <Button type="submit" disabled={saving || !selectedVenue || !amount} className="bg-primary hover:bg-primary/90">
+          {saving ? tr("Saqlanmoqda...") : isEdit ? tr("Yangilash") : tr("To'lovni qo'shish")}
         </Button>
       </div>
     </form>

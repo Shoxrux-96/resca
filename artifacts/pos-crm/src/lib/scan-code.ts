@@ -83,3 +83,11 @@ export function findByScan<T extends { barcode?: string | null }>(products: T[],
   if (!gtin) return undefined;
   return products.find(p => !!p.barcode && /^\d{8,14}$/.test(p.barcode) && p.barcode.padStart(14, "0") === gtin);
 }
+
+/** Saqlanadigan kod: markirovka (DataMatrix, GS1 QR) ichidan qadoqdagi EAN-13/EAN-8 olinadi. Yaroqsiz bo'lsa "". */
+export function barcodeToSave(scanned: string): string {
+  const gtin = gtinFromScan(scanned);
+  if (gtin) return gtin.replace(/^0{6}(?=\d{8}$)/, "").replace(/^0(?=\d{13}$)/, "");
+  const code = scanned.trim();
+  return /^[\x21-\x7e]{1,48}$/.test(code) ? code : "";
+}

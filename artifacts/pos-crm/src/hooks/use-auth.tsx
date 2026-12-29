@@ -1,5 +1,7 @@
 import { useState, createContext, useContext } from "react";
 import { type User, setAuthTokenGetter } from "@workspace/api-client-react";
+import { AUTH_KEY, savedToken } from "@/lib/session";
+import { languageOnLogin } from "@/lib/i18n";
 
 type AuthState = {
   user: User | null;
@@ -12,22 +14,10 @@ type AuthContextType = AuthState & {
   isAuthenticated: boolean;
 };
 
-const AUTH_KEY = "restoCrm_auth";
-
 // Set up the token getter synchronously at module load time so it is
 // available before the first TanStack Query fetch fires (microtasks run
 // before useEffect, so an effect-based setup would be too late).
-setAuthTokenGetter(() => {
-  try {
-    const stored = localStorage.getItem(AUTH_KEY);
-    if (stored) {
-      return JSON.parse(stored).token ?? null;
-    }
-  } catch {
-    // ignore
-  }
-  return null;
-});
+setAuthTokenGetter(savedToken);
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -51,6 +41,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const state = { user, token };
     localStorage.setItem(AUTH_KEY, JSON.stringify(state));
     setAuthState(state);
+    languageOnLogin((user as User & { language?: string | null }).language, token);
   };
 
   const logout = () => {

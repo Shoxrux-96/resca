@@ -20,17 +20,16 @@ export const HealthCheckResponse = zod.object({
  * @summary Tizimga kirish
  */
 export const LoginBody = zod.object({
-  "username": zod.string(),
+  "phone": zod.string(),
   "password": zod.string()
 })
 
 export const LoginResponse = zod.object({
   "user": zod.object({
   "id": zod.number(),
-  "username": zod.string(),
   "name": zod.string().nullish(),
   "phone": zod.string().nullish(),
-  "role": zod.enum(['owner', 'admin', 'kassir', 'waiter', 'oshpaz', 'dastavkachi']),
+  "role": zod.enum(['owner', 'admin', 'kassir', 'waiter', 'oshpaz', 'dastavkachi', 'shop_admin', 'shop_kassir', 'warehouse_manager', 'warehouse_delivery', 'shop_worker', 'supplier']),
   "venueId": zod.number().nullish(),
   "venueName": zod.string().nullish(),
   "createdAt": zod.string().optional()
@@ -44,10 +43,9 @@ export const LoginResponse = zod.object({
  */
 export const GetMeResponse = zod.object({
   "id": zod.number(),
-  "username": zod.string(),
   "name": zod.string().nullish(),
   "phone": zod.string().nullish(),
-  "role": zod.enum(['owner', 'admin', 'kassir', 'waiter', 'oshpaz', 'dastavkachi']),
+  "role": zod.enum(['owner', 'admin', 'kassir', 'waiter', 'oshpaz', 'dastavkachi', 'shop_admin', 'shop_kassir', 'warehouse_manager', 'warehouse_delivery', 'shop_worker', 'supplier']),
   "venueId": zod.number().nullish(),
   "venueName": zod.string().nullish(),
   "createdAt": zod.string().optional()
@@ -60,7 +58,7 @@ export const GetMeResponse = zod.object({
 export const ListVenuesResponseItem = zod.object({
   "id": zod.number(),
   "name": zod.string(),
-  "type": zod.enum(['cafe', 'restaurant']),
+  "type": zod.enum(['cafe', 'restaurant', 'fastfood', 'supermarket', 'grocery', 'minimarket']),
   "logoUrl": zod.string().nullish(),
   "address": zod.string().nullish(),
   "phone": zod.string().nullish(),
@@ -70,7 +68,11 @@ export const ListVenuesResponseItem = zod.object({
   "facebook": zod.string().nullish(),
   "adminId": zod.number().nullish(),
   "adminName": zod.string().nullish(),
-  "createdAt": zod.string().optional()
+  "createdAt": zod.string().optional(),
+  "vertical": zod.enum(['horeca', 'retail']).optional(),
+  "telegramBotToken": zod.string().nullish(),
+  "latitude": zod.number().nullish(),
+  "longitude": zod.number().nullish()
 })
 export const ListVenuesResponse = zod.array(ListVenuesResponseItem)
 
@@ -80,14 +82,18 @@ export const ListVenuesResponse = zod.array(ListVenuesResponseItem)
  */
 export const CreateVenueBody = zod.object({
   "name": zod.string(),
-  "type": zod.enum(['cafe', 'restaurant']),
+  "type": zod.enum(['cafe', 'restaurant', 'fastfood', 'supermarket', 'grocery', 'minimarket']),
   "logoUrl": zod.string().optional(),
   "address": zod.string().optional(),
   "phone": zod.string().optional(),
   "email": zod.string().optional(),
   "instagram": zod.string().optional(),
   "telegram": zod.string().optional(),
-  "facebook": zod.string().optional()
+  "facebook": zod.string().optional(),
+  "vertical": zod.enum(['horeca', 'retail']).optional(),
+  "telegramBotToken": zod.string().nullish(),
+  "latitude": zod.number().nullish(),
+  "longitude": zod.number().nullish()
 })
 
 
@@ -101,7 +107,7 @@ export const GetVenueParams = zod.object({
 export const GetVenueResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
-  "type": zod.enum(['cafe', 'restaurant']),
+  "type": zod.enum(['cafe', 'restaurant', 'fastfood', 'supermarket', 'grocery', 'minimarket']),
   "logoUrl": zod.string().nullish(),
   "address": zod.string().nullish(),
   "phone": zod.string().nullish(),
@@ -111,7 +117,11 @@ export const GetVenueResponse = zod.object({
   "facebook": zod.string().nullish(),
   "adminId": zod.number().nullish(),
   "adminName": zod.string().nullish(),
-  "createdAt": zod.string().optional()
+  "createdAt": zod.string().optional(),
+  "vertical": zod.enum(['horeca', 'retail']).optional(),
+  "telegramBotToken": zod.string().nullish(),
+  "latitude": zod.number().nullish(),
+  "longitude": zod.number().nullish()
 })
 
 
@@ -124,20 +134,24 @@ export const UpdateVenueParams = zod.object({
 
 export const UpdateVenueBody = zod.object({
   "name": zod.string().optional(),
-  "type": zod.enum(['cafe', 'restaurant']).optional(),
+  "type": zod.enum(['cafe', 'restaurant', 'fastfood', 'supermarket', 'grocery', 'minimarket']).optional(),
   "logoUrl": zod.string().nullish(),
   "address": zod.string().nullish(),
   "phone": zod.string().nullish(),
   "email": zod.string().nullish(),
   "instagram": zod.string().nullish(),
   "telegram": zod.string().nullish(),
-  "facebook": zod.string().nullish()
+  "facebook": zod.string().nullish(),
+  "vertical": zod.enum(['horeca', 'retail']).optional(),
+  "telegramBotToken": zod.string().nullish(),
+  "latitude": zod.number().nullish(),
+  "longitude": zod.number().nullish()
 })
 
 export const UpdateVenueResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
-  "type": zod.enum(['cafe', 'restaurant']),
+  "type": zod.enum(['cafe', 'restaurant', 'fastfood', 'supermarket', 'grocery', 'minimarket']),
   "logoUrl": zod.string().nullish(),
   "address": zod.string().nullish(),
   "phone": zod.string().nullish(),
@@ -147,7 +161,11 @@ export const UpdateVenueResponse = zod.object({
   "facebook": zod.string().nullish(),
   "adminId": zod.number().nullish(),
   "adminName": zod.string().nullish(),
-  "createdAt": zod.string().optional()
+  "createdAt": zod.string().optional(),
+  "vertical": zod.enum(['horeca', 'retail']).optional(),
+  "telegramBotToken": zod.string().nullish(),
+  "latitude": zod.number().nullish(),
+  "longitude": zod.number().nullish()
 })
 
 
@@ -172,10 +190,9 @@ export const AssignVenueAdminBody = zod.object({
 
 export const AssignVenueAdminResponse = zod.object({
   "id": zod.number(),
-  "username": zod.string(),
   "name": zod.string().nullish(),
   "phone": zod.string().nullish(),
-  "role": zod.enum(['owner', 'admin', 'kassir', 'waiter', 'oshpaz', 'dastavkachi']),
+  "role": zod.enum(['owner', 'admin', 'kassir', 'waiter', 'oshpaz', 'dastavkachi', 'shop_admin', 'shop_kassir', 'warehouse_manager', 'warehouse_delivery', 'shop_worker', 'supplier']),
   "venueId": zod.number().nullish(),
   "venueName": zod.string().nullish(),
   "createdAt": zod.string().optional()
@@ -213,6 +230,9 @@ export const ListProductsResponseItem = zod.object({
   "category": zod.string(),
   "description": zod.string().nullish(),
   "imageUrl": zod.string().nullish(),
+  "barcode": zod.string().nullish(),
+  "unit": zod.string().optional(),
+  "isScale": zod.boolean().optional().describe('Tarozida o\'lchab sotiladi: miqdori kasr bo\'lishi mumkin'),
   "stock": zod.number().nullish(),
   "isAvailable": zod.boolean().optional(),
   "createdAt": zod.string().optional()
@@ -264,6 +284,9 @@ export const UpdateProductResponse = zod.object({
   "category": zod.string(),
   "description": zod.string().nullish(),
   "imageUrl": zod.string().nullish(),
+  "barcode": zod.string().nullish(),
+  "unit": zod.string().optional(),
+  "isScale": zod.boolean().optional().describe('Tarozida o\'lchab sotiladi: miqdori kasr bo\'lishi mumkin'),
   "stock": zod.number().nullish(),
   "isAvailable": zod.boolean().optional(),
   "createdAt": zod.string().optional()
@@ -733,10 +756,9 @@ export const DeleteTableParams = zod.object({
  */
 export const ListUsersResponseItem = zod.object({
   "id": zod.number(),
-  "username": zod.string(),
   "name": zod.string().nullish(),
   "phone": zod.string().nullish(),
-  "role": zod.enum(['owner', 'admin', 'kassir', 'waiter', 'oshpaz', 'dastavkachi']),
+  "role": zod.enum(['owner', 'admin', 'kassir', 'waiter', 'oshpaz', 'dastavkachi', 'shop_admin', 'shop_kassir', 'warehouse_manager', 'warehouse_delivery', 'shop_worker', 'supplier']),
   "venueId": zod.number().nullish(),
   "venueName": zod.string().nullish(),
   "createdAt": zod.string().optional()
@@ -748,11 +770,10 @@ export const ListUsersResponse = zod.array(ListUsersResponseItem)
  * @summary Yangi foydalanuvchi yaratish (owner)
  */
 export const CreateUserBody = zod.object({
-  "username": zod.string(),
   "password": zod.string(),
   "name": zod.string().optional(),
-  "phone": zod.string().optional(),
-  "role": zod.enum(['owner', 'admin', 'kassir', 'waiter', 'oshpaz', 'dastavkachi']),
+  "phone": zod.string(),
+  "role": zod.enum(['owner', 'admin', 'kassir', 'waiter', 'oshpaz', 'dastavkachi', 'shop_admin', 'shop_kassir', 'warehouse_manager', 'warehouse_delivery', 'shop_worker']),
   "venueId": zod.number().nullish()
 })
 

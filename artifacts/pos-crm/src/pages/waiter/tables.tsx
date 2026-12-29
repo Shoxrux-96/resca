@@ -1,3 +1,4 @@
+import { formatNumber } from "@/lib/money";
 import { useState, useMemo } from "react";
 import { useLocation } from "wouter";
 import {
@@ -16,6 +17,7 @@ import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { RefreshCw, DoorOpen, Users, Clock } from "lucide-react";
 import { formatDateTime24 } from "@/lib/datetime";
 import { useToast } from "@/hooks/use-toast";
+import { tr } from "@/lib/i18n";
 
 type RoomBooking = {
   id: number; venueId: number; roomId: number; tableId?: number | null;
@@ -43,18 +45,18 @@ export default function WaiterTables() {
   const [refreshing, setRefreshing] = useState(false);
 
   const { data: rooms } = useListRooms(venueId, {
-    query: { enabled: !!venueId, queryKey: getListRoomsQueryKey(venueId), refetchInterval: 5_000 },
+    query: { enabled: !!venueId, queryKey: getListRoomsQueryKey(venueId), refetchInterval: 60_000 },
   });
   const { data: tables } = useListTables(venueId, {
-    query: { enabled: !!venueId, queryKey: getListTablesQueryKey(venueId), refetchInterval: 5_000 },
+    query: { enabled: !!venueId, queryKey: getListTablesQueryKey(venueId), refetchInterval: 60_000 },
   });
   const { data: openOrders } = useListOpenOrders(venueId, {
-    query: { enabled: !!venueId, queryKey: getListOpenOrdersQueryKey(venueId), refetchInterval: 5_000 },
+    query: { enabled: !!venueId, queryKey: getListOpenOrdersQueryKey(venueId), refetchInterval: 60_000 },
   });
   const { data: occupiedTableIds } = useQuery<number[]>({
     queryKey: ["occupied-tables", venueId],
     enabled: !!venueId && !!token,
-    refetchInterval: 5_000,
+    refetchInterval: 60_000,
     queryFn: async () => {
       const res = await fetch(`/api/venues/${venueId}/occupied-tables`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -66,7 +68,7 @@ export default function WaiterTables() {
   const { data: bookings } = useQuery<RoomBooking[]>({
     queryKey: ["room-bookings", venueId],
     enabled: !!venueId && !!token,
-    refetchInterval: 5_000,
+    refetchInterval: 60_000,
     queryFn: async () => {
       const res = await fetch(`/api/venues/${venueId}/room-bookings`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -148,7 +150,7 @@ export default function WaiterTables() {
   const handleTableClick = (table: TableWithStatus) => {
     if (!table.isActive) return;
     if (table.isOccupied && !table.openOrderId) {
-      toast({ title: "Bu stol boshqa afitsiant tomonidan xizmat ko'rsatilmoqda", variant: "destructive" });
+      toast({ title: tr("Bu stol boshqa afitsiant tomonidan xizmat ko'rsatilmoqda"), variant: "destructive" });
       return;
     }
     if (table.isBooked && !table.isOccupied) {
@@ -159,23 +161,23 @@ export default function WaiterTables() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-4">
+    <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-bold text-foreground truncate">Xona va Stollar</h1>
-          <p className="text-muted-foreground text-xs sm:text-sm mt-0.5 truncate">{user?.venueName ?? "Korxona"}</p>
+          <h1 className="text-xl sm:text-2xl font-bold text-foreground truncate">{tr("Xona va Stollar")}</h1>
+          <p className="text-muted-foreground text-xs sm:text-sm mt-0.5 truncate">{user?.venueName ?? tr("Korxona")}</p>
         </div>
         <div className="flex items-center gap-3 shrink-0">
           {/* Stats */}
           <div className="hidden sm:flex items-center gap-3 text-sm">
             <div className="flex items-center gap-1.5">
               <div className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-              <span className="text-muted-foreground">{freeCount} bo'sh</span>
+              <span className="text-muted-foreground">{tr("{0} bo'sh", freeCount)}</span>
             </div>
             <div className="flex items-center gap-1.5">
               <div className="w-2.5 h-2.5 rounded-full bg-red-500" />
-              <span className="text-muted-foreground">{occupiedCount} band</span>
+              <span className="text-muted-foreground">{tr("{0} band", occupiedCount)}</span>
             </div>
           </div>
           <button
@@ -183,7 +185,7 @@ export default function WaiterTables() {
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border text-sm text-muted-foreground hover:text-foreground hover:bg-accent active:scale-95 transition-all"
           >
             <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
-            <span className="hidden sm:inline">Yangilash</span>
+            <span className="hidden sm:inline">{tr("Yangilash")}</span>
           </button>
         </div>
       </div>
@@ -192,11 +194,11 @@ export default function WaiterTables() {
       <div className="flex sm:hidden items-center gap-4 text-sm">
         <div className="flex items-center gap-1.5">
           <div className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-          <span className="text-muted-foreground">{freeCount} bo'sh</span>
+          <span className="text-muted-foreground">{tr("{0} bo'sh", freeCount)}</span>
         </div>
         <div className="flex items-center gap-1.5">
           <div className="w-2.5 h-2.5 rounded-full bg-red-500" />
-          <span className="text-muted-foreground">{occupiedCount} band</span>
+          <span className="text-muted-foreground">{tr("{0} band", occupiedCount)}</span>
         </div>
         <span className="flex items-center gap-1 text-xs text-muted-foreground ml-auto">
           <Clock className="h-3 w-3" />
@@ -207,21 +209,21 @@ export default function WaiterTables() {
       {/* Last refresh (desktop) */}
       <p className="hidden sm:flex text-xs text-muted-foreground items-center gap-1">
         <Clock className="h-3 w-3" />
-        Oxirgi yangilanish: {`${String(lastRefresh.getHours()).padStart(2, "0")}:${String(lastRefresh.getMinutes()).padStart(2, "0")}`}
+        {tr("Oxirgi yangilanish: {0}", `${String(lastRefresh.getHours()).padStart(2, "0")}:${String(lastRefresh.getMinutes()).padStart(2, "0")}`)}
       </p>
 
       {!rooms || !tables ? (
         <div className="flex items-center justify-center py-20 text-muted-foreground">
           <div className="space-y-3 text-center">
             <div className="w-10 h-10 border-2 border-primary/30 border-t-primary rounded-full animate-spin mx-auto" />
-            <p className="text-sm">Yuklanmoqda...</p>
+            <p className="text-sm">{tr("Yuklanmoqda...")}</p>
           </div>
         </div>
       ) : mergedRooms.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-muted-foreground border border-dashed border-border rounded-2xl">
           <DoorOpen className="h-14 w-14 mb-3 opacity-20" />
-          <p className="text-base font-medium">Xona yo'q</p>
-          <p className="text-sm mt-1 text-center px-4">Admin tomonidan xona va stollar qo'shilmagan</p>
+          <p className="text-base font-medium">{tr("Xona yo'q")}</p>
+          <p className="text-sm mt-1 text-center px-4">{tr("Admin tomonidan xona va stollar qo'shilmagan")}</p>
         </div>
       ) : (
         <div className="space-y-4">
@@ -239,16 +241,16 @@ export default function WaiterTables() {
                     <span className="text-xs text-muted-foreground hidden sm:inline truncate">— {room.description}</span>
                   )}
                   <div className="ml-auto flex items-center gap-3 text-xs">
-                    <span className="text-emerald-400 font-medium">{roomFree} bo'sh</span>
+                    <span className="text-emerald-400 font-medium">{tr("{0} bo'sh", roomFree)}</span>
                     <span className="text-muted-foreground">·</span>
-                    <span className="text-red-400 font-medium">{roomBusy} band</span>
+                    <span className="text-red-400 font-medium">{tr("{0} band", roomBusy)}</span>
                   </div>
                 </div>
 
                 {/* Tables grid */}
                 <div className="p-3 sm:p-4">
                   {tables.length === 0 ? (
-                    <p className="text-muted-foreground text-sm text-center py-4">Stol yo'q</p>
+                    <p className="text-muted-foreground text-sm text-center py-4">{tr("Stol yo'q")}</p>
                   ) : (
                     <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2.5 sm:gap-3">
                       {tables.sort((a, b) => a.number - b.number).map((table) => (
@@ -302,13 +304,13 @@ function WaiterTableCard({ table, onClick }: { table: TableWithStatus; onClick: 
       {hasOrder && table.openOrderTotal ? (
         <div className="absolute bottom-1.5 left-0 right-0 px-1 text-center">
           <span className="text-[10px] sm:text-xs font-semibold text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded-full whitespace-nowrap">
-            {new Intl.NumberFormat("uz-UZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(table.openOrderTotal)} s'm
+            {tr("{0} so'm", formatNumber(table.openOrderTotal))}
           </span>
         </div>
       ) : !hasOrder && table.isBooked ? (
         <div className="absolute bottom-1 left-0 right-0 px-1 text-center space-y-0.5">
           <span className="text-[10px] font-medium text-yellow-400 bg-yellow-500/10 px-1.5 py-0.5 rounded-full inline-block">
-            {table.bookingInfo?.customerName ?? "Bron"}
+            {table.bookingInfo?.customerName ?? tr("Bron")}
           </span>
           {table.bookingInfo && (
             <div className="text-[9px] text-yellow-400/70 leading-tight">
@@ -318,7 +320,7 @@ function WaiterTableCard({ table, onClick }: { table: TableWithStatus; onClick: 
         </div>
       ) : !isOccupied ? (
         <div className="absolute bottom-1.5 left-0 right-0 text-center">
-          <span className="text-[10px] text-emerald-600 font-medium">Bo'sh</span>
+          <span className="text-[10px] text-emerald-600 font-medium">{tr("Bo'sh")}</span>
         </div>
       ) : null}
     </button>

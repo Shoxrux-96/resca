@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .i18n import tr, trv
 from . import models
 
 SCALE = Decimal("0.0000001")
@@ -25,7 +26,7 @@ COUNT_UNITS = {"dona", "quti", "blok", "pachka", "paket", "qop", "dasta", "o'ram
 def require_whole(name: str, unit: str | None, *quantities) -> None:
     """Donalab sanaladigan tovar kasr bo'lmaydi (tarozida sotiladiganiga chaqirilmaydi)."""
     if (unit or "").strip().lower() in COUNT_UNITS and any(q is not None and exact(q) % 1 for q in quantities):
-        raise HTTPException(400, f"\"{name}\": {unit} butun son bo'lishi kerak")
+        raise HTTPException(400, tr("\"{0}\": {1} butun son bo'lishi kerak", name, trv(unit)))
 
 
 def exact(value) -> Decimal:

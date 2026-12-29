@@ -1,5 +1,5 @@
 import { Money } from "@/components/money";
-import { compact, exactDivide, formatMoney } from "@/lib/money";
+import { compact, exactDivide, formatMoney, formatNumber } from "@/lib/money";
 import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useGetVenueReport, getGetVenueReportQueryKey } from "@workspace/api-client-react";
@@ -14,6 +14,7 @@ import { useTablePagination, TablePagination } from "@/components/table-paginati
 import { BarChart3, TrendingUp, ShoppingBag, Receipt, Printer, ChevronLeft, ChevronRight, Download } from "lucide-react";
 import * as XLSX from "xlsx";
 import ProductAnalytics from "@/pages/admin/product-analytics";
+import { tr, trv } from "@/lib/i18n";
 
 const fmtFull = formatMoney;
 function fmtDate(iso: string) {
@@ -21,17 +22,18 @@ function fmtDate(iso: string) {
 }
 
 const PAYMENT_LABELS: Record<string, { label: string; color: string }> = {
-  cash:     { label: "Naqd",    color: "bg-green-600/20 text-green-400 border-green-500/40" },
-  card:     { label: "Karta",   color: "bg-blue-600/20 text-blue-400 border-blue-500/40" },
-  debt:     { label: "Qarzga",  color: "bg-red-600/20 text-red-400 border-red-500/40" },
-  transfer: { label: "O'tkazma", color: "bg-purple-600/20 text-purple-400 border-purple-500/40" },
+  cash:     { label: tr("Naqd"),    color: "bg-green-600/20 text-green-400 border-green-500/40" },
+  card:     { label: tr("Karta"),   color: "bg-blue-600/20 text-blue-400 border-blue-500/40" },
+  debt:     { label: tr("Qarzga"),  color: "bg-red-600/20 text-red-400 border-red-500/40" },
+  transfer: { label: tr("O'tkazma"), color: "bg-purple-600/20 text-purple-400 border-purple-500/40" },
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  completed: "Tugallangan",
-  pending:   "Kutilmoqda",
-  cancelled: "Bekor",
-  debt:      "Qarz",
+  completed: tr("Tugallangan"),
+  pending:   tr("Kutilmoqda"),
+  cancelled: tr("Bekor"),
+  debt:      tr("Qarz"),
+  open:      tr("Ochiq"),
 };
 
 type OrderItem = { productId: number; productName: string; quantity: number; unitPrice: number; total: number };
@@ -41,6 +43,7 @@ type Order = {
   roomName?: string | null;
   tableNumber?: string | null;
   totalAmount: number;
+  serviceAmount?: number;
   paymentType: string;
   status: string;
   source?: string;
@@ -70,8 +73,8 @@ export default function AdminReport() {
   const { paginated: paginatedOrders, ...ordersPag } = useTablePagination(filteredOrders);
 
   const chartData = (data?.monthlySales ?? []).map((m) => ({
-    name: (m.monthName ?? "").slice(0, 3),
-    fullName: m.monthName ?? "",
+    name: (trv(m.monthName)).slice(0, 3),
+    fullName: trv(m.monthName),
     revenue: m.revenue,
     orders: m.orderCount,
   }));
@@ -82,21 +85,21 @@ export default function AdminReport() {
 
     // Sheet 1: Summary by month
     const monthlySheet = (data?.monthlySales ?? []).map((m) => ({
-      "Oy": m.monthName ?? "",
-      "Buyurtmalar soni": m.orderCount,
-      "Daromad (so'm)": m.revenue,
+      [tr("Oy")]: trv(m.monthName),
+      [tr("Buyurtmalar soni")]: m.orderCount,
+      [tr("Daromad (so'm)")]: m.revenue,
     }));
 
     // Sheet 2: All orders
     const ordersSheet = orders.map((o) => ({
-      "Chek #": o.id,
-      "Sana": fmtDate(o.createdAt),
-      "Mijoz": o.customerName ?? "Mehmon",
-      "Joy": [o.roomName, o.tableNumber ? `Stol ${o.tableNumber}` : ""].filter(Boolean).join(" · ") || "—",
-      "To'lov turi": PAYMENT_LABELS[o.paymentType]?.label ?? o.paymentType,
-      "Holat": STATUS_LABELS[o.status] ?? o.status,
-      "Summa (so'm)": o.totalAmount,
-      "Mahsulotlar": (o.items ?? []).map((i) => `${i.productName} ×${i.quantity}`).join(", "),
+      [tr("Chek #")]: o.id,
+      [tr("Sana")]: fmtDate(o.createdAt),
+      [tr("Mijoz")]: o.customerName ?? tr("Mehmon"),
+      [tr("Joy")]: [o.roomName, o.tableNumber ? tr("Stol {0}", o.tableNumber) : ""].filter(Boolean).join(" · ") || "—",
+      [tr("To'lov turi")]: PAYMENT_LABELS[o.paymentType]?.label ?? o.paymentType,
+      [tr("Holat")]: STATUS_LABELS[o.status] ?? o.status,
+      [tr("Summa (so'm)")]: o.totalAmount,
+      [tr("Mahsulotlar")]: (o.items ?? []).map((i) => `${i.productName} ×${i.quantity}`).join(", "),
     }));
 
     const wb = XLSX.utils.book_new();
@@ -110,8 +113,8 @@ export default function AdminReport() {
     ];
     ws1["!cols"] = [{ wch: 15 }, { wch: 18 }, { wch: 16 }];
 
-    XLSX.utils.book_append_sheet(wb, ws2, "Sotuvlar");
-    XLSX.utils.book_append_sheet(wb, ws1, `${year} yil oylik`);
+    XLSX.utils.book_append_sheet(wb, ws2, tr("Sotuvlar"));
+    XLSX.utils.book_append_sheet(wb, ws1, tr("{0} yil oylik", year));
     XLSX.writeFile(wb, `sotuvlar_${year}.xlsx`);
   };
 
@@ -122,9 +125,9 @@ export default function AdminReport() {
           <p className="text-foreground font-medium mb-1">{payload[0]?.payload?.fullName}</p>
           {payload.map((p: any) => (
             <div key={p.dataKey} className="flex justify-between gap-4">
-              <span className="text-muted-foreground">{p.dataKey === "revenue" ? "Daromad:" : "Buyurtmalar:"}</span>
+              <span className="text-muted-foreground">{p.dataKey === "revenue" ? tr("Daromad:") : tr("Buyurtmalar:")}</span>
               <span style={{ color: p.color }} className="font-semibold">
-                {p.dataKey === "revenue" ? fmtFull(p.value) : `${p.value} ta`}
+                {p.dataKey === "revenue" ? fmtFull(p.value) : tr("{0} ta", p.value)}
               </span>
             </div>
           ))}
@@ -139,13 +142,13 @@ export default function AdminReport() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Sotuvlar Hisobot</h1>
-          <p className="text-muted-foreground mt-1">Oylik va yillik daromad tahlili</p>
+          <h1 className="text-2xl font-bold text-foreground">{tr("Sotuvlar Hisobot")}</h1>
+          <p className="text-muted-foreground mt-1">{tr("Oylik va yillik daromad tahlili")}</p>
         </div>
         <div className="flex items-center gap-3">
           <Button onClick={exportToExcel} disabled={!data?.allOrders?.length} variant="outline" className="gap-2 border-green-500/40 text-green-400 hover:bg-green-700/10 hover:text-green-400">
             <Download className="h-4 w-4" />
-            Excel yuklash
+            {tr("Excel yuklash")}
           </Button>
           <div className="flex items-center gap-2 bg-muted rounded-lg px-2 py-1">
             <button onClick={() => setYear((y) => y - 1)} className="p-1 text-muted-foreground hover:text-foreground"><ChevronLeft className="h-4 w-4" /></button>
@@ -156,33 +159,33 @@ export default function AdminReport() {
       </div>
 
       {isLoading ? (
-        <div className="text-muted-foreground text-center py-20">Yuklanmoqda...</div>
+        <div className="text-muted-foreground text-center py-20">{tr("Yuklanmoqda...")}</div>
       ) : (
         <>
           {/* Summary cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
             <Card className="bg-card border-border">
               <CardContent className="pt-4 pb-3">
-                <div className="flex items-center justify-between mb-1"><span className="text-xs text-muted-foreground">{year} yil daromadi</span><TrendingUp className="h-3.5 w-3.5 text-green-500" /></div>
+                <div className="flex items-center justify-between mb-1"><span className="text-xs text-muted-foreground">{tr("{0} yil daromadi", year)}</span><TrendingUp className="h-3.5 w-3.5 text-green-500" /></div>
                 <Money value={data?.totalRevenue ?? 0} className="text-green-400" />
               </CardContent>
             </Card>
             <Card className="bg-card border-border">
               <CardContent className="pt-4 pb-3">
-                <div className="flex items-center justify-between mb-1"><span className="text-xs text-muted-foreground">Jami buyurtmalar</span><ShoppingBag className="h-3.5 w-3.5 text-primary" /></div>
+                <div className="flex items-center justify-between mb-1"><span className="text-xs text-muted-foreground">{tr("Jami buyurtmalar")}</span><ShoppingBag className="h-3.5 w-3.5 text-primary" /></div>
                 <p className="text-xl font-bold text-foreground">{data?.totalOrders ?? 0}</p>
-                <p className="text-xs text-muted-foreground mt-0.5">ta</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{tr("ta")}</p>
               </CardContent>
             </Card>
             <Card className="bg-card border-border">
               <CardContent className="pt-4 pb-3">
-                <div className="flex items-center justify-between mb-1"><span className="text-xs text-muted-foreground">O'rtacha chek</span><Receipt className="h-3.5 w-3.5 text-purple-500" /></div>
+                <div className="flex items-center justify-between mb-1"><span className="text-xs text-muted-foreground">{tr("O'rtacha chek")}</span><Receipt className="h-3.5 w-3.5 text-purple-500" /></div>
                 <Money value={exactDivide(data?.totalRevenue ?? 0, data?.totalOrders ?? 0)} className="text-purple-400" />
               </CardContent>
             </Card>
             <Card className="bg-card border-border">
               <CardContent className="pt-4 pb-3">
-                <div className="flex items-center justify-between mb-1"><span className="text-xs text-muted-foreground">Eng yaxshi oy</span><BarChart3 className="h-3.5 w-3.5 text-amber-500" /></div>
+                <div className="flex items-center justify-between mb-1"><span className="text-xs text-muted-foreground">{tr("Eng yaxshi oy")}</span><BarChart3 className="h-3.5 w-3.5 text-amber-500" /></div>
                 {(() => {
                   const best = [...(data?.monthlySales ?? [])].sort((a, b) => b.revenue - a.revenue)[0];
                   return best && best.revenue > 0
@@ -196,11 +199,11 @@ export default function AdminReport() {
           {/* Chart */}
           <Card className="bg-card border-border">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm text-foreground">{year} yil oylik daromad</CardTitle>
+              <CardTitle className="text-sm text-foreground">{tr("{0} yil oylik daromad", year)}</CardTitle>
               <div className="flex gap-1">
                 {(["bar", "line"] as const).map((t) => (
                   <button key={t} onClick={() => setChartType(t)} className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${chartType === t ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
-                    {t === "bar" ? "Ustunli" : "Chiziqli"}
+                    {t === "bar" ? tr("Ustunli") : tr("Chiziqli")}
                   </button>
                 ))}
               </div>
@@ -228,7 +231,7 @@ export default function AdminReport() {
               <div className="grid grid-cols-6 md:grid-cols-12 gap-1 mt-3">
                 {(data?.monthlySales ?? []).map((m) => (
                   <div key={m.month} className="text-center">
-                    <p className="text-xs text-muted-foreground">{(m.monthName ?? "").slice(0, 3)}</p>
+                    <p className="text-xs text-muted-foreground">{(trv(m.monthName)).slice(0, 3)}</p>
                     <p className="text-xs font-medium text-primary">{m.orderCount}</p>
                   </div>
                 ))}
@@ -243,31 +246,31 @@ export default function AdminReport() {
           <Card className="bg-card border-border">
             <CardHeader className="flex flex-row items-center justify-between pb-3">
               <CardTitle className="text-sm text-foreground">
-                Barcha Sotuvlar <span className="ml-2 text-muted-foreground font-normal">{filteredOrders.length} ta</span>
+                {tr("Barcha Sotuvlar")}{" "}<span className="ml-2 text-muted-foreground font-normal">{tr("{0} ta", filteredOrders.length)}</span>
               </CardTitle>
               <div className="flex gap-1 flex-wrap justify-end">
                 {(["all", "cash", "card", "debt", "transfer"] as const).map((pt) => (
                   <button key={pt} onClick={() => setFilterPayment(pt)} className={`px-2 py-1 rounded text-xs font-medium transition-colors ${filterPayment === pt ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
-                    {pt === "all" ? "Barchasi" : PAYMENT_LABELS[pt]?.label ?? pt}
+                    {pt === "all" ? tr("Barchasi") : PAYMENT_LABELS[pt]?.label ?? pt}
                   </button>
                 ))}
               </div>
             </CardHeader>
             <CardContent className="p-0">
               {filteredOrders.length === 0 ? (
-                <div className="py-12 text-center text-muted-foreground">Sotuvlar yo'q</div>
+                <div className="py-12 text-center text-muted-foreground">{tr("Sotuvlar yo'q")}</div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-border">
-                        <th className="text-left py-2.5 px-4 text-xs text-muted-foreground font-medium">ID</th>
-                        <th className="text-left py-2.5 px-4 text-xs text-muted-foreground font-medium">Sana</th>
-                        <th className="text-left py-2.5 px-4 text-xs text-muted-foreground font-medium">Mijoz / Stol</th>
-                        <th className="text-left py-2.5 px-4 text-xs text-muted-foreground font-medium hidden md:table-cell">Tur</th>
-                        <th className="text-left py-2.5 px-4 text-xs text-muted-foreground font-medium hidden md:table-cell">Holat</th>
-                        <th className="text-right py-2.5 px-4 text-xs text-muted-foreground font-medium">Summa</th>
-                        <th className="text-center py-2.5 px-4 text-xs text-muted-foreground font-medium hidden md:table-cell">Chek</th>
+                        <th className="text-left py-2.5 px-4 text-xs text-muted-foreground font-medium">{tr("ID")}</th>
+                        <th className="text-left py-2.5 px-4 text-xs text-muted-foreground font-medium">{tr("Sana")}</th>
+                        <th className="text-left py-2.5 px-4 text-xs text-muted-foreground font-medium">{tr("Mijoz / Stol")}</th>
+                        <th className="text-left py-2.5 px-4 text-xs text-muted-foreground font-medium hidden md:table-cell">{tr("Tur")}</th>
+                        <th className="text-left py-2.5 px-4 text-xs text-muted-foreground font-medium hidden md:table-cell">{tr("Holat")}</th>
+                        <th className="text-right py-2.5 px-4 text-xs text-muted-foreground font-medium">{tr("Summa")}</th>
+                        <th className="text-center py-2.5 px-4 text-xs text-muted-foreground font-medium hidden md:table-cell">{tr("Chek")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -278,13 +281,13 @@ export default function AdminReport() {
                             <td className="py-3 px-4 text-muted-foreground flex items-center gap-2">
                               #{o.id}
                               {o.source === "online" && (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 font-medium">Onlayn</span>
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 font-medium">{tr("Onlayn")}</span>
                               )}
                             </td>
                             <td className="py-3 px-4 text-muted-foreground whitespace-nowrap text-xs">{fmtDate(o.createdAt)}</td>
                             <td className="py-3 px-4">
-                              <p className="text-foreground">{o.customerName ?? "Mehmon"}</p>
-                              {(o.roomName || o.tableNumber) && <p className="text-xs text-muted-foreground">{o.roomName} {o.tableNumber ? `· Stol ${o.tableNumber}` : ""}</p>}
+                              <p className="text-foreground">{o.customerName ?? tr("Mehmon")}</p>
+                              {(o.roomName || o.tableNumber) && <p className="text-xs text-muted-foreground">{o.roomName} {o.tableNumber ? tr("· Stol {0}", o.tableNumber) : ""}</p>}
                             </td>
                             <td className="py-3 px-4 hidden md:table-cell"><Badge variant="outline" className={`text-xs ${pm.color}`}>{pm.label}</Badge></td>
                             <td className="py-3 px-4 hidden md:table-cell">
@@ -294,7 +297,7 @@ export default function AdminReport() {
                             </td>
                             <td className="py-3 px-4 text-right font-semibold text-foreground">{fmtFull(o.totalAmount)}</td>
                             <td className="py-3 px-4 text-center hidden md:table-cell">
-                              <button onClick={(e) => { e.stopPropagation(); setSelectedOrder(o); }} className="text-primary hover:text-primary transition-colors" title="Chekni ko'rish">
+                              <button onClick={(e) => { e.stopPropagation(); setSelectedOrder(o); }} className="text-primary hover:text-primary transition-colors" title={tr("Chekni ko'rish")}>
                                 <Receipt className="h-4 w-4" />
                               </button>
                             </td>
@@ -317,7 +320,7 @@ export default function AdminReport() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Receipt className="h-4 w-4 text-primary" />
-              Sotuv Cheki #{selectedOrder?.id}
+              {tr("Sotuv Cheki #{0}", selectedOrder?.id)}
             </DialogTitle>
           </DialogHeader>
           {selectedOrder && (
@@ -338,25 +341,25 @@ export default function AdminReport() {
                   <div style={{ fontWeight: "bold", fontSize: "13px", letterSpacing: "1px" }}>
                     {(user?.venueName ?? "KAFE").toUpperCase()}
                   </div>
-                  <div style={{ fontSize: "8px", color: "#555" }}>Savdo cheki / Товарный чек</div>
+                  <div style={{ fontSize: "8px", color: "#555" }}>{tr("Savdo cheki / Товарный чек")}</div>
                 </div>
                 <div style={{ borderTop: "1px solid #000", margin: "4px 0" }} />
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px" }}>
-                  <span>CHEK: <b>#{String(selectedOrder.id).padStart(6, "0")}</b></span>
+                  <span>{tr("CHEK:")}{" "}<b>#{String(selectedOrder.id).padStart(6, "0")}</b></span>
                   <span>{fmtDate(selectedOrder.createdAt)}</span>
                 </div>
                 {selectedOrder.customerName && (
-                  <div style={{ fontSize: "9px" }}>Mijoz: <b>{selectedOrder.customerName}</b></div>
+                  <div style={{ fontSize: "9px" }}>{tr("Mijoz:")}{" "}<b>{selectedOrder.customerName}</b></div>
                 )}
                 {(selectedOrder.roomName || selectedOrder.tableNumber) && (
                   <div style={{ fontSize: "9px" }}>
-                    Joy: <b>{[selectedOrder.roomName, selectedOrder.tableNumber ? `Stol #${selectedOrder.tableNumber}` : ""].filter(Boolean).join(" · ")}</b>
+                    {tr("Joy:")}{" "}<b>{[selectedOrder.roomName, selectedOrder.tableNumber ? tr("Stol #{0}", selectedOrder.tableNumber) : ""].filter(Boolean).join(" · ")}</b>
                   </div>
                 )}
                 <div style={{ borderTop: "1px dashed #000", margin: "4px 0" }} />
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px", color: "#555" }}>
-                  <span style={{ flex: 1 }}>MAHSULOT</span>
-                  <span style={{ width: "70px", textAlign: "right" }}>SUMMA</span>
+                  <span style={{ flex: 1 }}>{tr("MAHSULOT")}</span>
+                  <span style={{ width: "70px", textAlign: "right" }}>{tr("SUMMA")}</span>
                 </div>
                 <div style={{ borderTop: "1px dashed #000", margin: "4px 0" }} />
                 {selectedOrder.items.map((item, i) => (
@@ -365,29 +368,34 @@ export default function AdminReport() {
                       {i + 1}. {item.productName}
                     </div>
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px" }}>
-                      <span>{item.quantity} × {fmtFull(item.unitPrice).replace(" so'm", "")}</span>
-                      <span style={{ fontWeight: "bold" }}>{fmtFull(item.total).replace(" so'm", "")}</span>
+                      <span>{item.quantity} × {formatNumber(item.unitPrice)}</span>
+                      <span style={{ fontWeight: "bold" }}>{formatNumber(item.total)}</span>
                     </div>
                   </div>
                 ))}
+                {!!selectedOrder.serviceAmount && (
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px" }}>
+                    <span>{tr("Xizmat haqi:")}</span><span>{fmtFull(selectedOrder.serviceAmount)}</span>
+                  </div>
+                )}
                 <div style={{ borderTop: "3px double #000", margin: "4px 0" }} />
                 <div style={{ display: "flex", justifyContent: "space-between", fontWeight: "bold", fontSize: "13px" }}>
-                  <span>JAMI:</span>
+                  <span>{tr("JAMI:")}</span>
                   <span>{fmtFull(selectedOrder.totalAmount)}</span>
                 </div>
                 <div style={{ borderTop: "3px double #000", margin: "4px 0" }} />
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: "9px" }}>
-                  <span>To'lov turi:</span>
+                  <span>{tr("To'lov turi:")}</span>
                   <span style={{ fontWeight: "bold" }}>{PAYMENT_LABELS[selectedOrder.paymentType]?.label ?? selectedOrder.paymentType}</span>
                 </div>
                 {selectedOrder.notes && (
-                  <div style={{ fontSize: "8px", color: "#555", marginTop: "2px" }}>Izoh: {selectedOrder.notes}</div>
+                  <div style={{ fontSize: "8px", color: "#555", marginTop: "2px" }}>{tr("Izoh: {0}", selectedOrder.notes)}</div>
                 )}
                 <div style={{ borderTop: "1px solid #000", margin: "4px 0" }} />
                 <div style={{ textAlign: "center", fontSize: "9px", marginTop: "3px" }}>
-                  <div style={{ fontWeight: "bold" }}>✦ XARID UCHUN RAHMAT ✦</div>
+                  <div style={{ fontWeight: "bold" }}>{tr("✦ XARID UCHUN RAHMAT ✦")}</div>
                   <div style={{ fontSize: "8px", color: "#777", marginTop: "2px" }}>
-                    Ushbu chek fiskal hujjat hisoblanadi
+                    {tr("Ushbu chek fiskal hujjat hisoblanadi")}
                   </div>
                 </div>
               </div>
@@ -402,7 +410,7 @@ export default function AdminReport() {
                     if (!win) return;
                     win.document.write(`<!DOCTYPE html><html><head>
                       <meta charset="utf-8"/>
-                      <title>CHEK #${checkNum}</title>
+                      <title>${tr("CHEK #")}${checkNum}</title>
                       <style>
                         * { margin:0; padding:0; box-sizing:border-box; }
                         @page { margin: 0; }
@@ -427,10 +435,10 @@ export default function AdminReport() {
                   className="flex-1 text-sm gap-1.5"
                 >
                   <Printer className="h-3.5 w-3.5" />
-                  Chop etish
+                  {tr("Chop etish")}
                 </Button>
                 <Button variant="outline" onClick={() => setSelectedOrder(null)} className="flex-1 text-sm">
-                  Yopish
+                  {tr("Yopish")}
                 </Button>
               </div>
             </div>

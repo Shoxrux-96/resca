@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..i18n import tr
 from .. import auth, models, schemas
+from ..paging import Page
 from ..routing import APIRouter
 from ..db import get_db
 from ..helpers import local_day_range, now_utc, require_venue_access
@@ -35,7 +37,7 @@ def _record_payment(
         amount=amount,
         method=method,
         user_id=user.id,
-        user_name=user.name or user.username,
+        user_name=user.name or user.phone,
     ))
 
 
@@ -48,21 +50,32 @@ def _record_payment(
 )
 async def list_debts(
     venueId: int,
+    state: str | None = Query(None, alias="status", pattern="^(open|unpaid|partial|paid)$", description="open: to'liq to'lanmaganlari"),
+    customerId: int | None = None,
+    page: Page = Depends(),
     db: Session = Depends(get_db),
     current_user: schemas.User = Depends(auth.get_current_user),
 ) -> list[schemas.Debt]:
     require_venue_access(current_user, venueId)
-    debts = db.scalars(select(models.Debt).where(models.Debt.venue_id == venueId).order_by(models.Debt.id.desc())).all()
+    q = select(models.Debt).where(models.Debt.venue_id == venueId).order_by(models.Debt.id.desc())
+    if state == "open":
+        q = q.where(models.Debt.paid_amount < models.Debt.amount)
+    elif state:
+        q = q.where(models.Debt.status == state)
+    if customerId is not None:
+        q = q.where(models.Debt.customer_id == customerId)
+    debts = page.rows(db, q)
+    customers = {c.id: c for c in db.scalars(select(models.Customer).where(models.Customer.venue_id == venueId))}
     result: list[schemas.Debt] = []
     for d in debts:
-        c = db.get(models.Customer, d.customer_id)
+        c = customers.get(d.customer_id)
         remaining = round(float(d.amount) - float(d.paid_amount), 2)
         result.append(
             schemas.Debt(
                 id=d.id,
                 venueId=d.venue_id,
                 customerId=d.customer_id,
-                customerName=c.name if c else "Unknown",
+                customerName=c.name if c else tr("Noma'lum"),
                 customerPhone=c.phone if c else None,
                 orderId=d.order_id,
                 amount=float(d.amount),
@@ -91,26 +104,21 @@ async def pay_debt(
     current_user: schemas.User = Depends(auth.get_current_user),
 ) -> schemas.Debt:
     require_venue_access(current_user, venueId)
-    d = db.get(models.Debt, id)
+    # Qulf: birdan kelgan ikki to'lovdan biri yo'qolib qolmasin
+    d = db.get(models.Debt, id, with_for_update=True, populate_existing=True)
     if not d or d.venue_id != venueId:
-        raise HTTPException(status_code=404, detail="Debt not found")
-    old_paid = Decimal(str(d.paid_amount))
-    new_paid = round(float(d.paid_amount) + payload.amount, 2)
-    remaining = max(round(float(d.amount) - new_paid, 2), 0.0)
-    if remaining <= 0:
-        d.status = "paid"
-        d.paid_at = now_utc()
-        d.paid_amount = float(d.amount)
-    elif new_paid <= 0:
-        d.status = "unpaid"
-        d.paid_amount = 0
-    else:
-        d.status = "partial"
-        d.paid_amount = new_paid
-    delta = Decimal(str(d.paid_amount)) - old_paid
+        raise HTTPException(status_code=404, detail=tr("Qarz topilmadi"))
+    amount = Decimal(str(payload.amount)).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    left = Decimal(d.amount) - Decimal(d.paid_amount)
+    if amount <= 0 or amount > left:
+        raise HTTPException(status_code=422, detail=tr("To'lov 0 dan katta va qarzdan ko'p bo'lmasligi kerak. Qolgan qarz: {0} so'm", left))
+    d.paid_amount = Decimal(d.paid_amount) + amount
+    d.status = "partial"
+    if amount == left:
+        d.status, d.paid_at = "paid", now_utc()
     # To'lov turi ko'rsatilmagan bo'lsa (HoReCa qarz daftari) undiruv tarixiga yozilmaydi
-    if delta and payload.method:
-        _record_payment(db, venueId, d.customer_id, delta, payload.method, current_user)
+    if payload.method:
+        _record_payment(db, venueId, d.customer_id, amount, payload.method, current_user)
     db.add(d)
     db.flush()
     db.refresh(d)
@@ -119,7 +127,7 @@ async def pay_debt(
         id=d.id,
         venueId=d.venue_id,
         customerId=d.customer_id,
-        customerName=c.name if c else "Unknown",
+        customerName=c.name if c else tr("Noma'lum"),
         customerPhone=c.phone if c else None,
         orderId=d.order_id,
         amount=float(d.amount),
@@ -149,7 +157,7 @@ async def pay_customer_debt(
     require_venue_access(current_user, venueId)
     amount = Decimal(str(round(payload.amount, 2)))
     if amount <= 0:
-        raise HTTPException(status_code=422, detail="To'lov summasi 0 dan katta bo'lishi kerak")
+        raise HTTPException(status_code=422, detail=tr("To'lov summasi 0 dan katta bo'lishi kerak"))
     debts = db.scalars(
         select(models.Debt)
         .where(
@@ -162,7 +170,7 @@ async def pay_customer_debt(
     ).all()
     total = sum((d.amount - d.paid_amount for d in debts), Decimal(0))
     if amount > total:
-        raise HTTPException(status_code=422, detail=f"To'lov qarzdan ko'p. Qolgan qarz: {total} so'm")
+        raise HTTPException(status_code=422, detail=tr("To'lov qarzdan ko'p. Qolgan qarz: {0} so'm", total))
     left = amount
     for d in debts:
         if left <= 0:
@@ -223,7 +231,7 @@ async def list_debt_payments(
             schemas.DebtPayment(
                 id=p.id,
                 customerId=p.customer_id,
-                customerName=(c.name if c else p.customer_name) or "Noma'lum",
+                customerName=(c.name if c else p.customer_name) or tr("Noma'lum"),
                 customerPhone=c.phone if c else None,
                 amount=float(p.amount),
                 method=p.method,

@@ -11,6 +11,7 @@ import {
   MonitorSmartphone, Wallet, Clock, ArrowRight,
   Package, Warehouse, CreditCard,
 } from "lucide-react";
+import { tr } from "@/lib/i18n";
 
 const fmt = formatMoney;
 
@@ -19,10 +20,10 @@ function timeAgo(dateStr: string) {
   const now = Date.now();
   const diff = now - d.getTime();
   const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "Hozir";
-  if (mins < 60) return `${mins} daq oldin`;
+  if (mins < 1) return tr("Hozir");
+  if (mins < 60) return tr("{0} daq oldin", mins);
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs} soat oldin`;
+  if (hrs < 24) return tr("{0} soat oldin", hrs);
   return d.toLocaleDateString("uz-UZ");
 }
 
@@ -69,33 +70,33 @@ export default function KassirDashboard() {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64 text-muted-foreground">
-        Yuklanmoqda...
+        {tr("Yuklanmoqda...")}
       </div>
     );
   }
 
   const quickActions = [
-    { label: "Kassa POS", icon: MonitorSmartphone, href: "/admin/pos", color: "text-primary" },
-    { label: "Qarz daftar", icon: Receipt, href: "/admin/debts", color: "text-red-400" },
-    { label: "Xarajatlar", icon: Wallet, href: "/admin/expenses", color: "text-amber-400" },
-    { label: "Mahsulotlar", icon: Package, href: "/admin/products", color: "text-primary" },
-    { label: "Omborxona", icon: Warehouse, href: "/admin/inventory", color: "text-teal-400" },
-    { label: "Daromad", icon: TrendingUp, href: "/admin/revenue", color: "text-green-400" },
+    { label: tr("Kassa POS"), icon: MonitorSmartphone, href: "/admin/pos", color: "text-primary" },
+    { label: tr("Qarz daftar"), icon: Receipt, href: "/admin/debts", color: "text-red-400" },
+    { label: tr("Xarajatlar"), icon: Wallet, href: "/admin/expenses", color: "text-amber-400" },
+    { label: tr("Mahsulotlar"), icon: Package, href: "/admin/products", color: "text-primary" },
+    { label: tr("Omborxona"), icon: Warehouse, href: "/admin/inventory", color: "text-teal-400" },
+    { label: tr("Daromad"), icon: TrendingUp, href: "/admin/revenue", color: "text-green-400" },
   ];
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
+    <div className="space-y-6">
       <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-foreground">Kassa paneli</h1>
+        <h1 className="text-xl sm:text-2xl font-bold text-foreground">{tr("Kassa paneli")}</h1>
         <p className="text-muted-foreground text-sm mt-1">
-          Xush kelibsiz, {user?.name || user?.username} · {user?.venueName}
+          {tr("Xush kelibsiz, {0} · {1}", user?.name || user?.phone, user?.venueName)}
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 md:gap-4">
         <Card className="bg-card border-border">
           <CardHeader className="flex flex-row items-center justify-between pb-1 px-3 sm:px-5 pt-3 sm:pt-5">
-            <CardTitle className="text-[10px] sm:text-xs text-muted-foreground">Bugungi sotuv</CardTitle>
+            <CardTitle className="text-[10px] sm:text-xs text-muted-foreground">{tr("Bugungi sotuv")}</CardTitle>
             <TrendingUp className="h-3.5 w-3.5 text-green-500" />
           </CardHeader>
           <CardContent className="px-3 sm:px-5 pb-3 sm:pb-5">
@@ -105,19 +106,19 @@ export default function KassirDashboard() {
 
         <Card className="bg-card border-border">
           <CardHeader className="flex flex-row items-center justify-between pb-1 px-3 sm:px-5 pt-3 sm:pt-5">
-            <CardTitle className="text-[10px] sm:text-xs text-muted-foreground">Bugungi buyurtma</CardTitle>
+            <CardTitle className="text-[10px] sm:text-xs text-muted-foreground">{tr("Bugungi buyurtma")}</CardTitle>
             <ShoppingBag className="h-3.5 w-3.5 text-primary" />
           </CardHeader>
           <CardContent className="px-3 sm:px-5 pb-3 sm:pb-5">
             <p className="text-base sm:text-xl font-bold text-foreground">
-              {data?.todayOrderCount ?? 0} ta
+              {tr("{0} ta", data?.todayOrderCount ?? 0)}
             </p>
           </CardContent>
         </Card>
 
         <Card className="bg-card border-border">
           <CardHeader className="flex flex-row items-center justify-between pb-1 px-3 sm:px-5 pt-3 sm:pt-5">
-            <CardTitle className="text-[10px] sm:text-xs text-muted-foreground">Jami qarz</CardTitle>
+            <CardTitle className="text-[10px] sm:text-xs text-muted-foreground">{tr("Jami qarz")}</CardTitle>
             <AlertCircle className="h-3.5 w-3.5 text-red-500" />
           </CardHeader>
           <CardContent className="px-3 sm:px-5 pb-3 sm:pb-5">
@@ -127,12 +128,12 @@ export default function KassirDashboard() {
 
         <Card className="bg-card border-border">
           <CardHeader className="flex flex-row items-center justify-between pb-1 px-3 sm:px-5 pt-3 sm:pt-5">
-            <CardTitle className="text-[10px] sm:text-xs text-muted-foreground">To'lanmagan</CardTitle>
+            <CardTitle className="text-[10px] sm:text-xs text-muted-foreground">{tr("To'lanmagan")}</CardTitle>
             <CreditCard className="h-3.5 w-3.5 text-amber-500" />
           </CardHeader>
           <CardContent className="px-3 sm:px-5 pb-3 sm:pb-5">
             <p className="text-base sm:text-xl font-bold text-amber-400">
-              {data?.unpaidDebtCount ?? 0} ta
+              {tr("{0} ta", data?.unpaidDebtCount ?? 0)}
             </p>
           </CardContent>
         </Card>
@@ -140,7 +141,7 @@ export default function KassirDashboard() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="space-y-4">
-          <h2 className="text-sm font-semibold text-foreground">Tezkor havolalar</h2>
+          <h2 className="text-sm font-semibold text-foreground">{tr("Tezkor havolalar")}</h2>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {quickActions.map((action) => (
               <button
@@ -159,7 +160,7 @@ export default function KassirDashboard() {
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
               <Clock className="h-4 w-4 text-muted-foreground" />
-              So'nggi buyurtmalar
+              {tr("So'nggi buyurtmalar")}
             </h2>
             <Button
               variant="ghost"
@@ -167,7 +168,7 @@ export default function KassirDashboard() {
               className="text-xs text-muted-foreground hover:text-foreground"
               onClick={() => navigate("/admin/pos")}
             >
-              Hammasi <ArrowRight className="h-3 w-3 ml-1" />
+              {tr("Hammasi")}{" "}<ArrowRight className="h-3 w-3 ml-1" />
             </Button>
           </div>
           <Card className="bg-card border-border">
@@ -178,7 +179,7 @@ export default function KassirDashboard() {
                     <div key={order.id} className="flex items-center justify-between px-4 py-3">
                       <div>
                         <p className="text-sm text-foreground">
-                          {order.customerName || "Naqd mijoz"}
+                          {order.customerName || tr("Naqd mijoz")}
                         </p>
                         <p className="text-xs text-muted-foreground">{timeAgo(order.createdAt)}</p>
                       </div>
@@ -188,18 +189,26 @@ export default function KassirDashboard() {
                         </p>
                         <span
                           className={`text-[10px] px-1.5 py-0.5 rounded-md font-medium ${
-                            order.paymentType === "debt"
+                            ["open", "preparing", "ready"].includes(order.status)
+                              ? "bg-amber-500/10 text-amber-500"
+                              : order.status === "cancelled"
+                              ? "bg-muted text-muted-foreground"
+                              : order.paymentType === "debt"
                               ? "bg-red-500/10 text-red-400"
                               : order.paymentType === "card"
                                 ? "bg-primary/10 text-primary"
                                 : "bg-green-500/10 text-green-400"
                           }`}
                         >
-                          {order.paymentType === "debt"
-                            ? "Qarz"
+                          {["open", "preparing", "ready"].includes(order.status)
+                            ? tr("To'lanmagan")
+                            : order.status === "cancelled"
+                            ? tr("Bekor qilingan")
+                            : order.paymentType === "debt"
+                            ? tr("Qarz")
                             : order.paymentType === "card"
-                              ? "Karta"
-                              : "Naqd"}
+                              ? tr("Karta")
+                              : tr("Naqd")}
                         </span>
                       </div>
                     </div>
@@ -208,7 +217,7 @@ export default function KassirDashboard() {
               ) : (
                 <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
                   <ShoppingBag className="h-8 w-8 mb-2 opacity-30" />
-                  <p className="text-sm">Bugun buyurtmalar yo'q</p>
+                  <p className="text-sm">{tr("Bugun buyurtmalar yo'q")}</p>
                 </div>
               )}
             </CardContent>
@@ -218,7 +227,7 @@ export default function KassirDashboard() {
 
       {data?.topProducts && data.topProducts.length > 0 && (
         <div className="space-y-4">
-          <h2 className="text-sm font-semibold text-foreground">Eng ko'p sotilgan mahsulotlar</h2>
+          <h2 className="text-sm font-semibold text-foreground">{tr("Eng ko'p sotilgan mahsulotlar")}</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
             {data.topProducts.slice(0, 6).map((product, i) => (
               <Card key={product.productId} className="bg-card border-border">
@@ -231,7 +240,7 @@ export default function KassirDashboard() {
                       {product.productName}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {product.totalSold} ta · {fmt(product.revenue)}
+                      {tr("{0} ta · {1}", product.totalSold, fmt(product.revenue))}
                     </p>
                   </div>
                 </CardContent>

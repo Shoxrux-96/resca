@@ -1,13 +1,17 @@
 """Router: Tariffs & Subscriptions"""
 from __future__ import annotations
 
+import calendar
+from datetime import datetime, timedelta
 from typing import Optional
 
 from fastapi import Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import auth, models, schemas
+from ..i18n import tr
+from .. import auth, models, schemas, subscription
+from ..paging import Page
 from ..routing import APIRouter
 from ..db import get_db
 from ..helpers import now_utc, require_venue_access
@@ -72,7 +76,7 @@ async def update_tariff_plan(
 ) -> schemas.TariffPlan:
     p = db.get(models.TariffPlan, plan_id)
     if not p:
-        raise HTTPException(404, "Tariff plan not found")
+        raise HTTPException(404, tr("Tarif topilmadi"))
     p.name = payload.name
     p.description = payload.description
     p.monthly_price = payload.monthlyPrice
@@ -98,7 +102,7 @@ async def delete_tariff_plan(
 ) -> None:
     p = db.get(models.TariffPlan, plan_id)
     if not p:
-        raise HTTPException(404, "Tariff plan not found")
+        raise HTTPException(404, tr("Tarif topilmadi"))
     # Unlink subscriptions
     subs = db.scalars(select(models.VenueSubscription).where(models.VenueSubscription.tariff_plan_id == plan_id)).all()
     for s in subs:
@@ -115,28 +119,16 @@ async def delete_tariff_plan(
     description="Barcha korxonalar obunalari: tarif reja, boshlash/tugash sanasi, holat.",
 )
 async def list_subscriptions(
+    page: Page = Depends(),
     db: Session = Depends(get_db),
     _: schemas.User = Depends(auth.require_role("owner")),
 ) -> list[schemas.VenueSubscriptionSchema]:
-    subs = db.scalars(select(models.VenueSubscription).order_by(models.VenueSubscription.created_at.desc())).all()
+    subs = page.rows(db, select(models.VenueSubscription).order_by(models.VenueSubscription.created_at.desc(), models.VenueSubscription.id.desc()))
     result: list[schemas.VenueSubscriptionSchema] = []
     for s in subs:
         venue = db.get(models.Venue, s.venue_id)
         plan = db.get(models.TariffPlan, s.tariff_plan_id)
-        result.append(schemas.VenueSubscriptionSchema(
-            id=s.id,
-            venueId=s.venue_id,
-            tariffPlanId=s.tariff_plan_id,
-            startDate=s.start_date,
-            endDate=s.end_date,
-            status=s.status,
-            billingCycle=s.billing_cycle,
-            autoRenew=s.auto_renew,
-            createdAt=s.created_at,
-            updatedAt=s.updated_at,
-            tariffPlan=plan_to_schema(plan) if plan else None,
-            venueName=venue.name if venue else None,
-        ))
+        result.append(sub_to_schema(s, plan, venue))
     return result
 
 
@@ -160,19 +152,23 @@ async def get_venue_subscription(
         return None
     plan = db.get(models.TariffPlan, s.tariff_plan_id)
     venue = db.get(models.Venue, s.venue_id)
-    return schemas.VenueSubscriptionSchema(
-        id=s.id,
-        venueId=s.venue_id,
-        tariffPlanId=s.tariff_plan_id,
-        startDate=s.start_date,
-        endDate=s.end_date,
-        status=s.status,
-        billingCycle=s.billing_cycle,
-        autoRenew=s.auto_renew,
-        createdAt=s.created_at,
-        updatedAt=s.updated_at,
-        tariffPlan=plan_to_schema(plan) if plan else None,
-        venueName=venue.name if venue else None,
+    return sub_to_schema(s, plan, venue)
+
+
+@router.get("/api/venues/{venue_id}/subscription/status", response_model=schemas.SubscriptionStatus, tags=["subscriptions"],
+    summary="Obuna holati",
+    description="none: obuna yo'q, cheklanmaydi; active; expiring: 7 kun yoki kamroq qoldi; grace: tugagan, 3 kunlik muhlat; closed: faqat ko'rish.",
+)
+async def subscription_status(
+    venue_id: int,
+    db: Session = Depends(get_db),
+    current_user: schemas.User = Depends(auth.get_current_user),
+) -> schemas.SubscriptionStatus:
+    require_venue_access(current_user, venue_id)
+    sub = subscription.latest(db, venue_id)
+    return schemas.SubscriptionStatus(
+        state=subscription.state(sub), endDate=sub.end_date if sub else None,
+        closesAt=sub.end_date + subscription.GRACE if sub else None, isTrial=subscription.is_trial(db, sub),
     )
 
 
@@ -188,10 +184,10 @@ async def create_venue_subscription(
 ) -> schemas.VenueSubscriptionSchema:
     venue = db.get(models.Venue, venue_id)
     if not venue:
-        raise HTTPException(404, "Venue not found")
+        raise HTTPException(404, tr("Korxona topilmadi"))
     plan = db.get(models.TariffPlan, payload.tariffPlanId)
     if not plan:
-        raise HTTPException(404, "Tariff plan not found")
+        raise HTTPException(404, tr("Tarif topilmadi"))
 
     # Cancel old active subscription if exists
     old = db.scalar(
@@ -204,10 +200,7 @@ async def create_venue_subscription(
         old.status = "cancelled"
 
     now = now_utc()
-    if payload.billingCycle == "yearly":
-        end_date = now.replace(year=now.year + 1)
-    else:
-        end_date = now.replace(month=now.month + 1) if now.month < 12 else now.replace(year=now.year + 1, month=1)
+    end_date = _end_date(now, plan, payload.billingCycle)
 
     s = models.VenueSubscription(
         venue_id=venue_id,
@@ -221,20 +214,7 @@ async def create_venue_subscription(
     db.add(s)
     db.flush()
     db.refresh(s)
-    return schemas.VenueSubscriptionSchema(
-        id=s.id,
-        venueId=s.venue_id,
-        tariffPlanId=s.tariff_plan_id,
-        startDate=s.start_date,
-        endDate=s.end_date,
-        status=s.status,
-        billingCycle=s.billing_cycle,
-        autoRenew=s.auto_renew,
-        createdAt=s.created_at,
-        updatedAt=s.updated_at,
-        tariffPlan=plan_to_schema(plan),
-        venueName=venue.name,
-    )
+    return sub_to_schema(s, plan, venue)
 
 
 @router.patch("/api/subscriptions/{sub_id}", response_model=schemas.VenueSubscriptionSchema, tags=["subscriptions"],
@@ -249,36 +229,19 @@ async def update_subscription(
 ) -> schemas.VenueSubscriptionSchema:
     s = db.get(models.VenueSubscription, sub_id)
     if not s:
-        raise HTTPException(404, "Subscription not found")
+        raise HTTPException(404, tr("Obuna topilmadi"))
     plan = db.get(models.TariffPlan, payload.tariffPlanId)
     if not plan:
-        raise HTTPException(404, "Tariff plan not found")
+        raise HTTPException(404, tr("Tarif topilmadi"))
     s.tariff_plan_id = payload.tariffPlanId
     s.billing_cycle = payload.billingCycle
     s.auto_renew = payload.autoRenew
-    now = now_utc()
-    if payload.billingCycle == "yearly":
-        s.end_date = now.replace(year=now.year + 1)
-    else:
-        s.end_date = now.replace(month=now.month + 1) if now.month < 12 else now.replace(year=now.year + 1, month=1)
+    s.end_date = _end_date(now_utc(), plan, payload.billingCycle)
     db.add(s)
     db.flush()
     db.refresh(s)
     venue = db.get(models.Venue, s.venue_id)
-    return schemas.VenueSubscriptionSchema(
-        id=s.id,
-        venueId=s.venue_id,
-        tariffPlanId=s.tariff_plan_id,
-        startDate=s.start_date,
-        endDate=s.end_date,
-        status=s.status,
-        billingCycle=s.billing_cycle,
-        autoRenew=s.auto_renew,
-        createdAt=s.created_at,
-        updatedAt=s.updated_at,
-        tariffPlan=plan_to_schema(plan),
-        venueName=venue.name if venue else None,
-    )
+    return sub_to_schema(s, plan, venue)
 
 
 # ─── Payments ───
@@ -289,10 +252,11 @@ async def update_subscription(
     description="Barcha to'lovlar tarixi: summa, sana, korxona, holat, to'lov turi.",
 )
 async def list_payments(
+    page: Page = Depends(),
     db: Session = Depends(get_db),
     _: schemas.User = Depends(auth.require_role("owner")),
 ) -> list[schemas.PaymentSchema]:
-    payments = db.scalars(select(models.Payment).order_by(models.Payment.created_at.desc())).all()
+    payments = page.rows(db, select(models.Payment).order_by(models.Payment.created_at.desc(), models.Payment.id.desc()))
     result: list[schemas.PaymentSchema] = []
     for pm in payments:
         venue = db.get(models.Venue, pm.venue_id)
@@ -309,9 +273,7 @@ async def create_payment(
     db: Session = Depends(get_db),
     _: schemas.User = Depends(auth.require_role("owner")),
 ) -> schemas.PaymentSchema:
-    venue = db.get(models.Venue, payload.venueId)
-    if not venue:
-        raise HTTPException(404, "Venue not found")
+    venue = _check_payment(db, payload)
     pm = models.Payment(
         venue_id=payload.venueId,
         subscription_id=payload.subscriptionId,
@@ -324,6 +286,8 @@ async def create_payment(
         paid_at=payload.paidAt or now_utc(),
     )
     db.add(pm)
+    if pm.status == "paid":
+        _paid(db, pm, payload.extendSubscription)
     db.flush()
     db.refresh(pm)
     return payment_to_schema(pm, venue.name)
@@ -339,28 +303,36 @@ async def update_payment(
     db: Session = Depends(get_db),
     _: schemas.User = Depends(auth.require_role("owner")),
 ) -> schemas.PaymentSchema:
-    pm = db.get(models.Payment, payment_id)
+    pm = db.get(models.Payment, payment_id, with_for_update=True)
     if not pm:
-        raise HTTPException(404, "Payment not found")
+        raise HTTPException(404, tr("To'lov topilmadi"))
     if pm.status == "paid":
-        raise HTTPException(400, "To'langan to'lovni o'zgartirib bo'lmaydi")
-    venue = db.get(models.Venue, payload.venueId)
-    if not venue:
-        raise HTTPException(404, "Venue not found")
+        raise HTTPException(400, tr("To'langan to'lovni o'zgartirib bo'lmaydi"))
+    venue = _check_payment(db, payload)
     pm.venue_id = payload.venueId
     pm.subscription_id = payload.subscriptionId
     pm.amount = payload.amount
     pm.currency = payload.currency
+    if payload.status == "paid":  # kutilayotgan to'lov shu paytda to'landi
+        pm.paid_at = payload.paidAt or now_utc()
     pm.status = payload.status
     pm.payment_method = payload.paymentMethod
     pm.billing_cycle = payload.billingCycle
     pm.notes = payload.notes
     if payload.paidAt:
         pm.paid_at = payload.paidAt
+    if pm.status == "paid":
+        _paid(db, pm, payload.extendSubscription)
     db.flush()
     db.refresh(pm)
     return payment_to_schema(pm, venue.name)
 
+
+
+def add_months(at: datetime, months: int) -> datetime:
+    """31-yanvar + 1 oy = 28 (29)-fevral: keyingi oyda bunday kun bo'lmasa, oxirgi kuni."""
+    year, month = at.year + (at.month - 1 + months) // 12, (at.month - 1 + months) % 12 + 1
+    return at.replace(year=year, month=month, day=min(at.day, calendar.monthrange(year, month)[1]))
 
 
 def plan_to_schema(p: models.TariffPlan) -> schemas.TariffPlan:
@@ -378,6 +350,56 @@ def plan_to_schema(p: models.TariffPlan) -> schemas.TariffPlan:
         isActive=p.is_active,
         createdAt=p.created_at,
     )
+
+
+def sub_to_schema(s: models.VenueSubscription, plan: models.TariffPlan | None, venue: models.Venue | None) -> schemas.VenueSubscriptionSchema:
+    return schemas.VenueSubscriptionSchema(
+        id=s.id, venueId=s.venue_id, tariffPlanId=s.tariff_plan_id, startDate=s.start_date, endDate=s.end_date,
+        status=subscription.shown_status(s), billingCycle=s.billing_cycle, autoRenew=s.auto_renew,
+        createdAt=s.created_at, updatedAt=s.updated_at,
+        tariffPlan=plan_to_schema(plan) if plan else None, venueName=venue.name if venue else None,
+    )
+
+
+def _end_date(start: datetime, plan: models.TariffPlan, cycle: str) -> datetime:
+    """Sinov tarifi kunlab, qolganlari oylik yoki yillik."""
+    return start + timedelta(days=plan.trial_days) if plan.trial_days else add_months(start, 12 if cycle == "yearly" else 1)
+
+
+def _paid(db: Session, pm: models.Payment, extend: bool | None) -> None:
+    """To'langan pul obunani uzaytiradi va yopilgan korxonani qayta ochadi.
+
+    `extend` berilmasa: muddati tugagan yoki 7 kundan kam qolgan bo'lsa uzayadi. Yangi ochilgan obunaning birinchi
+    to'lovi shuning uchun ikkinchi oyni qo'shib yubormaydi."""
+    sub = db.get(models.VenueSubscription, pm.subscription_id) if pm.subscription_id else subscription.latest(db, pm.venue_id)
+    if not sub:
+        return
+    if subscription.is_trial(db, sub):  # aks holda pul to'lagan korxona demoda qolib ketadi
+        raise HTTPException(409, tr("Korxona demo tarifda. Avval korxona sahifasida pullik tarifni o'rnating, keyin to'lovni yozing"))
+    pm.subscription_id = sub.id
+    db.refresh(sub, with_for_update=True)
+    state = subscription.state(sub)
+    if extend is None:
+        extend = state in ("expiring", "grace", "closed")
+    if not extend:
+        return
+    # Muhlat ichida to'lansa, eski muddatdan davom etadi; yopilgan bo'lsa, bugundan boshlanadi
+    start = now_utc() if state == "closed" else sub.end_date
+    sub.end_date = add_months(start, 12 if pm.billing_cycle == "yearly" else 1)
+    sub.status, sub.billing_cycle = "active", pm.billing_cycle
+
+
+def _check_payment(db: Session, payload: schemas.PaymentInput) -> models.Venue:
+    venue = db.get(models.Venue, payload.venueId)
+    if not venue:
+        raise HTTPException(404, tr("Korxona topilmadi"))
+    if payload.subscriptionId:
+        sub, last = db.get(models.VenueSubscription, payload.subscriptionId), subscription.latest(db, venue.id)
+        if not sub or sub.venue_id != venue.id:
+            raise HTTPException(404, tr("Obuna topilmadi"))
+        if payload.status == "paid" and last.id != sub.id:
+            raise HTTPException(409, tr("Korxonaning tarifi almashgan: to'lovni hozirgi obunaga yozing"))
+    return venue
 
 
 def payment_to_schema(pm: models.Payment, venue_name: str | None = None) -> schemas.PaymentSchema:

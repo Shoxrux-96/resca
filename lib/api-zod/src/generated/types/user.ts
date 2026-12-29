@@ -9,7 +9,6 @@ import type { UserRole } from './userRole';
 
 export interface User {
   id: number;
-  username: string;
   /** @nullable */
   name?: string | null;
   /** @nullable */

@@ -13,23 +13,24 @@ import {
   DollarSign, TrendingUp, CreditCard, Building2, Package,
   ChevronLeft, ChevronRight, CalendarDays, Activity,
 } from "lucide-react";
+import { tr } from "@/lib/i18n";
 
 const fmt = formatMoney;
 
 const fmtShort = compact;
 
 function monthName(m: number) {
-  const names = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"];
+  const names = [tr("Yanvar"), tr("Fevral"), tr("Mart"), tr("Aprel"), tr("May"), tr("Iyun"), tr("Iyul"), tr("Avgust"), tr("Sentabr"), tr("Oktabr"), tr("Noyabr"), tr("Dekabr")];
   return names[m - 1] || m;
 }
 
 function monthNameShort(m: number) {
-  const names = ["Yan", "Fev", "Mar", "Apr", "May", "Iyun", "Iyul", "Avg", "Sen", "Okt", "Noy", "Dek"];
+  const names = [tr("Yan"), tr("Fev"), tr("Mar"), tr("Apr"), tr("May"), tr("Iyun"), tr("Iyul"), tr("Avg"), tr("Sen"), tr("Okt"), tr("Noy"), tr("Dek")];
   return names[m - 1] || m;
 }
 
 function dayName(year: number, month: number, day: number) {
-  const names = ["Yak", "Dush", "Sesh", "Chor", "Pay", "Jum", "Shan"];
+  const names = [tr("Yak"), tr("Dush"), tr("Sesh"), tr("Chor"), tr("Pay"), tr("Jum"), tr("Shan")];
   return names[new Date(year, month - 1, day).getDay()];
 }
 
@@ -76,7 +77,7 @@ function CustomTooltip({ active, payload, label }: any) {
           </div>
         ))}
         {payload[0]?.payload?.count != null && (
-          <p className="text-muted-foreground text-xs mt-1">To'lovlar: {payload[0].payload.count} ta</p>
+          <p className="text-muted-foreground text-xs mt-1">{tr("To'lovlar: {0} ta", payload[0].payload.count)}</p>
         )}
       </div>
     );
@@ -104,7 +105,7 @@ function fillMonths(data: { month: number; total: number; count: number }[], yea
   for (let m = 1; m <= 12; m++) {
     const match = data.find((x) => x.month === m);
     filled.push({
-      name: monthNameShort(m),
+      name: String(monthNameShort(m)),
       daromad: match?.total || 0,
       count: match?.count || 0,
     });
@@ -125,7 +126,7 @@ function DailyChart({ data, year, month, onPrev, onNext }: {
       <CardHeader className="flex flex-row items-center justify-between pb-2">
         <div className="flex items-center gap-2">
           <CalendarDays className="h-4 w-4 text-muted-foreground shrink-0" />
-          <CardTitle className="text-foreground text-sm">Kunlik daromad</CardTitle>
+          <CardTitle className="text-foreground text-sm">{tr("Kunlik daromad")}</CardTitle>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="icon" className="h-7 w-7" onClick={onPrev}>
@@ -142,20 +143,20 @@ function DailyChart({ data, year, month, onPrev, onNext }: {
       <CardContent>
         <div className="flex gap-4 mb-4 text-xs">
           <div className="bg-muted/50 rounded-lg px-3 py-2">
-            <p className="text-muted-foreground">Jami</p>
+            <p className="text-muted-foreground">{tr("Jami")}</p>
             <p className="text-foreground font-bold">{fmt(total)}</p>
           </div>
           <div className="bg-muted/50 rounded-lg px-3 py-2">
-            <p className="text-muted-foreground">O'rtacha</p>
-            <p className="text-foreground font-bold">{avg ? fmt(avg) : "0 so'm"}</p>
+            <p className="text-muted-foreground">{tr("O'rtacha")}</p>
+            <p className="text-foreground font-bold">{avg ? fmt(avg) : tr("0 so'm")}</p>
           </div>
           <div className="bg-muted/50 rounded-lg px-3 py-2">
-            <p className="text-muted-foreground">Eng yuqori</p>
-            <p className="text-green-400 font-bold">{best ? fmt(best) : "0 so'm"}</p>
+            <p className="text-muted-foreground">{tr("Eng yuqori")}</p>
+            <p className="text-green-400 font-bold">{best ? fmt(best) : tr("0 so'm")}</p>
           </div>
         </div>
         {!data.length ? (
-          <p className="text-muted-foreground text-sm py-8 text-center">Ma'lumot mavjud emas</p>
+          <p className="text-muted-foreground text-sm py-8 text-center">{tr("Ma'lumot mavjud emas")}</p>
         ) : (
           <ResponsiveContainer width="100%" height={300}>
             <AreaChart data={data} margin={{ top: 5, right: 5, left: -15, bottom: 5 }}>
@@ -187,15 +188,15 @@ function DailyChart({ data, year, month, onPrev, onNext }: {
                 strokeWidth={2.5}
                 fill="url(#dailyGradient)"
                 dot={(props: any) => {
-                  const { cx, cy, payload } = props;
+                  const { cx, cy, payload, index } = props;
                   if (payload.daromad === best) {
                     return (
-                      <svg x={cx - 5} y={cy - 5} width={10} height={10}>
+                      <svg key={index} x={cx - 5} y={cy - 5} width={10} height={10}>
                         <circle cx={5} cy={5} r={4} fill="#22c55e" stroke="white" strokeWidth={2} />
                       </svg>
                     );
                   }
-                  return <circle cx={cx} cy={cy} r={2} fill="#22c55e" opacity={0.5} />;
+                  return <circle key={index} cx={cx} cy={cy} r={2} fill="#22c55e" opacity={0.5} />;
                 }}
                 activeDot={{ r: 5, fill: "#22c55e", stroke: "white", strokeWidth: 2 }}
               />
@@ -220,7 +221,7 @@ function MonthlyChart({ data, year, onPrev, onNext }: {
       <CardHeader className="flex flex-row items-center justify-between pb-2">
         <div className="flex items-center gap-2">
           <Activity className="h-4 w-4 text-muted-foreground shrink-0" />
-          <CardTitle className="text-foreground text-sm">Oylik daromad</CardTitle>
+          <CardTitle className="text-foreground text-sm">{tr("Oylik daromad")}</CardTitle>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="icon" className="h-7 w-7" onClick={onPrev}>
@@ -235,16 +236,16 @@ function MonthlyChart({ data, year, onPrev, onNext }: {
       <CardContent>
         <div className="flex gap-4 mb-4 text-xs">
           <div className="bg-muted/50 rounded-lg px-3 py-2">
-            <p className="text-muted-foreground">Yillik jami</p>
+            <p className="text-muted-foreground">{tr("Yillik jami")}</p>
             <p className="text-foreground font-bold">{fmt(total)}</p>
           </div>
           <div className="bg-muted/50 rounded-lg px-3 py-2">
-            <p className="text-muted-foreground">O'rtacha oylik</p>
-            <p className="text-foreground font-bold">{avg ? fmt(avg) : "0 so'm"}</p>
+            <p className="text-muted-foreground">{tr("O'rtacha oylik")}</p>
+            <p className="text-foreground font-bold">{avg ? fmt(avg) : tr("0 so'm")}</p>
           </div>
         </div>
         {!data.length ? (
-          <p className="text-muted-foreground text-sm py-8 text-center">Ma'lumot mavjud emas</p>
+          <p className="text-muted-foreground text-sm py-8 text-center">{tr("Ma'lumot mavjud emas")}</p>
         ) : (
           <ResponsiveContainer width="100%" height={300}>
             <BarChart data={data} margin={{ top: 5, right: 5, left: -15, bottom: 5 }}>
@@ -263,7 +264,7 @@ function MonthlyChart({ data, year, onPrev, onNext }: {
               <Tooltip content={<CustomTooltip />} />
               {avg > 0 && (
                 <ReferenceLine y={avg} stroke="#f59e0b" strokeDasharray="5 5" strokeOpacity={0.7} label={{
-                  value: "O'rtacha",
+                  value: tr("O'rtacha"),
                   position: "right",
                   fill: "hsl(var(--muted-foreground))",
                   fontSize: 10,
@@ -348,9 +349,9 @@ export default function OwnerReports() {
 
   const statusChartData = useMemo(
     () => [
-      { name: "To'langan", value: data?.paidCount || 0, color: STATUS_COLORS.paid },
-      { name: "Kutilmoqda", value: data?.pendingCount || 0, color: STATUS_COLORS.pending },
-      { name: "Muvaffaqiyatsiz", value: data?.failedCount || 0, color: STATUS_COLORS.failed },
+      { name: tr("To'langan"), value: data?.paidCount || 0, color: STATUS_COLORS.paid },
+      { name: tr("Kutilmoqda"), value: data?.pendingCount || 0, color: STATUS_COLORS.pending },
+      { name: tr("Muvaffaqiyatsiz"), value: data?.failedCount || 0, color: STATUS_COLORS.failed },
     ].filter((s) => s.value > 0),
     [data],
   );
@@ -371,7 +372,7 @@ export default function OwnerReports() {
       <div className="flex items-center justify-center h-64">
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          <p className="text-muted-foreground text-sm">Yuklanmoqda...</p>
+          <p className="text-muted-foreground text-sm">{tr("Yuklanmoqda...")}</p>
         </div>
       </div>
     );
@@ -381,19 +382,19 @@ export default function OwnerReports() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Analitik hisobot</h1>
-          <p className="text-muted-foreground mt-1 text-sm">Platforma daromadlari bo'yicha tahlil</p>
+          <h1 className="text-2xl font-bold text-foreground">{tr("Analitik hisobot")}</h1>
+          <p className="text-muted-foreground mt-1 text-sm">{tr("Platforma daromadlari bo'yicha tahlil")}</p>
         </div>
       </div>
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         {[
-          { label: "Umumiy daromad", value: <Money value={data?.totalRevenue || 0} size={1.125} />, color: "text-green-400" },
-          { label: "Jami to'lovlar", value: `${data?.totalPayments || 0} ta`, color: "text-foreground" },
-          { label: "To'langan", value: `${data?.paidCount || 0} ta`, color: "text-foreground" },
-          { label: "Kutilmoqda", value: `${data?.pendingCount || 0} ta`, color: "text-yellow-400" },
-          { label: "Muvaffaqiyatsiz", value: `${data?.failedCount || 0} ta`, color: "text-red-400" },
+          { label: tr("Umumiy daromad"), value: <Money value={data?.totalRevenue || 0} size={1.125} />, color: "text-green-400" },
+          { label: tr("Jami to'lovlar"), value: tr("{0} ta", data?.totalPayments || 0), color: "text-foreground" },
+          { label: tr("To'langan"), value: tr("{0} ta", data?.paidCount || 0), color: "text-foreground" },
+          { label: tr("Kutilmoqda"), value: tr("{0} ta", data?.pendingCount || 0), color: "text-yellow-400" },
+          { label: tr("Muvaffaqiyatsiz"), value: tr("{0} ta", data?.failedCount || 0), color: "text-red-400" },
         ].map((item, i) => (
           <Card key={i} className="bg-card border-border">
             <CardHeader className="pb-1">
@@ -430,12 +431,12 @@ export default function OwnerReports() {
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <div className="flex items-center gap-2">
               <TrendingUp className="h-4 w-4 text-muted-foreground shrink-0" />
-              <CardTitle className="text-foreground text-sm">Daromad trendi</CardTitle>
+              <CardTitle className="text-foreground text-sm">{tr("Daromad trendi")}</CardTitle>
             </div>
           </CardHeader>
           <CardContent>
             {!monthlyData.length ? (
-              <p className="text-muted-foreground text-sm py-8 text-center">Ma'lumot mavjud emas</p>
+              <p className="text-muted-foreground text-sm py-8 text-center">{tr("Ma'lumot mavjud emas")}</p>
             ) : (
               <ResponsiveContainer width="100%" height={280}>
                 <LineChart data={monthlyData} margin={{ top: 5, right: 5, left: -15, bottom: 5 }}>
@@ -473,12 +474,12 @@ export default function OwnerReports() {
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <div className="flex items-center gap-2">
               <CreditCard className="h-4 w-4 text-muted-foreground shrink-0" />
-              <CardTitle className="text-foreground text-sm">To'lov holati</CardTitle>
+              <CardTitle className="text-foreground text-sm">{tr("To'lov holati")}</CardTitle>
             </div>
           </CardHeader>
           <CardContent>
             {!statusChartData.length ? (
-              <p className="text-muted-foreground text-sm py-8 text-center">Ma'lumot mavjud emas</p>
+              <p className="text-muted-foreground text-sm py-8 text-center">{tr("Ma'lumot mavjud emas")}</p>
             ) : (
               <ResponsiveContainer width="100%" height={280}>
                 <PieChart>
@@ -511,12 +512,12 @@ export default function OwnerReports() {
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <div className="flex items-center gap-2">
               <Building2 className="h-4 w-4 text-muted-foreground shrink-0" />
-              <CardTitle className="text-foreground text-sm">Korxonalar bo'yicha daromad</CardTitle>
+              <CardTitle className="text-foreground text-sm">{tr("Korxonalar bo'yicha daromad")}</CardTitle>
             </div>
           </CardHeader>
           <CardContent>
             {!venueChartData.length ? (
-              <p className="text-muted-foreground text-sm py-8 text-center">Ma'lumot mavjud emas</p>
+              <p className="text-muted-foreground text-sm py-8 text-center">{tr("Ma'lumot mavjud emas")}</p>
             ) : (
               <ResponsiveContainer width="100%" height={300}>
                 <PieChart>
@@ -542,12 +543,12 @@ export default function OwnerReports() {
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <div className="flex items-center gap-2">
               <Package className="h-4 w-4 text-muted-foreground shrink-0" />
-              <CardTitle className="text-foreground text-sm">Tarif rejalari bo'yicha daromad</CardTitle>
+              <CardTitle className="text-foreground text-sm">{tr("Tarif rejalari bo'yicha daromad")}</CardTitle>
             </div>
           </CardHeader>
           <CardContent>
             {!tariffChartData.length ? (
-              <p className="text-muted-foreground text-sm py-8 text-center">Ma'lumot mavjud emas</p>
+              <p className="text-muted-foreground text-sm py-8 text-center">{tr("Ma'lumot mavjud emas")}</p>
             ) : (
               <ResponsiveContainer width="100%" height={300}>
                 <PieChart>
@@ -577,7 +578,7 @@ export default function OwnerReports() {
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <div className="flex items-center gap-2">
                 <DollarSign className="h-4 w-4 text-muted-foreground shrink-0" />
-                <CardTitle className="text-foreground text-sm">Yillar bo'yicha daromad</CardTitle>
+                <CardTitle className="text-foreground text-sm">{tr("Yillar bo'yicha daromad")}</CardTitle>
               </div>
             </CardHeader>
             <CardContent>
@@ -608,7 +609,7 @@ export default function OwnerReports() {
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <div className="flex items-center gap-2">
                 <Building2 className="h-4 w-4 text-muted-foreground shrink-0" />
-                <CardTitle className="text-foreground text-sm">Korxonalar reytingi</CardTitle>
+                <CardTitle className="text-foreground text-sm">{tr("Korxonalar reytingi")}</CardTitle>
               </div>
             </CardHeader>
             <CardContent>

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { BatchesDialog } from "./batches-dialog";
+import { tr, trv } from "@/lib/i18n";
 
 const fmt = formatMoney;
 
@@ -112,7 +113,7 @@ export default function RetailInventory() {
   return (
     <div className="space-y-4 p-4 md:p-6">
       <h1 className="text-2xl font-bold flex items-center gap-2">
-        <Warehouse className="h-6 w-6" /> Omborxona
+        <Warehouse className="h-6 w-6" />{" "}{tr("Omborxona")}
       </h1>
 
       {/* Stats */}
@@ -123,7 +124,7 @@ export default function RetailInventory() {
               <Package className="h-5 w-5 text-primary" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-xs text-muted-foreground">Jami mahsulotlar</p>
+              <p className="text-xs text-muted-foreground">{tr("Jami mahsulotlar")}</p>
               <Money value={stats.totalItems} unit="" />
             </div>
           </CardContent>
@@ -134,7 +135,7 @@ export default function RetailInventory() {
               <Layers className="h-5 w-5 text-purple-500" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-xs text-muted-foreground">Kategoriyalar</p>
+              <p className="text-xs text-muted-foreground">{tr("Kategoriyalar")}</p>
               <p className="text-xl font-bold">{stats.categoryCount}</p>
             </div>
           </CardContent>
@@ -145,7 +146,7 @@ export default function RetailInventory() {
               <DollarSign className="h-5 w-5 text-green-500" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-xs text-muted-foreground">Umumiy qiymat</p>
+              <p className="text-xs text-muted-foreground">{tr("Umumiy qiymat")}</p>
               <Money value={stats.totalValue} />
             </div>
           </CardContent>
@@ -156,7 +157,7 @@ export default function RetailInventory() {
               <AlertTriangle className="h-5 w-5 text-amber-500" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-xs text-muted-foreground">Kam / tugagan</p>
+              <p className="text-xs text-muted-foreground">{tr("Kam / tugagan")}</p>
               <p className="text-xl font-bold text-amber-500">
                 {stats.lowStock.length + stats.outOfStock.length}
               </p>
@@ -173,10 +174,10 @@ export default function RetailInventory() {
               <CardContent className="py-3 flex items-center gap-2">
                 <AlertTriangle className="h-4 w-4 text-red-500" />
                 <span className="text-sm font-medium text-red-500">
-                  {stats.expired.length} ta mahsulotning yaroqlilik muddati o'tgan!
+                  {tr("{0} ta mahsulotning yaroqlilik muddati o'tgan!", stats.expired.length)}
                 </span>
                 <Button size="sm" variant="ghost" className="ml-auto text-red-500 h-7"
-                  onClick={() => { setFilter("expired"); resetPage(); }}>Ko'rish</Button>
+                  onClick={() => { setFilter("expired"); resetPage(); }}>{tr("Ko'rish")}</Button>
               </CardContent>
             </Card>
           )}
@@ -185,10 +186,10 @@ export default function RetailInventory() {
               <CardContent className="py-3 flex items-center gap-2">
                 <Clock className="h-4 w-4 text-yellow-600" />
                 <span className="text-sm font-medium text-yellow-600">
-                  {stats.expiringSoon.length} ta mahsulotning muddati 7 kun ichida tugaydi
+                  {tr("{0} ta mahsulotning muddati 7 kun ichida tugaydi", stats.expiringSoon.length)}
                 </span>
                 <Button size="sm" variant="ghost" className="ml-auto text-yellow-600 h-7"
-                  onClick={() => { setFilter("expiring"); resetPage(); }}>Ko'rish</Button>
+                  onClick={() => { setFilter("expiring"); resetPage(); }}>{tr("Ko'rish")}</Button>
               </CardContent>
             </Card>
           )}
@@ -197,10 +198,10 @@ export default function RetailInventory() {
               <CardContent className="py-3 flex items-center gap-2">
                 <AlertTriangle className="h-4 w-4 text-red-500" />
                 <span className="text-sm font-medium text-red-500">
-                  {stats.outOfStock.length} ta mahsulot tugagan (stock = 0)
+                  {tr("{0} ta mahsulot tugagan (stock = 0)", stats.outOfStock.length)}
                 </span>
                 <Button size="sm" variant="ghost" className="ml-auto text-red-500 h-7"
-                  onClick={() => { setFilter("low"); resetPage(); }}>Ko'rish</Button>
+                  onClick={() => { setFilter("low"); resetPage(); }}>{tr("Ko'rish")}</Button>
               </CardContent>
             </Card>
           )}
@@ -209,10 +210,10 @@ export default function RetailInventory() {
               <CardContent className="py-3 flex items-center gap-2">
                 <AlertTriangle className="h-4 w-4 text-amber-500" />
                 <span className="text-sm font-medium text-amber-500">
-                  {stats.lowStock.length} ta mahsulot kam qolgan ({LOW_STOCK_LIMIT} va undan kam)
+                  {tr("{0} ta mahsulot kam qolgan ({1} va undan kam)", stats.lowStock.length, LOW_STOCK_LIMIT)}
                 </span>
                 <Button size="sm" variant="ghost" className="ml-auto text-amber-500 h-7"
-                  onClick={() => { setFilter("low"); resetPage(); }}>Ko'rish</Button>
+                  onClick={() => { setFilter("low"); resetPage(); }}>{tr("Ko'rish")}</Button>
               </CardContent>
             </Card>
           )}
@@ -223,10 +224,10 @@ export default function RetailInventory() {
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="flex gap-1.5">
           {([
-            { key: "all" as const, label: "Barchasi", count: products.length },
-            { key: "low" as const, label: "Kam / tugagan", count: stats.lowStock.length + stats.outOfStock.length },
-            { key: "expiring" as const, label: "Muddati yaqin", count: stats.expiringSoon.length },
-            { key: "expired" as const, label: "Muddati o'tgan", count: stats.expired.length },
+            { key: "all" as const, label: tr("Barchasi"), count: products.length },
+            { key: "low" as const, label: tr("Kam / tugagan"), count: stats.lowStock.length + stats.outOfStock.length },
+            { key: "expiring" as const, label: tr("Muddati yaqin"), count: stats.expiringSoon.length },
+            { key: "expired" as const, label: tr("Muddati o'tgan"), count: stats.expired.length },
           ]).map(f => (
             <Button key={f.key} size="sm" variant={filter === f.key ? "default" : "outline"}
               onClick={() => { setFilter(f.key); resetPage(); }}
@@ -238,7 +239,7 @@ export default function RetailInventory() {
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Nomi, kategoriya yoki barcode..."
+            placeholder={tr("Nomi, kategoriya yoki barcode...")}
             value={search}
             onChange={e => { setSearch(e.target.value); resetPage(); }}
             className="pl-10"
@@ -249,8 +250,8 @@ export default function RetailInventory() {
           onChange={e => { setCatFilter(e.target.value); resetPage(); }}
           className="h-9 rounded-md border border-input bg-input px-3 text-sm min-w-[180px]"
         >
-          <option value="">Barcha kategoriyalar</option>
-          {usedCategories.map(c => <option key={c} value={c}>{c}</option>)}
+          <option value="">{tr("Barcha kategoriyalar")}</option>
+          {usedCategories.map(c => <option key={c} value={c}>{trv(c)}</option>)}
         </select>
       </div>
 
@@ -261,14 +262,14 @@ export default function RetailInventory() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b bg-muted/50">
-                  <th className="text-left p-3 font-medium">Nomi</th>
-                  <th className="text-left p-3 font-medium">Kategoriya</th>
-                  <th className="text-right p-3 font-medium">Qadoq</th>
-                  <th className="text-right p-3 font-medium">Birlik miqdori</th>
-                  <th className="text-left p-3 font-medium">Muddat</th>
-                  <th className="text-right p-3 font-medium">Partiyalar</th>
-                  <th className="text-right p-3 font-medium">Qiymati</th>
-                  <th className="text-right p-3 font-medium">Holat</th>
+                  <th className="text-left p-3 font-medium">{tr("Nomi")}</th>
+                  <th className="text-left p-3 font-medium">{tr("Kategoriya")}</th>
+                  <th className="text-right p-3 font-medium">{tr("Qadoq")}</th>
+                  <th className="text-right p-3 font-medium">{tr("Birlik miqdori")}</th>
+                  <th className="text-left p-3 font-medium">{tr("Muddat")}</th>
+                  <th className="text-right p-3 font-medium">{tr("Partiyalar")}</th>
+                  <th className="text-right p-3 font-medium">{tr("Qiymati")}</th>
+                  <th className="text-right p-3 font-medium">{tr("Holat")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -287,7 +288,7 @@ export default function RetailInventory() {
                         {p.barcode && <div className="text-xs text-muted-foreground">{p.barcode}</div>}
                       </td>
                       <td className="p-3">
-                        <Badge variant="outline" className="text-xs">{p.category}</Badge>
+                        <Badge variant="outline" className="text-xs">{trv(p.category)}</Badge>
                       </td>
                       <td className={`p-3 text-right font-bold ${isOut ? "text-red-500" : isLow ? "text-amber-500" : ""}`}>
                         {stockText(p)}
@@ -296,11 +297,11 @@ export default function RetailInventory() {
                         {packs ? (
                           <div>
                             <span className="font-bold">{formatNumber(unitQty)}</span>
-                            <span className="text-xs text-muted-foreground ml-1">{p.unit}</span>
-                            <div className="text-[10px] text-muted-foreground">1 {p.packUnit} = {formatNumber(p.packSize)} {p.unit}</div>
+                            <span className="text-xs text-muted-foreground ml-1">{trv(p.unit)}</span>
+                            <div className="text-[10px] text-muted-foreground">1 {trv(p.packUnit)} = {formatNumber(p.packSize)} {trv(p.unit)}</div>
                           </div>
                         ) : (
-                          <span className="font-medium">{formatNumber(unitQty)} <span className="text-xs text-muted-foreground">{p.unit}{p.isScale ? " ⚖" : ""}</span></span>
+                          <span className="font-medium">{formatNumber(unitQty)} <span className="text-xs text-muted-foreground">{trv(p.unit)}{p.isScale ? " ⚖" : ""}</span></span>
                         )}
                       </td>
                       <td className="p-3">
@@ -312,33 +313,33 @@ export default function RetailInventory() {
                       </td>
                       <td className="p-3 text-right">
                         <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setBatchesOf(p)}>
-                          <Layers className="mr-1 h-3.5 w-3.5" /> {p.batchCount} ta
+                          <Layers className="mr-1 h-3.5 w-3.5" />{" "}{tr("{0} ta", p.batchCount)}
                         </Button>
                       </td>
                       <td className="p-3 text-right font-medium">
                         {fmt(value)}
-                        {p.stockCost != null && <div className="text-xs font-normal text-muted-foreground">tan narxda {fmt(p.stockCostExact ?? p.stockCost)}</div>}
+                        {p.stockCost != null && <div className="text-xs font-normal text-muted-foreground">{tr("tan narxda {0}", fmt(p.stockCostExact ?? p.stockCost))}</div>}
                       </td>
                       <td className="p-3 text-right">
-                        {isOut && <Badge variant="destructive" className="text-[10px]">Tugagan</Badge>}
-                        {isLow && <Badge className="text-[10px] bg-primary">Kam</Badge>}
-                        {expiry === "expired" && <Badge variant="destructive" className="text-[10px] ml-1">Muddati o'tgan</Badge>}
-                        {expiry === "expiring" && <Badge className="text-[10px] bg-yellow-500 ml-1">Yaqin</Badge>}
-                        {!isOut && !isLow && expiry !== "expired" && <Badge variant="outline" className="text-[10px] text-green-600 border-green-600">Yetarli</Badge>}
+                        {isOut && <Badge variant="destructive" className="text-[10px]">{tr("Tugagan")}</Badge>}
+                        {isLow && <Badge className="text-[10px] bg-primary">{tr("Kam")}</Badge>}
+                        {expiry === "expired" && <Badge variant="destructive" className="text-[10px] ml-1">{tr("Muddati o'tgan")}</Badge>}
+                        {expiry === "expiring" && <Badge className="text-[10px] bg-yellow-500 ml-1">{tr("Yaqin")}</Badge>}
+                        {!isOut && !isLow && expiry !== "expired" && <Badge variant="outline" className="text-[10px] text-green-600 border-green-600">{tr("Yetarli")}</Badge>}
                       </td>
                     </tr>
                   );
                 })}
                 {filtered.length === 0 && (
-                  <tr><td colSpan={8} className="p-8 text-center text-muted-foreground">Mahsulot topilmadi</td></tr>
+                  <tr><td colSpan={8} className="p-8 text-center text-muted-foreground">{tr("Mahsulot topilmadi")}</td></tr>
                 )}
               </tbody>
               {filtered.length > 0 && (
                 <tfoot>
                   <tr className="border-t-2 bg-muted/30">
-                    <td className="p-3 font-bold" colSpan={6}>Jami ombor qiymati:</td>
+                    <td className="p-3 font-bold" colSpan={6}>{tr("Jami ombor qiymati:")}</td>
                     <td className="p-3 text-right font-bold text-lg">{fmt(exactSum(filtered.map(p => [p.stock ?? 0, p.price])))}
-                      <div className="text-xs font-normal text-muted-foreground">tan narxda {fmt(exactSum(filtered.map(p => p.stockCostExact ?? p.stockCost ?? 0)))}</div>
+                      <div className="text-xs font-normal text-muted-foreground">{tr("tan narxda")}{" "}{fmt(exactSum(filtered.map(p => p.stockCostExact ?? p.stockCost ?? 0)))}</div>
                     </td>
                     <td></td>
                   </tr>

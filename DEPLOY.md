@@ -34,75 +34,30 @@ cd restocrm
 ## 3. Muhit sozlamalari
 
 ```bash
-cat > backend/.env << 'EOF'
+cat > backend/.env << EOF
 DATABASE_URL=postgresql+psycopg://restouser:restopass@db:5432/restocrm
 JWT_SECRET=$(openssl rand -hex 32)
+OWNER_PASSWORD=$(openssl rand -hex 8)
 JWT_ALG=HS256
 JWT_EXPIRES_MINUTES=10080
 CORS_ORIGINS=https://resca.uz
 EOF
+chmod 600 backend/.env
 ```
 
-## 4. PostgreSQL va backendni ishga tushirish
+Fayl bor bo'lsa, bu buyruqni qayta bajarmang: kalit almashsa, hamma qaytadan kirishi kerak bo'ladi.
+`JWT_SECRET` tasodifiy belgilar bo'lishi kerak, `$(openssl ...)` matnining o'zi emas.
+`OWNER_PASSWORD` faqat bo'sh bazada, birinchi ishga tushishda egasi akkauntini ochish uchun ishlatiladi.
+
+## 4. Ishga tushirish
+
+Avval 8-bo'limdagi firewall buyruqlarini bajaring (80 va 443 ochiq bo'lmasa SSL olinmaydi), keyin:
 
 ```bash
-docker compose up -d db
-sleep 5
-docker compose up -d backend
-docker compose logs -f backend
+bash deploy/deploy.sh
 ```
 
-Kutib turing, `Backend ishga tushdi` degan yozuv chiqishi kerak. Chiqish uchun `Ctrl+C`.
-
-## 5. Frontendni ishga tushirish
-
-```bash
-docker compose up -d frontend
-docker compose ps
-```
-
-Barcha containerlar `Up` holatida bo'lishi kerak.
-
-## 6. Nginx sozlash
-
-```bash
-sudo tee /etc/nginx/sites-available/resca.uz << 'NGINX'
-server {
-    listen 80;
-    server_name resca.uz;
-
-    location /api {
-        proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 120s;
-        proxy_send_timeout 120s;
-    }
-
-    location / {
-        proxy_pass http://127.0.0.1:3000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-NGINX
-
-sudo ln -s /etc/nginx/sites-available/resca.uz /etc/nginx/sites-enabled/
-sudo rm -f /etc/nginx/sites-enabled/default
-sudo nginx -t
-sudo systemctl reload nginx
-```
-
-## 7. SSL sertifikat
-
-```bash
-sudo certbot --nginx -d resca.uz -d www.resca.uz
-sudo certbot renew --dry-run
-```
+Skript konteynerlarni quradi, SSL sertifikat oladi, nginx ni `deploy/nginx-resca.uz.conf` bilan sozlaydi va saytni tekshiradi.
 
 ## 8. Firewall
 
@@ -118,19 +73,17 @@ sudo ufw enable
 ```bash
 cd /opt/restocrm
 git pull
-docker compose down
-docker compose build --no-cache
-docker compose up -d
+bash deploy/deploy.sh
 ```
 
 ## 10. Backup
 
 ```bash
-docker compose exec db pg_dump -U restouser restocrm > /opt/restocrm/dump-$(date +%Y%m%d).sql
+docker compose -f docker-compose.prod.yml exec db pg_dump -U restouser restocrm > /opt/restocrm/dump-$(date +%Y%m%d).sql
 
 # Cron
 crontab -e
-# 0 3 * * * docker compose -f /opt/restocrm/docker-compose.yml exec -T db pg_dump -U restouser restocrm > /opt/restocrm/dump-$(date +\%Y\%m\%d).sql
+# 0 3 * * * docker compose -f /opt/restocrm/docker-compose.prod.yml exec -T db pg_dump -U restouser restocrm > /opt/restocrm/dump-$(date +\%Y\%m\%d).sql
 ```
 
 ## 11. Xizmatlar
@@ -139,20 +92,20 @@ crontab -e
 |-----------|----------------------------------|
 | Frontend  | https://resca.uz                 |
 | Backend   | https://resca.uz/api/docs        |
-| PostgreSQL| localhost:5432 (ichki tarmoq)    |
+| PostgreSQL| faqat ichki tarmoq (`db:5432`)   |
 
 ## 12. Muammolar
 
 **Backend ishga tushmayapti:**
 ```bash
-docker compose logs backend
-docker compose logs db
+docker compose -f docker-compose.prod.yml logs backend
+docker compose -f docker-compose.prod.yml logs db
 ```
 
 **Frontend backendga ulana olmayapti:**
 ```bash
 sudo nginx -t
-curl http://127.0.0.1:8000/api/public/venues
+curl http://127.0.0.1:8001/api/healthz
 ```
 
 **Port band:**

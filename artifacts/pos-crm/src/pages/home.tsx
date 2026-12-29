@@ -1,718 +1,223 @@
-import { useLocation } from "wouter";
-import { useAuth } from "@/hooks/use-auth";
+import { useEffect, useRef, useState } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import Lenis from "lenis";
+import "lenis/dist/lenis.css";
+import { ArrowRight, Bike, ChefHat, MoveHorizontal, ShoppingBag, Wallet } from "lucide-react";
+import dashboardDark from "@/assets/landing/dashboard-dark.webp";
+import dashboardLight from "@/assets/landing/dashboard-light.webp";
+import phoneRise from "@/assets/landing/phone-rise.webp";
+import phoneSpin from "@/assets/landing/phone-spin.webp";
+import "@/components/landing/landing.css";
+import { PhoneCarousel } from "@/components/landing/phone-carousel";
+import { PHONE, PHONE_TEXT, PublicFooter, PublicHeader, useEnter, WRAP } from "@/components/landing/public-shell";
+import { ReceiptSolutions } from "@/components/landing/receipt";
+import { ScreenCompare } from "@/components/landing/screen-compare";
+import { SpriteCanvas, type Sprite, type SpriteHandle } from "@/components/landing/sprite";
 import { useThemeColors } from "@/hooks/use-theme-colors";
-import { ThemeToggle } from "@/components/theme-toggle";
-import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { tr } from "@/lib/i18n";
 
-function CheckIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className || "w-4 h-4"} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
-    </svg>
-  );
-}
+gsap.registerPlugin(ScrollTrigger);
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 30 },
-  visible: (i: number) => ({ opacity: 1, y: 0, transition: { delay: i * 0.1, duration: 0.5, ease: "easeOut" } }),
-};
+const SPIN: Sprite = { src: phoneSpin, frames: 48, columns: 8, width: 224, height: 456 };
+const RISE: Sprite = { src: phoneRise, frames: 28, columns: 14, width: 80, height: 240 };
 
-const allFeatures = [
-  { icon: "📊", title: "Real vaqtda tahlillar", desc: "Savdo dinamikasi va foyda haqida soniyali hisobotlar oling.", color: "hsl(var(--primary))" },
-  { icon: "☁️", title: "Bulutli kassa", desc: "Savdo va to'lov ma'lumotlarini serverda saqlang. Ishlash uchun internet aloqasi kerak.", color: "hsl(var(--primary))" },
-  { icon: "📱", title: "Mobil boshqaruv", desc: "Istalgan joydan turib do'koningizni telefon orqali boshqaring.", color: "hsl(var(--primary))" },
-  { icon: "📦", title: "Ombor va inventarizatsiya", desc: "Mahsulotlar qoldiqini avtomatik nazorat qiling va kamayganda xabar oling.", color: "hsl(var(--primary))" },
-  { icon: "👥", title: "Mijozlar sadoqati", desc: "Keshbeklar, promokodlar va sovg'a voucherlari bilan mijozlarni ushlab qoling.", color: "hsl(var(--primary))" },
-  { icon: "👤", title: "Xodimlar va rollar", desc: "Kassir, menejer kabi rollarni boshqaring va ularning harakatlarini kuzating.", color: "hsl(var(--primary))" },
+const STEPS = [
+  { icon: ShoppingBag, title: tr("Mijoz buyurtma beradi"), text: tr("Telegram bot, havola yoki stoldagi QR kod orqali. Ilova o'rnatish shart emas."), status: tr("Yangi") },
+  { icon: Wallet, title: tr("Kassir qabul qiladi"), text: tr("Buyurtma kassada va telefonda bir vaqtda chiqadi. Mahsulot ombordan shu zahoti ayiriladi."), status: tr("Qabul qilindi") },
+  { icon: ChefHat, title: tr("Oshxona tayyorlaydi"), text: tr("Oshpaz o'z ekranida navbatni ko'radi va tayyor bo'lganini belgilaydi."), status: tr("Tayyor") },
+  { icon: Bike, title: tr("Kuryer topshiradi"), text: tr("Manzil xaritada, mijoz raqami bir bosishda. Olingan pul darrov tushumga yoziladi."), status: tr("Topshirildi") },
+];
+const FEATURES = [
+  [tr("Sof foyda, taxmin emas"), tr("Har sotuvda tannarx yozib qolinadi. Daromaddan tannarx, xarajat va isrof ayirilib, haqiqiy foyda ko'rinadi.")],
+  [tr("Ombor o'zi hisoblanadi"), tr("Har savdodan keyin qoldiq kamayadi, kam qolgan mahsulot haqida xabar keladi.")],
+  [tr("Qarz daftari yo'qolmaydi"), tr("Kim qancha qarz olgani va qachon qaytargani mijoz nomida turadi.")],
+  [tr("Partiya va muddat"), tr("Yaroqlilik muddati yaqinlashgan mahsulotni oldindan ko'rasiz.")],
+  [tr("AI tahlil va prognoz"), tr("Savdo tarixi asosida keyingi kunlar prognozi va nima buyurtma qilish haqida maslahat.")],
+  [tr("Har lavozimga o'z ruxsati"), tr("Kassir, afitsiant, oshpaz, kuryer va ombor mudiri faqat o'ziga tegishli bo'limlarni ko'radi.")],
 ];
 
-const horecaSolutions = [
-  "POS Terminal — buyurtma va to'lov",
-  "Menyu va kategoriya boshqaruvi",
-  "Zal xaritasi va stol holati",
-  "Ofitsiant va oshpaz paneli",
-  "Qarz daftar va mijozlar bazasi",
-  "Kunlik / oylik hisobotlar",
-  "Telegram bot orqali buyurtma",
-];
-
-const retailSolutions = [
-  "Barcode skanerlash — tezkor sotuv",
-  "Ombor nazorati va minimum stock",
-  "Ta'minotchilar va buyurtmalar",
-  "Narx tarixi va taqqoslash",
-  "Kassa POS — naqd / karta / qarz",
-  "Sotuv va foyda hisobotlari",
-  "Partiya kuzatuvi va muddat nazorati",
-];
-
-const testimonials = [
-  { text: "resca.uz bilan restoranimiz savdolari 40% ga oshdi. POS terminal juda tez va qulay ishlaydi.", name: "Aziz Karimov", role: "Restoran egasi, Toshkent", stars: 5 },
-  { text: "Do'konimizdagi barcha mahsulotlarni barcode bilan boshqaryapmiz. Ombor hisobi aniq bo'ldi.", name: "Dilshod Rahimov", role: "Supermarket egasi, Samarqand", stars: 5 },
-  { text: "Qarz daftar funksiyasi juda zo'r — endi hech qanday daftar yoki qog'oz kerak emas.", name: "Nodira Umarova", role: "Kafe egasi, Buxoro", stars: 5 },
-];
-
-type SolutionTab = "horeca" | "retail";
+// Sahifa shu yerda yangilandimi (F5): unda manzildagi #bo'lim emas, odam turgan joy ochiladi
+const loadedAs = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+let reloaded = loadedAs?.type === "reload" && new URL(loadedAs.name).pathname === "/";
+const PLACE = "resca_home_scroll";
 
 export default function Home() {
   useThemeColors();
-  useEffect(() => { document.title = "resca.uz — Restoran, Kafe va Supermarket uchun CRM va POS tizimi"; }, []);
-  const [, setLocation] = useLocation();
-  const { isAuthenticated, user } = useAuth();
-  const [activeTab, setActiveTab] = useState<SolutionTab>("horeca");
-  const [currentTestimonial, setCurrentTestimonial] = useState(0);
+  const { isAuthenticated, enter, setLocation } = useEnter();
+  const root = useRef<HTMLDivElement>(null), lenis = useRef<Lenis | null>(null);
+  const spin = useRef<SpriteHandle>({ frame: SPIN.frames - 1, draw: () => {} }), rise = useRef<SpriteHandle>({ frame: RISE.frames - 1, draw: () => {} });
+  const drag = useRef<{ x: number; frame: number } | null>(null);
+  const [step, setStep] = useState(0);
+
+  const toSection = (id: string) => {
+    const target = id ? document.getElementById(id) : document.body;
+    if (target) lenis.current ? lenis.current.scrollTo(target, { offset: id ? -72 : 0 }) : target.scrollIntoView();
+  };
+  const start = () => (isAuthenticated ? enter() : setLocation("/contact")); // hisobni jamoa ochib beradi
 
   useEffect(() => {
-    const timer = setInterval(() => setCurrentTestimonial((p) => (p + 1) % testimonials.length), 5000);
-    return () => clearInterval(timer);
+    document.title = tr("resca.uz — Restoran, Kafe va Supermarket uchun CRM va POS tizimi");
+    const section = reloaded ? "" : location.hash.slice(1);
+    window.scrollTo(0, reloaded ? Number(sessionStorage.getItem(PLACE)) : 0);
+    reloaded = false;
+    if (location.hash) history.replaceState(history.state, "", location.pathname + location.search);
+    const remember = () => sessionStorage.setItem(PLACE, String(window.scrollY));
+    window.addEventListener("pagehide", remember);
+    const media = gsap.matchMedia(root);
+    // Kompyuterida harakatni kamaytirgan odamga sahifa tinch ko'rinadi
+    media.add("(prefers-reduced-motion: no-preference)", () => {
+      const smooth = lenis.current = new Lenis();
+      smooth.on("scroll", ScrollTrigger.update);
+      const tick = (time: number) => smooth.raf(time * 1000);
+      gsap.ticker.add(tick);
+      gsap.ticker.lagSmoothing(0);
+
+      spin.current.frame = 0;
+      const drawSpin = () => spin.current.draw();
+      gsap.timeline({ defaults: { ease: "power3.out" } })
+        .from("[data-word]", { yPercent: 110, duration: 0.8, stagger: 0.06 })
+        .from("[data-intro]", { opacity: 0, y: 24, duration: 0.7, stagger: 0.1 }, 0.35)
+        .from("[data-screen]", { opacity: 0, rotateY: -38, x: 120, duration: 1.3 }, 0.1)
+        .from("[data-spin]", { opacity: 0, y: 160, duration: 1.1 }, 0.35)
+        .to(spin.current, { frame: SPIN.frames - 1, duration: 1.9, ease: "power2.out", onUpdate: drawSpin }, 0.35);
+
+      const hero = { trigger: "[data-hero]", start: "top top", end: "bottom top", scrub: 0.6 };
+      gsap.to("[data-screen-scroll]", { rotateY: 14, rotateX: -6, y: 60, ease: "none", scrollTrigger: hero });
+      gsap.to("[data-spin-scroll]", { y: -90, ease: "none", scrollTrigger: hero });
+      ScrollTrigger.create({ ...hero, onUpdate: self => { if (self.progress > 0.01) { spin.current.frame = (SPIN.frames - 1) * (1 - self.progress); drawSpin(); } } });
+
+      gsap.from("[data-compare-wrap]", { scale: 0.86, y: 80, ease: "none", scrollTrigger: { trigger: "[data-compare-wrap]", start: "top bottom", end: "top 25%", scrub: 0.6 } });
+      gsap.from("[data-line-fill]", { scaleY: 0, ease: "none", scrollTrigger: { trigger: "[data-steps]", start: "top 60%", end: "bottom 60%", scrub: 0.4 } });
+      gsap.utils.toArray<HTMLElement>("[data-reveal]").forEach(el => gsap.from(el, { opacity: 0, y: 44, duration: 0.8, ease: "power3.out", scrollTrigger: { trigger: el, start: "top 88%" } }));
+
+      rise.current.frame = 0;
+      gsap.to(rise.current, { frame: RISE.frames - 1, duration: 2, ease: "power1.out", onUpdate: () => rise.current.draw(), scrollTrigger: { trigger: "[data-rise]", start: "top 80%" } });
+      return () => { gsap.ticker.remove(tick); smooth.destroy(); lenis.current = null; };
+    });
+    const steps = gsap.utils.toArray<HTMLElement>("[data-step]", root.current).map((el, i) =>
+      ScrollTrigger.create({ trigger: el, start: "top 60%", end: "bottom 60%", onToggle: self => { if (self.isActive) setStep(i); } }));
+    // Rasmlar va shrift yuklangach o'lchamlar qayta hisoblanadi; boshqa sahifadan /#features bilan kelinsa shu yerga tushadi
+    let gone = false;
+    const loaded = document.readyState === "complete" ? null : new Promise(done => window.addEventListener("load", done, { once: true }));
+    Promise.all([document.fonts.ready, loaded]).then(() => {
+      if (gone) return;
+      ScrollTrigger.refresh();
+      if (section) requestAnimationFrame(() => requestAnimationFrame(() => { if (!gone) toSection(section); })); // GSAP o'lchab bo'lgach
+    });
+    return () => { gone = true; window.removeEventListener("pagehide", remember); steps.forEach(s => s.kill()); media.revert(); };
   }, []);
 
-  const handleGoToDashboard = () => {
-    const role = user?.role;
-    if (role === "owner") setLocation("/owner/dashboard");
-    else if (role === "admin") setLocation("/admin/dashboard");
-    else if (role === "shop_admin") setLocation("/retail/dashboard");
-    else if (role === "waiter") setLocation("/waiter/tables");
-    else setLocation("/login");
-  };
+  const now = STEPS[step];
 
   return (
-    <div className="min-h-screen bg-background text-foreground overflow-x-hidden">
-      {/* ─── Navbar ─── */}
-      <header className="sticky top-0 z-50 border-b border-border/50 bg-zinc-100/90 dark:bg-zinc-900/95 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <button onClick={() => setLocation("/")} className="flex items-center gap-2.5 hover:opacity-80 transition-opacity">
-            <img src="/logo.svg" alt="resca.uz" className="w-10 h-10" />
-            <span className="font-bold text-xl tracking-tight">resca.uz</span>
-          </button>
-          <nav className="hidden md:flex items-center gap-1">
-            <button onClick={() => setLocation("/")} className="px-4 py-2 text-[18px] font-medium text-foreground transition-colors rounded-lg">Bosh sahifa</button>
-            <a href="#solutions" className="px-4 py-2 text-[18px] font-medium text-muted-foreground hover:text-foreground transition-colors rounded-lg">Yechimlar</a>
-            <a href="#features" className="px-4 py-2 text-[18px] font-medium text-muted-foreground hover:text-foreground transition-colors rounded-lg">Imkoniyatlar</a>
-            <button onClick={() => setLocation("/pricing")} className="px-4 py-2 text-[18px] font-medium text-muted-foreground hover:text-foreground transition-colors rounded-lg">Tariflar</button>
-            <button onClick={() => setLocation("/contact")} className="px-4 py-2 text-[18px] font-medium text-muted-foreground hover:text-foreground transition-colors rounded-lg">Aloqa</button>
-          </nav>
-          <nav className="flex items-center gap-2">
-            <button
-              onClick={isAuthenticated ? handleGoToDashboard : () => setLocation("/login")}
-              className="px-5 py-2.5 text-[18px] font-semibold bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl transition-all"
-            >
-              {isAuthenticated ? "Boshqaruv paneli" : "Kirish"}
-            </button>
-            <ThemeToggle className="text-muted-foreground" />
-          </nav>
-        </div>
-      </header>
+    <div ref={root} className="landing min-h-screen overflow-x-clip bg-background text-foreground">
+      <PublicHeader onSection={toSection} />
 
-      {/* ─── Hero ─── */}
-      <section className="relative overflow-hidden py-20 sm:py-28 lg:py-32">
-        <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute top-0 left-1/4 w-[600px] h-[500px] bg-primary/8 rounded-full blur-[100px]" />
-          <div className="absolute top-20 right-1/4 w-[500px] h-[400px] bg-primary/5 rounded-full blur-[100px]" />
-        </div>
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 text-center">
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
-            <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary text-xs font-semibold tracking-wide uppercase mb-8">
-              Biznesingizni avtomatlashtiring
-            </span>
-          </motion.div>
-
-          <motion.h1
-            initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.1 }}
-            className="text-4xl sm:text-5xl lg:text-[3.5rem] font-bold tracking-tight leading-[1.15] mb-6"
-          >
-            Restoran va do'konlarni
-            <br />
-            avtomatlashtirish —{" "}
-            <span className="text-primary">
-              resca bilan
-            </span>
-          </motion.h1>
-
-          <motion.p
-            initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.2 }}
-            className="text-lg sm:text-xl text-muted-foreground max-w-3xl mx-auto mb-10 leading-relaxed"
-          >
-            Restoran va market uchun kassa, savdo va ombor hisobi bitta POS dasturida.
-            Mahsulot qoldig'i, inventarizatsiya, mijozlar va xodimlarni boshqaring.
-          </motion.p>
-
-          <motion.div
-            initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.3 }}
-            className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-20"
-          >
-            <button
-              onClick={isAuthenticated ? handleGoToDashboard : () => setLocation("/login")}
-              className="w-full sm:w-auto px-8 py-4 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-xl transition-all text-base shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/30 flex items-center justify-center gap-2"
-            >
-              Bepul boshlash
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
-            </button>
-            <a
-              href="#solutions"
-              className="w-full sm:w-auto px-8 py-4 bg-card hover:bg-muted border border-border text-foreground font-semibold rounded-xl transition-colors text-base text-center"
-            >
-              Demo ko'rish
-            </a>
-          </motion.div>
-
-          {/* AI Features Showcase */}
-          <motion.div
-            initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.5 }}
-            className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 max-w-5xl mx-auto"
-          >
-            {/* AI Savdo Tahlili */}
-            <div className="bg-card border border-border rounded-2xl p-5 text-left shadow-lg group hover:-translate-y-1 transition-all duration-300">
-              <div className="flex items-center gap-2 mb-3">
-                <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center">
-                  <svg className="w-5 h-5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
-                </div>
-                <span className="text-xs bg-primary/10 text-primary px-2.5 py-1 rounded-full font-semibold">AI Tahlil</span>
+      <main>
+        <section data-hero className="relative">
+          <div className={`${WRAP} grid items-center gap-4 pb-20 pt-12 lg:min-h-[calc(100svh-72px)] lg:grid-cols-[1fr_1.15fr] lg:gap-6 lg:py-10`}>
+            <div className="relative z-10">
+              <h1 className="mb-6 text-[2.6rem] font-extrabold leading-[1.05] sm:text-6xl xl:text-7xl">
+                {tr("Savdo, ombor va buyurtmalar bir joyda").split(" ").map((word, i) => <span key={i}><span className="inline-block overflow-hidden pb-[0.12em] align-bottom"><span data-word className="inline-block">{word}</span></span>{" "}</span>)}
+              </h1>
+              <p data-intro className="mb-9 max-w-xl text-lg leading-relaxed text-muted-foreground sm:text-xl">{tr("Restoran, kafe va do'konlar uchun kassa, ombor, hodimlar va hisobotlar. Kompyuterda ham, telefonda ham.")}</p>
+              <div data-intro className="flex flex-col gap-3 sm:flex-row">
+                <button onClick={start} className="flex items-center justify-center gap-2 rounded-xl bg-primary px-8 py-4 font-semibold text-primary-foreground hover:bg-primary/90">{tr("Bepul boshlash")}<ArrowRight className="h-5 w-5" /></button>
+                <button onClick={() => toSection("screens")} className="rounded-xl border border-border bg-card px-8 py-4 font-semibold hover:border-primary">{tr("Ekranlarni ko'rish")}</button>
               </div>
-              <h3 className="font-bold text-sm mb-2">Savdo va ombor tahlili</h3>
-              <p className="text-xs text-muted-foreground leading-relaxed mb-3">AI yordamida savdo dinamikasi, mahsulot aylanmasi va ombor samaradorligini chuqur tahlil qiling.</p>
-              <div className="flex items-center gap-2 text-[10px] text-primary font-medium">
-                <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-                Real vaqtda ishlaydi
+              <p data-intro className="mt-5 text-sm text-muted-foreground">{tr("10 kun bepul. Karta ma'lumotlari so'ralmaydi.")}</p>
+            </div>
+            <div className="landing-scene relative h-[380px] sm:h-[520px] lg:h-[600px]">
+              <div data-screen-scroll className="absolute left-[12%] top-1/2 w-[135%] -translate-y-1/2 lg:left-[16%] lg:w-[125%]">
+                <div data-screen style={{ transform: "rotateY(-16deg) rotateX(5deg)" }}>
+                  <img src={dashboardLight} width={1280} height={637} alt={tr("Boshqaruv ekrani: savdo, foyda va qarz")} className="w-full rounded-xl border border-border shadow-2xl dark:hidden" />
+                  <img src={dashboardDark} width={1280} height={637} alt={tr("Boshqaruv ekrani: savdo, foyda va qarz")} className="hidden w-full rounded-xl border border-border shadow-2xl dark:block" />
+                </div>
+              </div>
+              <div data-spin-scroll className="absolute bottom-0 left-0 z-10 h-[80%] sm:left-[2%]">
+                <div data-spin className="h-full cursor-grab touch-pan-y active:cursor-grabbing"
+                  onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); gsap.killTweensOf(spin.current); drag.current = { x: e.clientX, frame: spin.current.frame }; }}
+                  onPointerMove={e => { if (!drag.current) return; spin.current.frame = Math.max(0, Math.min(SPIN.frames - 1, drag.current.frame + (e.clientX - drag.current.x) / 5)); spin.current.draw(); }}
+                  onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
+                  <SpriteCanvas sprite={SPIN} handle={spin} label={tr("Resca POS mobil ilovasi telefonda")} className="h-full w-auto drop-shadow-2xl" />
+                </div>
+                <p data-intro className="pointer-events-none absolute -bottom-8 left-1/2 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground"><MoveHorizontal className="h-4 w-4" />{tr("Telefonni aylantirib ko'ring")}</p>
               </div>
             </div>
-
-            {/* ML Bashoratlar */}
-            <div className="bg-card border border-border rounded-2xl p-5 text-left shadow-lg group hover:-translate-y-1 transition-all duration-300">
-              <div className="flex items-center gap-2 mb-3">
-                <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center">
-                  <svg className="w-5 h-5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
-                </div>
-                <span className="text-xs bg-primary/10 text-primary px-2.5 py-1 rounded-full font-semibold">ML Prognoz</span>
-              </div>
-              <h3 className="font-bold text-sm mb-2">Savdo prognozlari</h3>
-              <p className="text-xs text-muted-foreground leading-relaxed mb-3">Machine Learning algoritmlari orqali kelgusi hafta va oylik savdo hajmini, talab va taklifni oldindan bashorat qiling.</p>
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[10px]">
-                  <span className="text-muted-foreground">Kelgusi hafta prognozi</span>
-                  <span className="font-bold text-primary">+18%</span>
-                </div>
-                <div className="w-full h-1.5 rounded-full bg-muted overflow-hidden">
-                  <div className="h-full w-[72%] rounded-full bg-primary" />
-                </div>
-              </div>
-            </div>
-
-            {/* AI Hisobotlar */}
-            <div className="bg-card border border-border rounded-2xl p-5 text-left shadow-lg group hover:-translate-y-1 transition-all duration-300">
-              <div className="flex items-center gap-2 mb-3">
-                <div className="w-9 h-9 rounded-xl bg-blue-500/10 flex items-center justify-center">
-                  <svg className="w-5 h-5 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-                </div>
-                <span className="text-xs bg-blue-500/10 text-blue-500 px-2.5 py-1 rounded-full font-semibold">Smart Hisobot</span>
-              </div>
-              <h3 className="font-bold text-sm mb-2">AI hisobotlar</h3>
-              <p className="text-xs text-muted-foreground leading-relaxed mb-3">Sun'iy intellekt avtomatik ravishda sotuv, foyda, xarajat va trend hisobotlarini tayyorlab beradi.</p>
-              <div className="flex gap-2">
-                {["Kunlik", "Haftalik", "Oylik"].map((t) => (
-                  <span key={t} className="text-[10px] px-2 py-1 rounded-md bg-blue-500/8 text-blue-500 font-medium">{t}</span>
-                ))}
-              </div>
-            </div>
-
-            {/* Talab-Taklif Prognozi */}
-            <div className="bg-card border border-border rounded-2xl p-5 text-left shadow-lg group hover:-translate-y-1 transition-all duration-300">
-              <div className="flex items-center gap-2 mb-3">
-                <div className="w-9 h-9 rounded-xl bg-purple-500/10 flex items-center justify-center">
-                  <svg className="w-5 h-5 text-purple-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
-                </div>
-                <span className="text-xs bg-purple-500/10 text-purple-500 px-2.5 py-1 rounded-full font-semibold">Prognoz</span>
-              </div>
-              <h3 className="font-bold text-sm mb-2">Talab va taklif prognozi</h3>
-              <p className="text-xs text-muted-foreground leading-relaxed mb-3">Qaysi mahsulotga talab oshishi yoki pasayishini AI oldindan aniqlaydi. Ortiqcha zaxira va deficit oldini olinadi.</p>
-              <div className="flex items-center gap-2 text-[10px]">
-                <span className="px-2 py-1 rounded-md bg-green-500/10 text-green-500 font-medium">Talab yuqori</span>
-                <span className="px-2 py-1 rounded-md bg-red-500/10 text-red-500 font-medium">Zaxira kam</span>
-              </div>
-            </div>
-
-            {/* Ombor AI */}
-            <div className="bg-card border border-border rounded-2xl p-5 text-left shadow-lg group hover:-translate-y-1 transition-all duration-300">
-              <div className="flex items-center gap-2 mb-3">
-                <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center">
-                  <svg className="w-5 h-5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
-                </div>
-                <span className="text-xs bg-primary/10 text-primary px-2.5 py-1 rounded-full font-semibold">Ombor AI</span>
-              </div>
-              <h3 className="font-bold text-sm mb-2">Ombor aqlli boshqaruvi</h3>
-              <p className="text-xs text-muted-foreground leading-relaxed mb-3">Qolmagan mahsulotlar avtomatik aniqlanadi, buyurtma takliflari beriladi va minimum stock darajasi AI tomonidan optimallashtiriladi.</p>
-              <div className="flex items-center gap-2 text-[10px] text-primary font-medium">
-                <span className="w-1.5 h-1.5 rounded-full bg-primary" />
-                Avtomatik ogohlantirish
-              </div>
-            </div>
-
-            {/* Retseptlar AI */}
-            <div className="bg-card border border-border rounded-2xl p-5 text-left shadow-lg group hover:-translate-y-1 transition-all duration-300">
-              <div className="flex items-center gap-2 mb-3">
-                <div className="w-9 h-9 rounded-xl bg-green-500/10 flex items-center justify-center">
-                  <svg className="w-5 h-5 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" /></svg>
-                </div>
-                <span className="text-xs bg-green-500/10 text-green-500 px-2.5 py-1 rounded-full font-semibold">Retsept AI</span>
-              </div>
-              <h3 className="font-bold text-sm mb-2">Mahsulot retseptlari</h3>
-              <p className="text-xs text-muted-foreground leading-relaxed mb-3">Ombordagi mavjud ingredientlar asosida AI tayyorlanishi mumkin bo'lgan taomlar retseptini taklif qiladi.</p>
-              <div className="flex items-center gap-2 text-[10px]">
-                <span className="px-2 py-1 rounded-md bg-green-500/8 text-green-500 font-medium">Mavjud: 24 retsept</span>
-              </div>
-            </div>
-          </motion.div>
-        </div>
-      </section>
-
-      {/* ─── Solutions with Tabs ─── */}
-      <section id="solutions" className="py-20 sm:py-28">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} custom={0} variants={fadeUp} className="text-center mb-14">
-            <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary text-xs font-semibold tracking-wide uppercase mb-6">
-              Yechimlar
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-bold mb-4">
-              Har qanday biznes uchun mos yechim
-            </h2>
-            <p className="text-muted-foreground max-w-2xl mx-auto text-lg">
-              resca.uz turli sohalardagi biznes jarayonlarini avtomatlashtirish uchun mo'ljallangan.
-            </p>
-          </motion.div>
-
-          {/* Tabs */}
-          <div className="flex items-center justify-center gap-3 flex-wrap mb-12">
-            {[
-              { key: "horeca" as SolutionTab, label: "Restoran / Kafe", emoji: "🍽️", color: "hsl(var(--primary))" },
-              { key: "retail" as SolutionTab, label: "Market / Do'kon", emoji: "🛒", color: "hsl(var(--primary))" },
-            ].map((tab) => (
-              <button
-                key={tab.key}
-                onClick={() => setActiveTab(tab.key)}
-                className={`flex items-center gap-2.5 px-6 py-3 rounded-xl text-sm font-semibold transition-all ${
-                  activeTab === tab.key
-                    ? "text-white shadow-lg"
-                    : "bg-card border border-border text-muted-foreground hover:text-foreground"
-                }`}
-                style={activeTab === tab.key ? { background: tab.color, boxShadow: `0 8px 24px hsl(var(--primary) / 0.2)` } : undefined}
-              >
-                <span>{tab.emoji}</span>
-                {tab.label}
-              </button>
-            ))}
           </div>
+        </section>
 
-          {/* Tab Content */}
-          <div className="grid lg:grid-cols-2 gap-10 items-center">
-            <motion.div key={activeTab} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.4 }}>
-              <h3 className="text-2xl sm:text-3xl font-bold mb-4">
-                {activeTab === "horeca" ? "Restoran va kafe uchun to'liq yechim" : "Supermarket va do'kon uchun kassa tizimi"}
-              </h3>
-              <p className="text-muted-foreground mb-6 leading-relaxed">
-                {activeTab === "horeca"
-                  ? "POS terminal, menyu boshqaruvi, stollar xaritasi, ofitsiant paneli, qarz daftar va hisobotlar — restoran biznesini to'liq avtomatlashtiring."
-                  : "Barcode skanerlash, ombor nazorati, ta'minotchi boshqaruvi, narx tarixi va kassa POS — do'kon biznesini zamonaviy tarzda boshqaring."
-                }
-              </p>
-              <div className="space-y-3 mb-8">
-                {(activeTab === "horeca" ? horecaSolutions : retailSolutions).map((item) => (
-                  <div key={item} className="flex items-center gap-3 text-sm">
-                    <div className="w-5 h-5 rounded-full flex items-center justify-center shrink-0" style={{ background: "hsl(var(--primary) / 0.12)" }}>
-                      <CheckIcon className="w-3 h-3 text-primary" />
-                    </div>
-                    <span className="text-foreground">{item}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="flex gap-3">
-                <button
-                  onClick={() => setLocation("/login")}
-                  className="px-6 py-3 rounded-xl text-sm font-semibold text-white transition-all"
-                  style={{ background: "hsl(var(--primary))" }}
-                >
-                  Bepul boshlash
-                </button>
-                <button
-                  onClick={() => setLocation("/pricing")}
-                  className="px-6 py-3 rounded-xl text-sm font-semibold bg-card border border-border text-foreground hover:bg-muted transition-colors"
-                >
-                  Tariflarni ko'rish
-                </button>
-              </div>
-            </motion.div>
-
-            {/* POS Demo */}
-            <motion.div key={`demo-${activeTab}`} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.4 }}>
-              {activeTab === "horeca" ? (
-                <div className="bg-card border border-border rounded-3xl p-6 shadow-xl">
-                  <div className="flex items-center justify-between pb-4 border-b border-border mb-4">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-sm">🍽️</div>
-                      <span className="font-bold text-sm">Buyurtma #48 — 3-stol</span>
-                    </div>
-                    <span className="text-xs bg-green-600/15 text-green-500 px-3 py-1 rounded-full font-medium">Faol</span>
-                  </div>
-                  {[
-                    { name: "Lag'mon (katta)", qty: 2, price: "28 000" },
-                    { name: "Manti (8 dona)", qty: 1, price: "24 000" },
-                    { name: "Choy (qora)", qty: 2, price: "6 000" },
-                    { name: "Non", qty: 3, price: "6 000" },
-                    { name: "Pepsi 0.5L", qty: 2, price: "10 000" },
-                  ].map((item) => (
-                    <div key={item.name} className="flex items-center justify-between text-sm py-2.5 border-b border-border/30 last:border-0">
-                      <span className="text-muted-foreground">{item.name} x{item.qty}</span>
-                      <span className="font-medium">{item.price} so'm</span>
-                    </div>
-                  ))}
-                  <div className="flex items-center justify-between font-bold mt-4 pt-4 border-t border-border text-lg">
-                    <span>Jami</span>
-                    <span className="text-primary">74 000 so'm</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3 mt-4">
-                    <button className="py-3 rounded-xl bg-green-600/10 text-green-500 text-center text-sm font-semibold border border-green-500/20">Naqd to'lov</button>
-                    <button className="py-3 rounded-xl bg-orange-600/10 text-orange-500 text-center text-sm font-semibold border border-orange-500/20">Qarzga yozish</button>
-                  </div>
-                </div>
-              ) : (
-                <div className="bg-card border border-border rounded-3xl p-6 shadow-xl">
-                  <div className="flex items-center justify-between pb-4 border-b border-border mb-4">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center text-sm">🛒</div>
-                      <span className="font-bold text-sm">Kassa #1 — Sotuv</span>
-                    </div>
-                    <span className="text-xs bg-primary/15 text-primary px-3 py-1 rounded-full font-medium flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-                      Skanerlash
-                    </span>
-                  </div>
-                  {[
-                    { name: "Coca-Cola 1.5L", code: "4890008100234", price: "12 000" },
-                    { name: "Oltin non", code: "4780012300567", price: "5 000" },
-                    { name: "Tuxum (10 dona)", code: "4780098700891", price: "17 000" },
-                    { name: "Sut 1L (Lactel)", code: "4820005120032", price: "14 000" },
-                    { name: "Shakar 1kg", code: "4780034500123", price: "9 000" },
-                  ].map((item) => (
-                    <div key={item.name} className="flex items-center justify-between text-sm py-2.5 border-b border-border/30 last:border-0">
-                      <div>
-                        <div className="text-foreground">{item.name}</div>
-                        <div className="text-[10px] text-muted-foreground font-mono">{item.code}</div>
-                      </div>
-                      <span className="font-medium">{item.price} so'm</span>
-                    </div>
-                  ))}
-                  <div className="flex items-center justify-between font-bold mt-4 pt-4 border-t border-border text-lg">
-                    <span>Jami (5 dona)</span>
-                    <span className="text-primary">57 000 so'm</span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 mt-4">
-                    <button className="py-3 rounded-xl bg-green-600/10 text-green-500 text-center text-xs font-semibold border border-green-500/20">Naqd</button>
-                    <button className="py-3 rounded-xl bg-blue-600/10 text-blue-500 text-center text-xs font-semibold border border-blue-500/20">Karta</button>
-                    <button className="py-3 rounded-xl bg-orange-600/10 text-orange-500 text-center text-xs font-semibold border border-orange-500/20">Qarzga</button>
-                  </div>
-                </div>
-              )}
-            </motion.div>
+        <section id="screens" className="py-20 sm:py-28">
+          <div className={WRAP}>
+            <h2 data-reveal className="mb-10 max-w-3xl text-3xl font-extrabold leading-tight sm:text-5xl">{tr("Kassada tez soting, foydani darrov ko'ring")}</h2>
+            <div data-compare-wrap><ScreenCompare /></div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* ─── Features ─── */}
-      <section id="features" className="py-20 sm:py-24 bg-muted/30 border-y border-border/50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} custom={0} variants={fadeUp} className="text-center mb-14">
-            <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/10 text-primary text-xs font-semibold tracking-wide uppercase mb-6">
-              Imkoniyatlar
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-bold mb-4">
-              Biznesingizni o'stirish uchun kerakli barcha vositalar
-            </h2>
-            <p className="text-muted-foreground max-w-2xl mx-auto text-lg">
-              Har bir detal tadbirkorlar ehtiyojidan kelib chiqib ishlab chiqilgan.
-            </p>
-          </motion.div>
-
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {allFeatures.map((f, i) => (
-              <motion.div
-                key={f.title}
-                initial="hidden" whileInView="visible" viewport={{ once: true }} custom={i + 1} variants={fadeUp}
-                className="group p-7 rounded-2xl bg-card border border-border hover:border-opacity-50 transition-all duration-300 hover:-translate-y-1 hover:shadow-lg"
-              >
-                <div
-                  className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl mb-4 transition-transform group-hover:scale-110"
-                  style={{ background: `hsl(var(--primary) / 0.1)` }}
-                >
-                  {f.icon}
-                </div>
-                <h3 className="font-bold text-base mb-2">{f.title}</h3>
-                <p className="text-sm text-muted-foreground leading-relaxed">{f.desc}</p>
-              </motion.div>
-            ))}
+        <section id="app" className="border-y border-border/60 bg-card py-20 sm:py-28">
+          <div className={WRAP}>
+            <h2 data-reveal className="mb-8 max-w-3xl text-3xl font-extrabold leading-tight sm:text-5xl">{tr("Butun jamoa uchun bitta mobil ilova")}</h2>
+            <PhoneCarousel />
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* ─── Business Types ─── */}
-      <section id="verticals" className="py-20 sm:py-24">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} custom={0} variants={fadeUp} className="text-center mb-14">
-            <h2 className="text-3xl sm:text-4xl font-bold mb-4">
-              Turli yo'nalishdagi <span className="text-primary">bizneslarga</span> mos keladi
-            </h2>
-            <p className="text-muted-foreground max-w-2xl mx-auto text-lg">
-              Restoran, kafe, supermarket va boshqa ko'plab yo'nalishlar uchun moslashtirilgan yechimlar.
-            </p>
-          </motion.div>
-
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {[
-              { emoji: "🍽️", title: "Restoran & Kafe", desc: "POS terminal, menyu, stollar xaritasi va buyurtma boshqaruvi", color: "hsl(var(--primary))", bg: "from-primary/10 to-primary/5" },
-              { emoji: "🛒", title: "Market & Do'kon", desc: "Barcode skanerlash, ombor nazorati va kassa tizimi", color: "hsl(var(--primary))", bg: "from-primary/10 to-primary/5" },
-              { emoji: "🍕", title: "Fastfood", desc: "Tezkor buyurtma, yetkazib berish va paketli savdo", color: "hsl(var(--primary))", bg: "from-primary/10 to-primary/5" },
-              { emoji: "📦", title: "Ulgurji savdo", desc: "Partiyaviy sotuv, ta'minotchilar bilan hisob-kitob va narx boshqaruvi", color: "hsl(var(--primary))", bg: "from-primary/10 to-primary/5" },
-            ].map((item, i) => (
-              <motion.div
-                key={item.title}
-                initial="hidden" whileInView="visible" viewport={{ once: true }} custom={i + 1} variants={fadeUp}
-                className={`group relative rounded-3xl border border-border bg-gradient-to-b ${item.bg} p-7 text-center transition-all duration-300 hover:-translate-y-2 hover:shadow-xl cursor-default overflow-hidden`}
-              >
-                <div className="text-5xl mb-4 group-hover:scale-110 transition-transform">{item.emoji}</div>
-                <h3 className="font-bold text-base mb-2">{item.title}</h3>
-                <p className="text-sm text-muted-foreground leading-relaxed">{item.desc}</p>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ─── Telegram Bot ─── */}
-      <section className="py-20 sm:py-24 bg-background text-foreground border-y border-border/50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <div className="grid lg:grid-cols-2 gap-12 items-center">
-            <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} custom={0} variants={fadeUp}>
-              <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-blue-500/20 text-blue-500 dark:text-blue-400 text-xs font-semibold tracking-wide uppercase mb-6">
-                Telegram Integratsiya
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-bold mb-5 text-foreground">
-                Telegram botingizdan kelgan buyurtmalar POS ichida boshqariladi
-              </h2>
-              <p className="text-muted-foreground leading-relaxed mb-8">
-                Mijoz Telegram orqali menyuni ko'radi, manzil va telefonini qoldiradi,
-                to'lov turini tanlaydi — buyurtma POS ga tushadi, operator alohida oynaga o'tmasdan boshqaradi.
-              </p>
-              <div className="space-y-3">
-                {["Mijoz Telegram orqali buyurtma beradi", "Buyurtma POS ga avtomatik tushadi", "Dastavkachi ko'radi va yetkazadi"].map((item, i) => (
-                  <div key={item} className="flex items-center gap-3">
-                    <div className="w-7 h-7 rounded-full bg-blue-500/20 text-blue-500 dark:text-blue-400 flex items-center justify-center text-xs font-bold">{i + 1}</div>
-                    <span className="text-foreground text-sm">{item}</span>
-                  </div>
-                ))}
+        <section className="py-20 sm:py-28">
+          <div className={`${WRAP} grid gap-12 lg:grid-cols-2`}>
+            <div className="lg:sticky lg:top-32 lg:self-start">
+              <h2 data-reveal className="mb-10 text-3xl font-extrabold leading-tight sm:text-5xl">{tr("Buyurtma o'zi yo'lini topadi")}</h2>
+              <div className="hidden max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl lg:block">
+                <div className="mb-4 flex items-center justify-between gap-3"><span className="text-lg font-bold">№ 6 · {tr("Yetkazib berish")}</span><span className="rounded-full bg-primary px-3.5 py-1.5 text-sm font-semibold text-primary-foreground">{now.status}</span></div>
+                <div className="flex justify-between border-t border-border pt-4 text-muted-foreground"><span>{tr("Osh")} × 2</span><span>{tr("{0} so'm", "90 000")}</span></div>
+                <div className="mt-5 flex gap-2" aria-hidden>{STEPS.map((s, i) => <span key={s.title} className={`h-1.5 flex-1 rounded-full transition-colors duration-500 ${i <= step ? "bg-primary" : "bg-border"}`} />)}</div>
               </div>
-            </motion.div>
-
-            <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} custom={2} variants={fadeUp}>
-              <div className="bg-zinc-100 dark:bg-zinc-800 rounded-3xl p-6 border border-zinc-200 dark:border-zinc-700">
-                <div className="flex items-center gap-2 mb-4">
-                  <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center">
-                    <svg className="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M11.944 0A12 12 0 1 0 24 12 12.017 12.017 0 0 0 11.944 0Zm4.96 8.284-2.085 9.818c-.157.709-.57.88-1.154.548l-3.18-2.34-1.534 1.476c-.169.17-.312.311-.64.311l.228-3.221 5.879-5.313c.256-.228-.055-.354-.397-.126L8.29 14.5l-3.099-.97c-.674-.21-.686-.674.14-.998l12.09-4.665c.562-.204 1.054.138.483 1.417Z" /></svg>
-                  </div>
-                  <div>
-                    <div className="text-foreground font-semibold text-sm">Delivery Bot</div>
-                    <div className="text-muted-foreground text-xs">Yangi buyurtma</div>
-                  </div>
-                  <span className="ml-auto text-xs bg-blue-500/20 text-blue-500 dark:text-blue-400 px-3 py-1 rounded-full">Telegram</span>
-                </div>
-                <div className="bg-background rounded-xl p-4 space-y-3">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Lag'mon x2</span>
-                    <span className="text-foreground font-medium">28 000</span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Somsa x4</span>
-                    <span className="text-foreground font-medium">16 000</span>
-                  </div>
-                  <div className="border-t border-zinc-200 dark:border-zinc-700 pt-3 flex justify-between">
-                    <span className="text-foreground font-semibold">Jami</span>
-                    <span className="text-blue-500 dark:text-blue-400 font-bold">44 000 so'm</span>
-                  </div>
-                </div>
-                <div className="mt-4 flex gap-2">
-                  <button className="flex-1 py-2.5 rounded-xl bg-green-600/10 text-green-600 dark:text-green-400 text-xs font-semibold border border-green-500/20">Qabul qilish</button>
-                  <button className="flex-1 py-2.5 rounded-xl bg-red-600/10 text-red-600 dark:text-red-400 text-xs font-semibold border border-red-500/20">Rad etish</button>
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        </div>
-      </section>
-
-      {/* ─── Testimonials ─── */}
-      <section className="py-20 sm:py-24">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} custom={0} variants={fadeUp} className="text-center mb-14">
-            <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-500/10 text-amber-500 text-xs font-semibold tracking-wide uppercase mb-6">
-              Mijozlarimiz fikri
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-bold mb-4">
-              Bizning tizimimizdan foydalanayotgan tadbirkorlar tajribasi
-            </h2>
-            <p className="text-muted-foreground max-w-2xl mx-auto">
-              Yuzlab tadbirkorlar bizning tizimimiz yordamida o'z bizneslarini yangi bosqichga olib chiqishdi.
-            </p>
-          </motion.div>
-
-          <div className="max-w-2xl mx-auto">
-            <motion.div
-              key={currentTestimonial}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5 }}
-              className="bg-card border border-border rounded-3xl p-8 sm:p-10 text-center"
-            >
-              <div className="flex items-center justify-center gap-1 mb-5">
-                {Array.from({ length: testimonials[currentTestimonial].stars }).map((_, i) => (
-                  <svg key={i} className="w-5 h-5 text-amber-400" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
-                ))}
-              </div>
-              <p className="text-base sm:text-lg text-foreground leading-relaxed mb-6 italic">
-                "{testimonials[currentTestimonial].text}"
-              </p>
-              <div className="flex items-center justify-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-sm">
-                  {testimonials[currentTestimonial].name.charAt(0)}
-                </div>
-                <div className="text-left">
-                  <div className="font-semibold text-sm">{testimonials[currentTestimonial].name}</div>
-                  <div className="text-xs text-muted-foreground">{testimonials[currentTestimonial].role}</div>
-                </div>
-              </div>
-            </motion.div>
-
-            <div className="flex items-center justify-center gap-2 mt-6">
-              {testimonials.map((_, i) => (
-                <button
-                  key={i}
-                  onClick={() => setCurrentTestimonial(i)}
-                  className={`w-2.5 h-2.5 rounded-full transition-all ${i === currentTestimonial ? "bg-primary w-6" : "bg-border hover:bg-muted-foreground/50"}`}
-                />
+            </div>
+            <ol data-steps className="relative">
+              <span aria-hidden className="absolute bottom-12 left-6 top-6 w-0.5 -translate-x-1/2 bg-border"><span data-line-fill className="block h-full w-full origin-top bg-primary" /></span>
+              {STEPS.map(({ icon: Icon, title, text }, i) => (
+                <li key={title} data-step className="relative flex gap-6 pb-14 last:pb-0 lg:pb-28 lg:last:pb-12">
+                  <span className={`z-10 flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 transition-colors duration-500 ${i <= step ? "border-primary bg-primary text-white" : "border-border bg-background text-muted-foreground"}`}><Icon className="h-5 w-5" /></span>
+                  <div className="pt-1.5"><h3 className="mb-2 text-xl font-bold sm:text-2xl">{title}</h3><p className="max-w-md leading-relaxed text-muted-foreground">{text}</p></div>
+                </li>
               ))}
+            </ol>
+          </div>
+        </section>
+
+        <section id="solutions" className="border-y border-border/60 bg-card py-20 sm:py-28"><div className={WRAP}><ReceiptSolutions onStart={start} /></div></section>
+
+        <section id="features" className="py-20 sm:py-28">
+          <div className={WRAP}>
+            <h2 data-reveal className="mb-12 max-w-3xl text-3xl font-extrabold leading-tight sm:text-5xl">{tr("Kun oxirida raqamlar joyida bo'ladi")}</h2>
+            <dl className="border-t border-border">
+              {FEATURES.map(([title, text]) => (
+                <div key={title} data-reveal className="group grid gap-2 border-b border-border py-7 md:grid-cols-2 md:gap-10">
+                  <dt className="text-xl font-bold transition-[color,transform] duration-300 group-hover:translate-x-2 group-hover:text-primary motion-reduce:transform-none sm:text-2xl">{title}</dt>
+                  <dd className="max-w-xl leading-relaxed text-muted-foreground">{text}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+
+        <section className="pb-20 sm:pb-28">
+          <div className={WRAP}>
+            <div className="relative overflow-hidden rounded-3xl bg-[#d90000] px-6 py-14 text-white sm:px-14 sm:py-20">
+              <div className="relative z-10 max-w-xl pr-20 sm:pr-0">
+                <h2 className="mb-5 text-3xl font-extrabold leading-tight sm:text-5xl">{tr("Hoziroq boshlang")}</h2>
+                <p className="mb-9 text-lg">{tr("10 kunlik bepul sinov — karta ma'lumotlari talab qilinmaydi. Restoran yoki do'kon — qaysi yo'nalish bo'lmasin.")}</p>
+                <div className="flex flex-col gap-3 sm:flex-row">
+                  <button onClick={start} className="rounded-xl bg-white px-8 py-4 font-bold text-[#c00000] hover:bg-white/90">{tr("Bepul boshlash")}</button>
+                  <a href={`tel:${PHONE}`} className="rounded-xl whitespace-nowrap border border-white/70 px-4 py-4 sm:px-8 text-center font-semibold hover:bg-white/10">{PHONE_TEXT}</a>
+                </div>
+              </div>
+              <div data-rise className="absolute bottom-0 right-4 sm:right-16 lg:right-32"><SpriteCanvas sprite={RISE} handle={rise} label={tr("Resca POS mobil ilovasi telefonda")} className="h-auto w-20 sm:w-28" /></div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </main>
 
-      {/* ─── CTA ─── */}
-      <section className="py-20 sm:py-28">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <motion.div
-            initial="hidden" whileInView="visible" viewport={{ once: true }} custom={0} variants={fadeUp}
-            className="relative rounded-3xl overflow-hidden p-10 sm:p-16 text-center bg-primary"
-          >
-            <div className="absolute inset-0 pointer-events-none opacity-20">
-              <div className="absolute top-0 right-0 w-72 h-72 rounded-full blur-3xl bg-white/30" />
-              <div className="absolute bottom-0 left-0 w-56 h-56 rounded-full blur-3xl bg-white/20" />
-            </div>
-            <div className="relative">
-              <h2 className="text-3xl sm:text-4xl font-bold mb-4 text-white">Hoziroq boshlang</h2>
-              <p className="text-white max-w-lg mx-auto mb-8 text-lg">
-                10 kunlik bepul sinov — karta ma'lumotlari talab qilinmaydi.
-                Restoran yoki do'kon — qaysi yo'nalish bo'lmasin.
-              </p>
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-                <button
-                  onClick={() => setLocation("/login")}
-                  className="w-full sm:w-auto px-8 py-4 bg-white text-primary font-bold rounded-xl transition-all text-base hover:shadow-xl shadow-lg flex items-center justify-center gap-2"
-                >
-                  Bepul boshlash
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
-                </button>
-                <a
-                  href="tel:+998999649695"
-                  className="w-full sm:w-auto px-8 py-4 bg-black/15 hover:bg-black/25 border border-white/60 text-white font-semibold rounded-xl transition-colors text-base text-center"
-                >
-                  Bog'lanish: +998 99 964 96 95
-                </a>
-              </div>
-            </div>
-          </motion.div>
-        </div>
-      </section>
-
-      {/* ─── Footer ─── */}
-      <footer className="border-t border-border/50 bg-zinc-50 dark:bg-zinc-900">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-10">
-            <div className="lg:col-span-2">
-              <div className="flex items-center gap-2.5 mb-4">
-                <img src="/logo.svg" alt="resca.uz" className="w-11 h-11" />
-                <span className="font-bold text-xl text-foreground">resca.uz</span>
-              </div>
-              <p className="text-sm text-muted-foreground leading-relaxed mb-5 max-w-sm">
-                Restoran, kafe va supermarket biznesini raqamlashtirish uchun zamonaviy CRM va POS tizimi. O'zbekiston bo'ylab 24/7 xizmat.
-              </p>
-              <div className="flex items-center gap-3">
-                <a href="https://t.me/webtexnogroup" target="_blank" rel="noopener noreferrer" className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center hover:bg-blue-500/20 transition-colors">
-                  <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M11.944 0A12 12 0 1 0 24 12 12.017 12.017 0 0 0 11.944 0Zm4.96 8.284-2.085 9.818c-.157.709-.57.88-1.154.548l-3.18-2.34-1.534 1.476c-.169.17-.312.311-.64.311l.228-3.221 5.879-5.313c.256-.228-.055-.354-.397-.126L8.29 14.5l-3.099-.97c-.674-.21-.686-.674.14-.998l12.09-4.665c.562-.204 1.054.138.483 1.417Z" /></svg>
-                </a>
-                <a href="tel:+998999649695" className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center hover:bg-primary/20 transition-colors">
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>
-                </a>
-                <a href="mailto:webtexnogroup@gmail.com" className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-500 flex items-center justify-center hover:bg-purple-500/20 transition-colors">
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
-                </a>
-              </div>
-            </div>
-
-            <div>
-              <h4 className="font-semibold text-sm mb-4 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-primary" /> Restoran & Kafe
-              </h4>
-              <ul className="space-y-2.5 text-sm text-muted-foreground">
-                {["POS Terminal", "Menyu boshqaruvi", "Zal va stollar", "Qarz daftar", "Hisobotlar"].map((item) => (
-                  <li key={item} className="hover:text-foreground transition-colors cursor-default">{item}</li>
-                ))}
-              </ul>
-            </div>
-
-            <div>
-              <h4 className="font-semibold text-sm mb-4 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-primary" /> Supermarket
-              </h4>
-              <ul className="space-y-2.5 text-sm text-muted-foreground">
-                {["Barcode skanerlash", "Ombor boshqaruvi", "Ta'minotchilar", "Narx tarixi", "Kassa POS"].map((item) => (
-                  <li key={item} className="hover:text-foreground transition-colors cursor-default">{item}</li>
-                ))}
-              </ul>
-            </div>
-
-            <div>
-              <h4 className="font-semibold text-sm mb-4">Sahifalar</h4>
-              <ul className="space-y-2.5 text-sm text-muted-foreground">
-                <li><button onClick={() => setLocation("/")} className="hover:text-foreground transition-colors">Bosh sahifa</button></li>
-                <li><button onClick={() => setLocation("/pricing")} className="hover:text-foreground transition-colors">Tariflar</button></li>
-                <li><button onClick={() => setLocation("/contact")} className="hover:text-foreground transition-colors">Aloqa</button></li>
-                <li><button onClick={() => setLocation("/login")} className="hover:text-foreground transition-colors">Tizimga kirish</button></li>
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        <div className="border-t border-border/50">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted-foreground">
-            <span>&copy; 2026 resca.uz. Barcha huquqlar himoyalangan.</span>
-            <div className="flex items-center gap-4">
-              <span>O'zbek tilida</span>
-              <span className="w-1 h-1 rounded-full bg-border" />
-              <span className="text-primary font-medium">Restoran</span>
-              <span>+</span>
-              <span className="text-primary font-medium">Do'kon</span>
-              <span className="w-1 h-1 rounded-full bg-border" />
-              <span>v3.0</span>
-            </div>
-          </div>
-        </div>
-      </footer>
+      <PublicFooter onSection={toSection} />
     </div>
   );
 }

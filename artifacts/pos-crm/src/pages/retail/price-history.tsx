@@ -11,9 +11,10 @@ import {
   TrendingUp, TrendingDown, Search, ArrowRight, Calendar, Package,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { tr, trv } from "@/lib/i18n";
 
 function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ", { maximumFractionDigits: 2 }).format(n) + " so'm";
+  return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(n) + ` ${tr("so'm")}`;
 }
 
 
@@ -56,7 +57,7 @@ export default function PriceHistory() {
     setHistoryLoading(true);
     apiFetch<PriceChange[]>(`/api/retail/price-history/${selectedProduct}`)
       .then(setHistory)
-      .catch(err => toast({ title: "Xato", description: err.message, variant: "destructive" }))
+      .catch(err => toast({ title: tr("Xato"), description: err.message, variant: "destructive" }))
       .finally(() => setHistoryLoading(false));
   }, [selectedProduct, toast, live]);
 
@@ -73,23 +74,23 @@ export default function PriceHistory() {
   return (
     <div className="p-4 space-y-4">
       <div>
-        <h1 className="text-xl font-bold">Narx Tarixi</h1>
-        <p className="text-sm text-muted-foreground">Mahsulot narxlari o'zgarishlarini kuzatish</p>
+        <h1 className="text-xl font-bold">{tr("Narx Tarixi")}</h1>
+        <p className="text-sm text-muted-foreground">{tr("Mahsulot narxlari o'zgarishlarini kuzatish")}</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Product list */}
         <Card className="lg:col-span-1">
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Mahsulotlar</CardTitle>
+            <CardTitle className="text-base">{tr("Mahsulotlar")}</CardTitle>
             <div className="relative mt-2">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input placeholder="Qidirish..." value={search} onChange={e => setSearch(e.target.value)} className="pl-10" />
+              <Input placeholder={tr("Qidirish...")} value={search} onChange={e => setSearch(e.target.value)} className="pl-10" />
             </div>
           </CardHeader>
           <CardContent className="max-h-[60vh] overflow-y-auto space-y-1 p-3">
             {filteredProducts.length === 0 ? (
-              <div className="text-sm text-muted-foreground text-center py-4">Mahsulot topilmadi</div>
+              <div className="text-sm text-muted-foreground text-center py-4">{tr("Mahsulot topilmadi")}</div>
             ) : (
               prodPag.paginated.map(p => (
                 <button
@@ -101,7 +102,7 @@ export default function PriceHistory() {
                 >
                   <div className="font-medium text-sm">{p.name}</div>
                   <div className="flex items-center justify-between mt-0.5">
-                    <span className="text-xs text-muted-foreground">{p.category}</span>
+                    <span className="text-xs text-muted-foreground">{trv(p.category)}</span>
                     <span className="text-sm font-bold">{fmt(p.price)}</span>
                   </div>
                 </button>
@@ -117,15 +118,15 @@ export default function PriceHistory() {
             <CardTitle className="text-base flex items-center gap-2">
               <Package className="h-4 w-4" />
               {selectedProduct !== "all"
-                ? `${products.find(p => p.id === Number(selectedProduct))?.name || ""} — narx tarixi`
-                : "Mahsulot tanlang"}
+                ? tr("{0} — narx tarixi", products.find(p => p.id === Number(selectedProduct))?.name || "")
+                : tr("Mahsulot tanlang")}
             </CardTitle>
           </CardHeader>
           <CardContent>
             {selectedProduct === "all" ? (
               <div className="text-center text-muted-foreground py-12">
                 <TrendingUp className="h-10 w-10 mx-auto mb-2 opacity-30" />
-                Chap tomondagi ro'yxatdan mahsulotni tanlang
+                {tr("Chap tomondagi ro'yxatdan mahsulotni tanlang")}
               </div>
             ) : historyLoading ? (
               <div className="flex items-center justify-center py-12">
@@ -133,7 +134,7 @@ export default function PriceHistory() {
               </div>
             ) : history.length === 0 ? (
               <div className="text-center text-muted-foreground py-12">
-                Bu mahsulot uchun narx o'zgarishi topilmadi
+                {tr("Bu mahsulot uchun narx o'zgarishi topilmadi")}
               </div>
             ) : (
               <>

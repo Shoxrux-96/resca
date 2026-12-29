@@ -12,6 +12,8 @@ export interface OpenOrderItem {
   unitPrice: number;
   discountPct: number;
   total: number;
+  batchNumber?: number | null;
+  itemStatus?: string;
 }
 
 export interface ActiveOrder {
@@ -24,6 +26,11 @@ export interface ActiveOrder {
   waiterId: number | null;
   waiterName: string | null;
   totalAmount: number;
+  servicePct: number;
+  /** Xizmat haqi, totalAmount ichida */
+  serviceAmount: number;
+  status: "open" | "preparing" | "ready";
+  waiterClosed: boolean;
   notes: string | null;
   source: string;
   createdAt: string;
@@ -32,7 +39,6 @@ export interface ActiveOrder {
 
 export interface WaiterUser {
   id: number;
-  username: string;
   name: string | null;
   phone: string | null;
   role: string | null;
@@ -63,15 +69,13 @@ export interface PayOpenOrderInput {
 }
 
 export interface CreateWaiterInput {
-  username: string;
   password: string;
   name?: string;
-  phone?: string;
+  phone: string;
   role?: "kassir" | "waiter" | "oshpaz" | "dastavkachi";
 }
 
 export interface UpdateWaiterInput {
-  username?: string;
   password?: string;
   name?: string;
   phone?: string;

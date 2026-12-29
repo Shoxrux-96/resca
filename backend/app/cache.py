@@ -20,7 +20,7 @@ from typing import Any
 
 from sqlalchemy import event
 
-from . import models
+from . import i18n, models
 from .db import SessionLocal
 from .settings import settings
 
@@ -166,8 +166,11 @@ class ResponseCache:
         if body is None and (same := self.running.get(key)):
             body = await asyncio.shield(same)
         if body is not None:
-            await send({"type": "http.response.start", "status": 200, "headers": [
-                (b"content-type", b"application/json"), (b"content-length", str(len(body)).encode()), (b"x-cache", b"hit")]})
+            total, _, body = body.partition(b"\n")  # birinchi qatorda ro'yxatning jami soni
+            headers = [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode()), (b"x-cache", b"hit")]
+            if total:
+                headers.append((b"x-total-count", total))
+            await send({"type": "http.response.start", "status": 200, "headers": headers})
             await send({"type": "http.response.body", "body": body})
             return
         await self._fill(key, scope, receive, send)
@@ -178,18 +181,20 @@ class ResponseCache:
         done: asyncio.Future = asyncio.get_running_loop().create_future()
         if mine:
             self.running[key] = done
-        ok, parts, size, body = False, [], 0, None
+        ok, parts, size, body, total = False, [], 0, None, b""
 
         async def watch(message) -> None:
-            nonlocal ok, size, body
+            nonlocal ok, size, body, total
             if message["type"] == "http.response.start":
-                ok = message["status"] == 200 and dict(message["headers"]).get(b"content-type", b"").startswith(b"application/json")
+                headers = dict(message["headers"])
+                total = headers.get(b"x-total-count", b"")
+                ok = message["status"] == 200 and headers.get(b"content-type", b"").startswith(b"application/json")
             elif message["type"] == "http.response.body" and ok:
                 parts.append(message.get("body", b""))
                 size += len(parts[-1])
                 ok = size <= MAX_BODY
                 if ok and not message.get("more_body"):
-                    body = b"".join(parts)
+                    body = total + b"\n" + b"".join(parts)
                     if not done.done():
                         done.set_result(body)
             await send(message)
@@ -217,7 +222,7 @@ class ResponseCache:
             header = dict(scope["headers"]).get(b"authorization", b"").decode("latin-1")
             try:
                 token = auth.decode_token(header[7:])
-                uid, venue_id = int(token["uid"]), int(token["venueId"])
+                uid, venue_id, token_version = int(token["uid"]), int(token["venueId"]), auth.token_version(token)
             except Exception:
                 return None  # javobni odatdagi tekshiruv beradi
             if found.group(1) and int(found.group(1)) != venue_id:
@@ -236,7 +241,7 @@ class ResponseCache:
             # Foydalanuvchi bazada tekshirilgan bo'lsagina: o'chirilgan hodim tokeni bilan kira olmaydi
             raw = await _async.get(f"u:{uid}:{people.decode()}")
             user = json.loads(raw) if raw else None
-            if not user or user["venueId"] != venue_id:
+            if not user or user["venueId"] != venue_id or user.get("tokenVersion", 0) != token_version:
                 return None
             who = user["role"] if user["role"] in _SHARED_ROLES else f"{user['role']}:{uid}"
-        return f"r:{venue_id}:{version.decode()}:{people.decode()}:{who}:{path}?{query}"
+        return f"r2:{venue_id}:{version.decode()}:{people.decode()}:{who}:{i18n.current()}:{path}?{query}"

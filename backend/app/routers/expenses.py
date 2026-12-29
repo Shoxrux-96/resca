@@ -1,17 +1,20 @@
 """Router: Expenses & Finance"""
 from __future__ import annotations
 
-from datetime import datetime
+import calendar
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from fastapi import Depends, HTTPException, status, Response
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
-from .. import auth, models, schemas
+from ..i18n import tr
+from .. import auth, models, schemas, stock
+from ..paging import Page
 from ..routing import APIRouter
 from ..db import get_db
-from ..helpers import exact, now_utc, require_venue_access, require_admin_or_owner, ws_broadcast
+from ..helpers import LOCAL_TZ, SOLD, exact, local_day_range, now_local, now_utc, period_start, require_venue_access, require_admin_or_owner, ws_broadcast
 
 router = APIRouter(tags=["Expenses & Finance"])
 
@@ -21,20 +24,23 @@ router = APIRouter(tags=["Expenses & Finance"])
     response_model=list[schemas.ExpenseSchema],
     tags=["finance"],
     summary="Xarajatlar ro'yxati",
-    description="Korxonadagi barcha xarajatlar: sana, kategoriya, summa, tavsif. Sana bo'yicha filtrlash: start_date, end_date.",
+    description="Korxonadagi barcha xarajatlar: sana, kategoriya, summa, tavsif. Sana bo'yicha filtrlash: dateFrom, dateTo (YYYY-MM-DD).",
 )
 async def list_expenses(
     venueId: int,
+    dateFrom: date | None = None,
+    dateTo: date | None = None,
+    page: Page = Depends(),
     db: Session = Depends(get_db),
     current_user: schemas.User = Depends(auth.get_current_user),
 ) -> list[schemas.ExpenseSchema]:
     require_venue_access(current_user, venueId)
-    expenses = db.scalars(
-        select(models.Expense)
-        .where(models.Expense.venue_id == venueId)
-        .order_by(models.Expense.date.desc())
-        .limit(500)
-    ).all()
+    q = select(models.Expense).where(models.Expense.venue_id == venueId).order_by(models.Expense.date.desc(), models.Expense.id.desc())
+    if dateFrom:
+        q = q.where(models.Expense.date >= local_day_range(dateFrom)[0])
+    if dateTo:
+        q = q.where(models.Expense.date < local_day_range(dateTo)[1])
+    expenses = page.rows(db, q)
     return [
         schemas.ExpenseSchema(
             id=e.id, venueId=e.venue_id, category=e.category,
@@ -61,7 +67,11 @@ async def create_expense(
 ) -> schemas.ExpenseSchema:
     require_venue_access(current_user, venueId)
     require_admin_or_owner(current_user)
-    expense_date = datetime.fromisoformat(payload.date) if payload.date else now_utc()
+    expense_date = payload.date or now_utc()
+    if expense_date.tzinfo is None:
+        if not (expense_date.hour or expense_date.minute):  # faqat sana yuborilgan: kun o'rtasi, boshqa kunga o'tib ketmaydi
+            expense_date = expense_date.replace(hour=12)
+        expense_date = expense_date.replace(tzinfo=LOCAL_TZ)
     e = models.Expense(
         venue_id=venueId,
         category=payload.category,
@@ -111,7 +121,7 @@ async def delete_expense(
     response_model=schemas.FinanceSummary,
     tags=["finance"],
     summary="Moliyaviy xulosa",
-    description="Korxonaning tanlangan davr uchun moliyaviy xulosasi: jami sotuv, xarajatlar, sof foyda, mahsulot tannarxi. start_date, end_date parametrlari.",
+    description="Tanlangan davr: daromad, sotilganlar tannarxi, boshqa xarajatlar, isrof va sof foyda (daromad - tannarx - xarajatlar - isrof). Omborga olingan yuk alohida ko'rsatiladi.",
 )
 async def get_finance_summary(
     venueId: int,
@@ -120,47 +130,75 @@ async def get_finance_summary(
     current_user: schemas.User = Depends(auth.get_current_user),
 ) -> schemas.FinanceSummary:
     require_venue_access(current_user, venueId)
-    now = now_utc()
-    start = None
-    if period == "day":
-        start = datetime(now.year, now.month, now.day, tzinfo=now.tzinfo)
-        label = now.strftime("%d.%m.%Y")
-    elif period == "year":
-        start = datetime(now.year, 1, 1, tzinfo=now.tzinfo)
-        label = str(now.year)
-    elif period == "all":
-        label = "Barcha vaqt"
-    else:
-        start = datetime(now.year, now.month, 1, tzinfo=now.tzinfo)
-        label = now.strftime("%m/%Y")
-
-    rev_q = select(func.coalesce(func.sum(models.Order.total_amount), 0)).where(
-        models.Order.venue_id == venueId, models.Order.status.in_(["completed", "debt"]))
-    exp_q = select(func.coalesce(func.sum(models.Expense.amount), 0)).where(
-        models.Expense.venue_id == venueId)
-    inv_q = select(models.InventoryTransaction).where(
-        models.InventoryTransaction.venue_id == venueId, models.InventoryTransaction.type == "in")
-    if start:
-        rev_q = rev_q.where(models.Order.created_at >= start)
-        exp_q = exp_q.where(models.Expense.date >= start)
-        inv_q = inv_q.where(models.InventoryTransaction.created_at >= start)
-
-    revenue = Decimal(db.scalar(rev_q) or 0)
-    manual_expenses = Decimal(db.scalar(exp_q) or 0)
-    # Mahsulot xaridlari (ombor kirimi * tan narx)
-    inv_txs = db.scalars(inv_q).all()
-    product_expenses = Decimal(0)
-    for tx in inv_txs:
-        item = db.get(models.InventoryItem, tx.item_id)
-        if item:
-            pack_size = Decimal(item.pack_size) if item.pack_size and item.pack_size > 0 else 1
-            product_expenses += Decimal(tx.quantity) * pack_size * Decimal(item.cost_price)
-    expenses = manual_expenses + product_expenses
+    start, end, label = _period(period)
+    rows = _money_rows(db, venueId, start, end)
+    total = {k: sum((amount for _, amount in rows[k]), Decimal(0)) for k in rows}
+    expenses = total["cost"] + total["other"] + total["loss"]
+    profit = total["revenue"] - expenses
     return schemas.FinanceSummary(
-        totalRevenue=float(revenue), totalExpenses=float(expenses), netProfit=float(revenue - expenses),
-        totalRevenueExact=exact(revenue), totalExpensesExact=exact(expenses), netProfitExact=exact(revenue - expenses),
-        periodLabel=label,
+        totalRevenue=float(total["revenue"]), totalExpenses=float(expenses), netProfit=float(profit),
+        totalRevenueExact=exact(total["revenue"]), totalExpensesExact=exact(expenses), netProfitExact=exact(profit),
+        costExact=exact(total["cost"]), otherExact=exact(total["other"]), lossExact=exact(total["loss"]), purchasesExact=exact(total["purchases"]),
+        missingCost=_missing_cost(db, venueId, start, end), periodLabel=label,
     )
+
+
+def _period(period: str) -> tuple[datetime | None, datetime | None, str]:
+    """Davr boshi, oxiri (kirmaydi) va nomi. "all" da chegara yo'q."""
+    now, start = now_local(), period_start(period)
+    if not start:
+        return None, None, tr("Barcha vaqt")
+    if period == "day":
+        return start, start + timedelta(days=1), now.strftime("%d.%m.%Y")
+    if period == "year":
+        return start, start.replace(year=start.year + 1), str(now.year)
+    return start, start + timedelta(days=calendar.monthrange(now.year, now.month)[1]), now.strftime("%m/%Y")
+
+
+def _between(column, start: datetime | None, end: datetime | None) -> list:
+    return [column >= start, column < end] if start and end else []
+
+
+def _money_rows(db: Session, venue_id: int, start: datetime | None, end: datetime | None) -> dict[str, list[tuple[datetime, Decimal]]]:
+    """Soatlar bo'yicha yig'ilgan pullar. Xulosa ham, diagramma ham shundan olinadi, shuning uchun bir-biriga doim mos."""
+    order, line, expense, tx = models.Order, models.OrderItem, models.Expense, models.InventoryTransaction
+    sold = [order.venue_id == venue_id, order.status.in_(SOLD), *_between(order.created_at, start, end)]
+
+    def hourly(at, amount, *where, join=None) -> list[tuple[datetime, Decimal]]:
+        hour = func.date_trunc("hour", at)
+        q = select(hour, func.sum(amount))
+        q = q.join(join, join.id == line.order_id) if join else q
+        return [(h, Decimal(v)) for h, v in db.execute(q.where(*where).group_by(hour)) if v is not None]
+
+    rows = {
+        "revenue": hourly(order.created_at, order.total_amount, *sold),
+        "cost": [],
+        # Do'konda yuk puli xarajatga ham yoziladi, lekin u sotilganda tannarx bo'lib ayiriladi
+        "other": hourly(expense.date, expense.amount, expense.venue_id == venue_id, expense.category != "Tovar xaridi", *_between(expense.date, start, end)),
+        # Isrof: qo'lda qilingan chiqim (savdo sarfi buyurtmaga bog'langan va unda summa yozilmaydi)
+        "loss": hourly(tx.created_at, tx.total_cost, tx.venue_id == venue_id, tx.type == "out", *_between(tx.created_at, start, end)),
+        # Har kirim o'z kunidagi narxda (keyin narx o'zgarsa ham o'tgan xarid o'zgarmaydi)
+        "purchases": hourly(tx.created_at, tx.total_cost, tx.venue_id == venue_id, tx.type == "in", *_between(tx.created_at, start, end)),
+    }
+    hour = func.date_trunc("hour", order.created_at)
+    now_cost: dict[int, Decimal] = {}
+    for at, product_id, cost, uncosted in db.execute(
+            select(hour, line.product_id, func.sum(line.cost_total), func.sum(line.quantity).filter(line.cost_total.is_(None)))
+            .join(order, order.id == line.order_id).where(*sold).group_by(hour, line.product_id)):
+        amount = Decimal(cost or 0)
+        if uncosted:  # tannarx muhrlanmagan eski savdo: hozirgi narxda
+            if product_id not in now_cost:
+                now_cost[product_id] = stock.unit_cost(db, venue_id, product_id)
+            amount += now_cost[product_id] * Decimal(str(uncosted))
+        rows["cost"].append((at, amount))
+    return rows
+
+
+def _missing_cost(db: Session, venue_id: int, start: datetime | None, end: datetime | None) -> list[str]:
+    order, line = models.Order, models.OrderItem
+    names = db.execute(select(line.product_id, func.max(line.product_name)).join(order, order.id == line.order_id).where(
+        order.venue_id == venue_id, order.status.in_(SOLD), line.cost_total.is_(None), *_between(order.created_at, start, end)).group_by(line.product_id)).all()
+    return sorted(name for product_id, name in names if not stock.unit_cost(db, venue_id, product_id))
 
 
 @router.get(
@@ -177,75 +215,29 @@ async def get_finance_chart(
     current_user: schemas.User = Depends(auth.get_current_user),
 ) -> list[schemas.FinanceChartPoint]:
     require_venue_access(current_user, venueId)
-    now = now_utc()
-    points: list[schemas.FinanceChartPoint] = []
-
+    start, end, _ = _period(period if period in ("day", "year") else "month")
     if period == "day":
-        # Oxirgi 24 soat — soatlik
-        for h in range(24):
-            hour_start = datetime(now.year, now.month, now.day, h, tzinfo=now.tzinfo)
-            hour_end = datetime(now.year, now.month, now.day, h, 59, 59, tzinfo=now.tzinfo)
-            rev = float(db.scalar(
-                select(func.coalesce(func.sum(models.Order.total_amount), 0))
-                .where(models.Order.venue_id == venueId, models.Order.status.in_(["completed", "debt"]),
-                       models.Order.created_at >= hour_start, models.Order.created_at <= hour_end)
-            ) or 0)
-            exp = float(db.scalar(
-                select(func.coalesce(func.sum(models.Expense.amount), 0))
-                .where(models.Expense.venue_id == venueId,
-                       models.Expense.date >= hour_start, models.Expense.date <= hour_end)
-            ) or 0)
-            points.append(schemas.FinanceChartPoint(
-                label=f"{h:02d}:00", revenue=rev, expenses=exp, profit=rev - exp,
-            ))
+        labels, slot = [f"{h:02d}:00" for h in range(24)], lambda at: at.hour
     elif period == "year":
-        # 12 oy
-        for m in range(1, 13):
-            m_start = datetime(now.year, m, 1, tzinfo=now.tzinfo)
-            if m < 12:
-                m_end = datetime(now.year, m + 1, 1, tzinfo=now.tzinfo)
-            else:
-                m_end = datetime(now.year + 1, 1, 1, tzinfo=now.tzinfo)
-            rev = float(db.scalar(
-                select(func.coalesce(func.sum(models.Order.total_amount), 0))
-                .where(models.Order.venue_id == venueId, models.Order.status.in_(["completed", "debt"]),
-                       models.Order.created_at >= m_start, models.Order.created_at < m_end)
-            ) or 0)
-            exp = float(db.scalar(
-                select(func.coalesce(func.sum(models.Expense.amount), 0))
-                .where(models.Expense.venue_id == venueId,
-                       models.Expense.date >= m_start, models.Expense.date < m_end)
-            ) or 0)
-            month_names = ["Yan", "Fev", "Mar", "Apr", "May", "Iyun", "Iyul", "Avg", "Sen", "Okt", "Noy", "Dek"]
-            points.append(schemas.FinanceChartPoint(
-                label=month_names[m - 1], revenue=rev, expenses=exp, profit=rev - exp,
-            ))
+        labels = [tr(m) for m in ("Yan", "Fev", "Mar", "Apr", "May", "Iyun", "Iyul", "Avg", "Sen", "Okt", "Noy", "Dek")]  # i18n
+        slot = lambda at: at.month - 1
     else:
-        # Oylik — kunlik
-        import calendar
-        days_in_month = calendar.monthrange(now.year, now.month)[1]
-        for d in range(1, days_in_month + 1):
-            d_start = datetime(now.year, now.month, d, tzinfo=now.tzinfo)
-            d_end = datetime(now.year, now.month, d, 23, 59, 59, tzinfo=now.tzinfo)
-            rev = float(db.scalar(
-                select(func.coalesce(func.sum(models.Order.total_amount), 0))
-                .where(models.Order.venue_id == venueId, models.Order.status.in_(["completed", "debt"]),
-                       models.Order.created_at >= d_start, models.Order.created_at <= d_end)
-            ) or 0)
-            exp = float(db.scalar(
-                select(func.coalesce(func.sum(models.Expense.amount), 0))
-                .where(models.Expense.venue_id == venueId,
-                       models.Expense.date >= d_start, models.Expense.date <= d_end)
-            ) or 0)
-            points.append(schemas.FinanceChartPoint(
-                label=str(d), revenue=rev, expenses=exp, profit=rev - exp,
-            ))
-
+        labels, slot = [str(d + 1) for d in range((end - start).days)], lambda at: at.day - 1
+    sums = {}
+    for kind, rows in _money_rows(db, venueId, start, end).items():
+        sums[kind] = [Decimal(0)] * len(labels)
+        for at, amount in rows:
+            sums[kind][slot(at.astimezone(LOCAL_TZ))] += amount
+    points = []
+    for i, label in enumerate(labels):
+        expenses = sums["cost"][i] + sums["other"][i] + sums["loss"][i]
+        points.append(schemas.FinanceChartPoint(label=label, revenue=float(sums["revenue"][i]), expenses=float(expenses), profit=float(sums["revenue"][i] - expenses),
+                                                spent=float(sums["purchases"][i] + sums["other"][i])))
     return points
 
 
 @router.get(
-    "/api/venues/{venueId}/finance/product-expenses",
+    "/api/venues/{venueId}/finance/product-expenses", response_model=schemas.ProductExpenses,
     tags=["finance"],
     summary="Mahsulot tannarxi",
     description="Har bir mahsulotning sotuv narxi, tannarxi va foydasi. Retsept asosida hisoblanadi.",
@@ -258,47 +250,22 @@ async def get_product_expenses(
 ):
     """Mahsulot xaridlari uchun sarflangan summa (ombor kirimlaridan: quantity * cost_price)."""
     require_venue_access(current_user, venueId)
-    now = now_utc()
-    if period == "all":
-        start = None
-    elif period == "day":
-        start = datetime(now.year, now.month, now.day, tzinfo=now.tzinfo)
-    elif period == "year":
-        start = datetime(now.year, 1, 1, tzinfo=now.tzinfo)
-    else:
-        start = datetime(now.year, now.month, 1, tzinfo=now.tzinfo)
+    start = period_start(period)
 
-    # Kirim tranzaksiyalari (type='in') — mahsulot bo'yicha guruhlab yig'amiz
-    query = select(
-        models.InventoryTransaction.item_id,
-        models.InventoryTransaction.item_id,
-        func.sum(models.InventoryTransaction.quantity),
-    ).where(
-        models.InventoryTransaction.venue_id == venueId,
-        models.InventoryTransaction.type == "in",
-    )
+    tx, item = models.InventoryTransaction, models.InventoryItem
+    name = func.coalesce(item.name, tx.item_name)  # o'chirilgan mahsulot nomi tranzaksiyada saqlangan
+    query = (select(name, item.unit, func.sum(tx.quantity * func.coalesce(item.pack_size, 1)), func.sum(func.coalesce(tx.total_cost, 0)))
+             .outerjoin(item, item.id == tx.item_id).where(tx.venue_id == venueId, tx.type == "in"))
     if start:
-        query = query.where(models.InventoryTransaction.created_at >= start)
-    query = query.group_by(models.InventoryTransaction.item_id)
-    rows = db.execute(query).all()
+        query = query.where(tx.created_at >= start)
     total = Decimal(0)
     details = []
-    for row in rows:
-        item_id = row[0]
-        sum_qty_pack = Decimal(row[2])  # tranzaksiyalar yig'indisi (paket birligida)
-        item = db.get(models.InventoryItem, item_id)
-        if item:
-            pack_size = Decimal(item.pack_size) if item.pack_size and item.pack_size > 0 else 1
-            qty_in_sales_units = sum_qty_pack * pack_size
-            cost = qty_in_sales_units * Decimal(item.cost_price)
-            total += cost
-            details.append({
-                "itemName": item.name,
-                "quantity": float(qty_in_sales_units),
-                "unit": item.unit,
-                "costPrice": float(item.cost_price),
-                "totalCost": float(cost),
-            })
+    for label, unit, quantity, cost in db.execute(query.group_by(tx.item_id, name, item.unit).order_by(name)):
+        total += cost
+        details.append({
+            "itemName": label, "quantity": float(quantity), "unit": unit or "",
+            "costPrice": float(cost / quantity) if quantity else 0, "totalCost": float(cost),
+        })
     return {"total": float(total), "totalExact": exact(total), "details": details}
 
 

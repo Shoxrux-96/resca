@@ -6,6 +6,7 @@ from fastapi import Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..i18n import tr
 from .. import auth, models, schemas
 from ..routing import APIRouter
 from ..db import get_db
@@ -24,6 +25,7 @@ SETTINGS_FIELD_MAP = {
     "waiterCancelOrder": "waiter_cancel_order",
     "waiterGiveDiscount": "waiter_give_discount",
     "kitchenAutoAccept": "kitchen_auto_accept",
+    "servicePercent": "service_percent",
     "inventoryLowAlert": "inventory_low_alert",
     "barcodeRequired": "barcode_required",
     "expiryTracking": "expiry_tracking",
@@ -65,7 +67,7 @@ async def update_venue_settings(
     require_venue_access(current_user, venueId)
     # Kassir o'ziga chegirma/bekor qilish huquqini yoqib olmasligi kerak
     if current_user.role not in ("owner", "admin", "shop_admin"):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Sozlamalarni faqat admin o'zgartira oladi")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, tr("Sozlamalarni faqat admin o'zgartira oladi"))
     s = get_or_create_settings(db, venueId)
     patch = payload.model_dump(exclude_none=True)
     for schema_key, val in patch.items():
@@ -102,7 +104,7 @@ def require_setting_enabled(db: Session, venue_id: int, schema_key: str) -> None
         return
     enabled = getattr(s, db_key, None)
     if enabled is False:
-        raise HTTPException(status_code=403, detail=f"Bu funksiya o'chirilgan: {schema_key}")
+        raise HTTPException(status_code=403, detail=tr("Bu amalga admin ruxsat bermagan (Sozlamalar bo'limida yoqiladi)"))
 
 
 def settings_to_schema(s: models.VenueSettings) -> schemas.VenueSettingsSchema:
@@ -116,6 +118,7 @@ def settings_to_schema(s: models.VenueSettings) -> schemas.VenueSettingsSchema:
         waiterCancelOrder=s.waiter_cancel_order,
         waiterGiveDiscount=s.waiter_give_discount,
         kitchenAutoAccept=s.kitchen_auto_accept,
+        servicePercent=float(s.service_percent),
         inventoryLowAlert=s.inventory_low_alert,
         barcodeRequired=s.barcode_required,
         expiryTracking=s.expiry_tracking,

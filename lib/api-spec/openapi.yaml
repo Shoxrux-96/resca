@@ -780,9 +780,9 @@ components:
 
     LoginInput:
       type: object
-      required: [username, password]
+      required: [phone, password]
       properties:
-        username:
+        phone:
           type: string
         password:
           type: string
@@ -798,19 +798,17 @@ components:
 
     User:
       type: object
-      required: [id, username, role]
+      required: [id, role]
       properties:
         id:
           type: integer
-        username:
-          type: string
         name:
           type: ["string", "null"]
         phone:
           type: ["string", "null"]
         role:
           type: string
-          enum: [owner, admin, kassir, waiter, oshpaz, dastavkachi]
+          enum: [owner, admin, kassir, waiter, oshpaz, dastavkachi, shop_admin, shop_kassir, warehouse_manager, warehouse_delivery, shop_worker, supplier]
         venueId:
           type: ["integer", "null"]
         venueName:
@@ -820,10 +818,8 @@ components:
 
     UserInput:
       type: object
-      required: [username, password, role]
+      required: [phone, password, role]
       properties:
-        username:
-          type: string
         password:
           type: string
         name:
@@ -832,7 +828,7 @@ components:
           type: string
         role:
           type: string
-          enum: [owner, admin, kassir, waiter, oshpaz, dastavkachi]
+          enum: [owner, admin, kassir, waiter, oshpaz, dastavkachi, shop_admin, shop_kassir, warehouse_manager, warehouse_delivery, shop_worker]
         venueId:
           type: ["integer", "null"]
 
@@ -846,7 +842,7 @@ components:
           type: string
         type:
           type: string
-          enum: [cafe, restaurant]
+          enum: [cafe, restaurant, fastfood, supermarket, grocery, minimarket]
         logoUrl:
           type: ["string", "null"]
         address:
@@ -867,6 +863,15 @@ components:
           type: ["string", "null"]
         createdAt:
           type: string
+        vertical:
+          type: string
+          enum: [horeca, retail]
+        telegramBotToken:
+          type: ["string", "null"]
+        latitude:
+          type: ["number", "null"]
+        longitude:
+          type: ["number", "null"]
 
     VenueInput:
       type: object
@@ -876,7 +881,7 @@ components:
           type: string
         type:
           type: string
-          enum: [cafe, restaurant]
+          enum: [cafe, restaurant, fastfood, supermarket, grocery, minimarket]
         logoUrl:
           type: string
         address:
@@ -891,6 +896,15 @@ components:
           type: string
         facebook:
           type: string
+        vertical:
+          type: string
+          enum: [horeca, retail]
+        telegramBotToken:
+          type: ["string", "null"]
+        latitude:
+          type: ["number", "null"]
+        longitude:
+          type: ["number", "null"]
 
     VenueUpdate:
       type: object
@@ -899,7 +913,7 @@ components:
           type: string
         type:
           type: string
-          enum: [cafe, restaurant]
+          enum: [cafe, restaurant, fastfood, supermarket, grocery, minimarket]
         logoUrl:
           type: ["string", "null"]
         address:
@@ -914,6 +928,15 @@ components:
           type: ["string", "null"]
         facebook:
           type: ["string", "null"]
+        vertical:
+          type: string
+          enum: [horeca, retail]
+        telegramBotToken:
+          type: ["string", "null"]
+        latitude:
+          type: ["number", "null"]
+        longitude:
+          type: ["number", "null"]
 
     AdminAssignInput:
       type: object
@@ -955,8 +978,15 @@ components:
           type: ["string", "null"]
         imageUrl:
           type: ["string", "null"]
+        barcode:
+          type: ["string", "null"]
+        unit:
+          type: string
+        isScale:
+          type: boolean
+          description: "Tarozida o'lchab sotiladi: miqdori kasr bo'lishi mumkin"
         stock:
-          type: ["integer", "null"]
+          type: ["number", "null"]
         isAvailable:
           type: boolean
         createdAt:

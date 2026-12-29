@@ -1,0 +1,10 @@
+.git
+.local
+.venv
+.pnpm-store
+**/node_modules
+**/__pycache__
+artifacts/mobile
+artifacts/pos-crm/dist
+*.dump
+dev.db

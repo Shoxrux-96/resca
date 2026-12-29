@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useTablePagination, TablePagination } from "@/components/table-pagination";
 import { Wallet, Receipt, User } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { tr } from "@/lib/i18n";
 
 type Payment = {
   id: number; customerId: number; customerName: string; customerPhone: string | null;
@@ -20,8 +21,8 @@ type Collections = Totals & {
 };
 
 const fmt = formatMoney;
-const collectorName = (name: string | null) => name || "Noma'lum";
-const METHODS = [["cash", "Naqd"], ["card", "Karta"], ["transfer", "O'tkazma"]] as const;
+const collectorName = (name: string | null) => name || tr("Noma'lum");
+const METHODS = [["cash", tr("Naqd")], ["card", tr("Karta")], ["transfer", tr("O'tkazma")]] as const;
 const methodLabel = (method: string) => METHODS.find(([key]) => key === method)?.[1] ?? method;
 const pad = (n: number) => String(n).padStart(2, "0");
 const fmtDate = (iso: string) => {
@@ -59,7 +60,7 @@ export default function DebtCollections({ venueId, day }: { venueId: number; day
     setError("");
     apiFetch<Collections>(`/api/venues/${venueId}/debt-payments?start=${start}&end=${end}`)
       .then(d => { if (active) setData(d); })
-      .catch(err => { if (active) setError(err.message || "Ma'lumotni yuklab bo'lmadi"); });
+      .catch(err => { if (active) setError(err.message || tr("Ma'lumotni yuklab bo'lmadi")); });
     return () => { active = false; };
   }, [venueId, day, period, live]);
 
@@ -77,8 +78,8 @@ export default function DebtCollections({ venueId, day }: { venueId: number; day
   return (
     <div className="space-y-4">
       <div className="flex gap-2">
-        <Button size="sm" variant={isDay ? "default" : "outline"} onClick={() => setPeriod("day")}>Kunlik</Button>
-        <Button size="sm" variant={isDay ? "outline" : "default"} onClick={() => setPeriod("month")}>Oylik</Button>
+        <Button size="sm" variant={isDay ? "default" : "outline"} onClick={() => setPeriod("day")}>{tr("Kunlik")}</Button>
+        <Button size="sm" variant={isDay ? "outline" : "default"} onClick={() => setPeriod("month")}>{tr("Oylik")}</Button>
       </div>
 
       {error ? (
@@ -94,7 +95,7 @@ export default function DebtCollections({ venueId, day }: { venueId: number; day
                   <Wallet className="h-5 w-5 text-green-500" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs text-muted-foreground">{isDay ? "Kunlik undirilgan qarz" : "Oylik undirilgan qarz"}</p>
+                  <p className="text-xs text-muted-foreground">{isDay ? tr("Kunlik undirilgan qarz") : tr("Oylik undirilgan qarz")}</p>
                   <Money value={data.total} />
                 </div>
               </CardContent>
@@ -105,7 +106,7 @@ export default function DebtCollections({ venueId, day }: { venueId: number; day
                   <Receipt className="h-5 w-5 text-primary" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs text-muted-foreground">To'lovlar soni</p>
+                  <p className="text-xs text-muted-foreground">{tr("To'lovlar soni")}</p>
                   <p className="text-xl font-bold">{data.count}</p>
                 </div>
               </CardContent>
@@ -113,7 +114,7 @@ export default function DebtCollections({ venueId, day }: { venueId: number; day
             <Card className="md:col-span-2 lg:col-span-1">
               <CardContent className="p-4">
                 <p className="text-xs text-muted-foreground truncate">
-                  {collector === undefined ? "Korxona bo'yicha jami" : `${collectorName(selected?.userName ?? null)} topshiradigan jami`}
+                  {collector === undefined ? tr("Korxona bo'yicha jami") : tr("{0} topshiradigan jami", collectorName(selected?.userName ?? null))}
                 </p>
                 <Money value={shown.total} />
                 <div className="mt-2 pt-2 border-t space-y-1 text-sm">
@@ -131,7 +132,7 @@ export default function DebtCollections({ venueId, day }: { venueId: number; day
           <div className="flex items-center gap-2">
             <User className="h-4 w-4 shrink-0 text-muted-foreground" />
             <select
-              aria-label="Hodimni tanlash"
+              aria-label={tr("Hodimni tanlash")}
               value={collector === undefined ? "" : String(collector)}
               onChange={e => {
                 const v = e.target.value;
@@ -140,7 +141,7 @@ export default function DebtCollections({ venueId, day }: { venueId: number; day
               }}
               className="h-9 w-full sm:w-64 rounded-md border border-input bg-input text-foreground px-2 text-sm"
             >
-              <option value="">Barcha hodimlar</option>
+              <option value="">{tr("Barcha hodimlar")}</option>
               {data.collectors.map(c => (
                 <option key={String(c.userId)} value={String(c.userId)}>{collectorName(c.userName)}</option>
               ))}
@@ -153,19 +154,19 @@ export default function DebtCollections({ venueId, day }: { venueId: number; day
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b bg-muted/50">
-                      <th className="text-left p-3 font-medium">Sana</th>
-                      <th className="text-left p-3 font-medium">Vaqti</th>
-                      <th className="text-left p-3 font-medium">Mijoz</th>
-                      <th className="text-left p-3 font-medium">Telefon</th>
-                      <th className="text-left p-3 font-medium">Kim undirgan</th>
-                      <th className="text-left p-3 font-medium">To'lov turi</th>
-                      <th className="text-right p-3 font-medium">Summa</th>
+                      <th className="text-left p-3 font-medium">{tr("Sana")}</th>
+                      <th className="text-left p-3 font-medium">{tr("Vaqti")}</th>
+                      <th className="text-left p-3 font-medium">{tr("Mijoz")}</th>
+                      <th className="text-left p-3 font-medium">{tr("Telefon")}</th>
+                      <th className="text-left p-3 font-medium">{tr("Kim undirgan")}</th>
+                      <th className="text-left p-3 font-medium">{tr("To'lov turi")}</th>
+                      <th className="text-right p-3 font-medium">{tr("Summa")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {rows.length === 0 ? (
                       <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">
-                        {isDay ? "Bu kunda qarz undirilmagan" : "Bu oyda qarz undirilmagan"}
+                        {isDay ? tr("Bu kunda qarz undirilmagan") : tr("Bu oyda qarz undirilmagan")}
                       </td></tr>
                     ) : paginated.map(p => (
                       <tr key={p.id} className="border-b hover:bg-muted/30">
@@ -182,7 +183,7 @@ export default function DebtCollections({ venueId, day }: { venueId: number; day
                   {rows.length > 0 && (
                     <tfoot>
                       <tr className="border-t-2 bg-muted/30">
-                        <td className="p-3 font-bold" colSpan={6}>Jami:</td>
+                        <td className="p-3 font-bold" colSpan={6}>{tr("Jami:")}</td>
                         <td className="p-3 text-right font-bold text-lg whitespace-nowrap">{fmt(shown.total)}</td>
                       </tr>
                     </tfoot>

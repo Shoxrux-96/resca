@@ -4,6 +4,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import (
+    inspect,
     UniqueConstraint,
     BigInteger,
     Boolean,
@@ -12,9 +13,11 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Integer,
+    LargeBinary,
     Numeric,
     String,
     Text,
+    event,
     func,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -28,19 +31,35 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    username: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column("password_hash", Text, nullable=False)
     name: Mapped[str | None] = mapped_column(Text, nullable=True)
     role: Mapped[str] = mapped_column(String, nullable=False, default="admin")  # owner|admin|kassir|waiter|oshpaz|dastavkachi|shop_admin|shop_kassir|warehouse_manager|warehouse_delivery|shop_worker|supplier
     phone: Mapped[str | None] = mapped_column("phone", Text, nullable=True)
     venue_id: Mapped[int | None] = mapped_column("venue_id", Integer, nullable=True)
     salary: Mapped[float | None] = mapped_column("salary", Float, nullable=True)
+    # Token ichida ham shu raqam bor: parol almashsa raqam oshadi va eski kirishlar ishlamay qoladi
+    token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # Hodim tanlagan til: bildirishnoma va Telegram xabarlari shu tilda boradi (uz | uz-new | ru | en)
+    language: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         "created_at",
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         server_default=func.now(),
     )
+
+
+@event.listens_for(User.password_hash, "set")
+def _end_old_sessions(user: User, _value, _old, _initiator) -> None:
+    user.token_version = (user.token_version or 0) + 1
+
+
+@event.listens_for(User, "after_update")
+def _forget_phones(_mapper, connection, user: User) -> None:
+    """Parol almashsa, eski telefonlar chiqarib yuboriladi: ularga xabar ham bormasin. Ilova qayta kirganda o'zi yoziladi."""
+    if inspect(user).attrs.password_hash.history.has_changes():
+        t = PushSubscription.__table__
+        connection.execute(t.delete().where(t.c.user_id == user.id, t.c.endpoint.startswith("fcm:")))
 
 
 class UserTelegram(Base):
@@ -140,6 +159,16 @@ class Product(Base):
         default=lambda: datetime.now(timezone.utc),
         server_default=func.now(),
     )
+
+
+class ProductImage(Base):
+    """Mahsulot rasmi. Bazada turadi: zaxira nusxaga o'zi tushadi. Manzili products.image_url da."""
+    __tablename__ = "product_images"
+
+    product_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    version: Mapped[str] = mapped_column(String, nullable=False)  # rasm almashsa manzil ham almashadi, eskisi keshda qolmaydi
+    mime: Mapped[str] = mapped_column(String, nullable=False)
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
 
 
 class Customer(Base):
@@ -242,6 +271,11 @@ class Order(Base):
     debt_amount: Mapped[float | None] = mapped_column("debt_amount", Numeric(12, 2), nullable=True)
     debt_customer_name: Mapped[str | None] = mapped_column("debt_customer_name", String, nullable=True)
     debt_customer_phone: Mapped[str | None] = mapped_column("debt_customer_phone", String, nullable=True)
+    # Vozvrat bo'lsa, asl savdo: summalari manfiy (app/returns.py)
+    return_of_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    # Zaldagi xizmat haqi: foizi buyurtma ochilganda yoziladi, summasi total_amount ichida
+    service_pct: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False, default=0, server_default="0")
+    service_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0, server_default="0")
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         "created_at",
@@ -281,6 +315,8 @@ class OrderItem(Base):
     cost_total: Mapped[float | None] = mapped_column("cost_total", Numeric(24, 7), nullable=True)
     batch_number: Mapped[int | None] = mapped_column("batch_number", Integer, nullable=True, default=None)
     item_status: Mapped[str] = mapped_column("item_status", String, nullable=False, default="draft")
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # oshxonaga ketgan vaqt
+    return_of_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)  # vozvrat: asl savdo qatori
 
     order: Mapped[Order] = relationship(back_populates="items")
 
@@ -339,13 +375,18 @@ class InventoryItem(Base):
     unit: Mapped[str] = mapped_column(String, nullable=False, default="dona")  # kg|litr|dona|pachka|quti — sotuv birligi
     pack_unit: Mapped[str | None] = mapped_column("pack_unit", String, nullable=True)  # blok|quti|meshok — kirim birligi
     pack_size: Mapped[float] = mapped_column("pack_size", Numeric(12, 3), nullable=False, default=1)  # 1 kirim birligida nechta sotuv birligi
-    quantity: Mapped[float] = mapped_column("quantity", Numeric(12, 3), nullable=False, default=0)  # sotuv birligida
+    quantity: Mapped[float] = mapped_column("quantity", Numeric(18, 7), nullable=False, default=0)  # sotuv birligida
     min_quantity: Mapped[float] = mapped_column("min_quantity", Numeric(12, 3), nullable=False, default=0)
     cost_price: Mapped[float] = mapped_column("cost_price", Numeric(12, 2), nullable=False, default=0)
     sell_price: Mapped[float] = mapped_column("sell_price", Numeric(12, 2), nullable=False, default=0)
     barcode: Mapped[str | None] = mapped_column("barcode", String, nullable=True)
     expiry_date: Mapped[datetime | None] = mapped_column("expiry_date", Date, nullable=True)
     supplier_id: Mapped[int | None] = mapped_column("supplier_id", Integer, nullable=True)
+    is_scale: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    manufacturer: Mapped[str | None] = mapped_column(String, nullable=True)
+    country: Mapped[str | None] = mapped_column(String, nullable=True)
+    production_date: Mapped[datetime | None] = mapped_column(Date, nullable=True)
+    lot_number: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         "created_at",
         DateTime(timezone=True),
@@ -373,9 +414,13 @@ class InventoryTransaction(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     venue_id: Mapped[int] = mapped_column("venue_id", Integer, nullable=False)
-    item_id: Mapped[int] = mapped_column("item_id", ForeignKey("inventory_items.id"), nullable=False)
+    # Mahsulot ombordan o'chirilsa bo'shaydi: o'tgan xarajat nomi bilan saqlanib qoladi
+    item_id: Mapped[int | None] = mapped_column("item_id", ForeignKey("inventory_items.id"), nullable=True)
+    item_name: Mapped[str | None] = mapped_column("item_name", Text, nullable=True)
+    order_id: Mapped[int | None] = mapped_column("order_id", Integer, nullable=True, index=True)
     type: Mapped[str] = mapped_column(String, nullable=False)  # in|out
-    quantity: Mapped[float] = mapped_column("quantity", Numeric(12, 3), nullable=False)
+    quantity: Mapped[float] = mapped_column("quantity", Numeric(18, 7), nullable=False)
+    total_cost: Mapped[Decimal | None] = mapped_column("total_cost", Numeric, nullable=True)  # kirim xarajati, o'sha kungi narxda
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by: Mapped[int | None] = mapped_column("created_by", Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
@@ -385,7 +430,7 @@ class InventoryTransaction(Base):
         server_default=func.now(),
     )
 
-    item: Mapped[InventoryItem] = relationship()
+    item: Mapped[InventoryItem | None] = relationship()
 
 
 
@@ -416,6 +461,9 @@ class VenueSettings(Base):
 
     # Oshxona
     kitchen_auto_accept: Mapped[bool] = mapped_column("kitchen_auto_accept", Boolean, nullable=False, default=False)
+
+    # Stolga yozilgan hisobga qo'shiladigan xizmat haqi, foizda (0: olinmaydi)
+    service_percent: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False, default=0, server_default="0")
 
     # Inventar
     inventory_low_alert: Mapped[bool] = mapped_column("inventory_low_alert", Boolean, nullable=False, default=True)
@@ -455,7 +503,7 @@ class Expense(Base):
 
 
 class PushSubscription(Base):
-    """Web Push obunalari (admin telefonlari uchun)."""
+    """Xabar oluvchi qurilmalar: brauzer (Web Push) yoki mobil ilova (endpoint = "fcm:<token>")."""
     __tablename__ = "push_subscriptions"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -803,3 +851,27 @@ class InventoryBatch(Base):
     )
 
     inventory_item: Mapped["InventoryItem"] = relationship()
+
+
+class IdempotencyKey(Base):
+    """Bajarilgan amal kaliti va javobi: idempotency.py."""
+    __tablename__ = "idempotency_keys"
+    __table_args__ = (UniqueConstraint("user_id", "key", name="uq_idempotency_user_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, nullable=False)  # 0: tizimga kirmagan mijoz
+    key: Mapped[str] = mapped_column(String, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String, nullable=False)
+    status: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), server_default=func.now(), index=True,
+    )
+
+
+class SiteSetting(Base):
+    """Butun saytga tegishli sozlama (korxonaga emas): owner kiritadi, masalan mobil ilova havolalari."""
+    __tablename__ = "site_settings"
+
+    key: Mapped[str] = mapped_column(String, primary_key=True)
+    value: Mapped[str] = mapped_column(Text, nullable=False)

@@ -1,15 +1,21 @@
 """Router: Rooms, Tables & Bookings"""
 from __future__ import annotations
 
+from datetime import date, datetime
+
 
 from fastapi import Depends, HTTPException, status, Response
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from ..i18n import tr
 from .. import auth, models, schemas
+from ..paging import Page
 from ..routing import APIRouter
 from ..db import get_db
 from ..helpers import (
+    LOCAL_TZ,
+    local_day_range,
     clean_phone,
     require_venue_access,
     room_to_schema,
@@ -81,7 +87,7 @@ async def update_room(
     require_venue_access(current_user, venueId)
     r = db.get(models.Room, id)
     if not r or r.venue_id != venueId:
-        raise HTTPException(status_code=404, detail="Room not found")
+        raise HTTPException(status_code=404, detail=tr("Xona topilmadi"))
     patch = payload.model_dump(exclude_unset=True)
     if "isActive" in patch:
         patch["is_active"] = patch.pop("isActive")
@@ -136,10 +142,11 @@ async def list_tables(
     response_model=list[int],
     tags=["rooms"],
     summary="Band stollar",
-    description="Hozirda band bo'lgan (ochiq buyurtma bor) stollar ro'yxati.",
+    description="Hozirda band bo'lgan (ochiq buyurtma bor) stollar ro'yxati. `waiting=true`: kassada to'lov kutayotganlari ham.",
 )
 async def list_occupied_tables(
     venueId: int,
+    waiting: bool = False,
     db: Session = Depends(get_db),
     current_user: schemas.User = Depends(auth.get_current_user),
 ) -> list[int]:
@@ -148,7 +155,7 @@ async def list_occupied_tables(
     rows = db.execute(
         select(models.Order.table_id).where(
             models.Order.venue_id == venueId,
-            models.Order.waiter_closed == False,
+            *([] if waiting else [models.Order.waiter_closed == False]),
             models.Order.status.in_(["open", "preparing", "ready"]),
             models.Order.table_id.isnot(None),
         ).distinct()
@@ -202,7 +209,7 @@ async def update_table(
     require_venue_access(current_user, venueId)
     t = db.get(models.Table, id)
     if not t or t.venue_id != venueId:
-        raise HTTPException(status_code=404, detail="Table not found")
+        raise HTTPException(status_code=404, detail=tr("Stol topilmadi"))
     patch = payload.model_dump(exclude_unset=True)
     if "isActive" in patch:
         patch["is_active"] = patch.pop("isActive")
@@ -244,16 +251,37 @@ async def delete_table(
 )
 async def list_room_bookings(
     venueId: int,
+    dateFrom: date | None = None,
+    dateTo: date | None = None,
+    page: Page = Depends(),
     db: Session = Depends(get_db),
     current_user: schemas.User = Depends(auth.get_current_user),
 ) -> list[schemas.RoomBooking]:
     require_venue_access(current_user, venueId)
-    bookings = db.scalars(
+    q = (
         select(models.RoomBooking)
         .where(models.RoomBooking.venue_id == venueId)
         .order_by(models.RoomBooking.start_at.asc(), models.RoomBooking.id.desc())
-    ).all()
+    )
+    if dateFrom:
+        q = q.where(models.RoomBooking.start_at >= local_day_range(dateFrom)[0])
+    if dateTo:
+        q = q.where(models.RoomBooking.start_at < local_day_range(dateTo)[1])
+    bookings = page.rows(db, q)
     return [booking_to_schema(b) for b in bookings]
+
+
+def _require_free(db: Session, venue_id: int, room_id: int, table_id: int | None, start: datetime, end: datetime, booking_id: int = 0) -> None:
+    """Stol broni shu stol va butun xona bronlariga, xona broni esa shu xonadagi hamma bronga to'qnash kelmasin."""
+    b = models.RoomBooking
+    db.get(models.Room, room_id, with_for_update=True)  # ikki kassir bir vaqtda bitta joyni band qilmasin
+    where = [b.venue_id == venue_id, b.room_id == room_id, b.status == "active", b.start_at < end, b.end_at > start, b.id != booking_id]
+    if table_id:
+        where.append(or_(b.table_id == table_id, b.table_id.is_(None)))
+    taken = db.scalar(select(b).where(*where).order_by(b.start_at).limit(1))
+    if taken:
+        when = [t.astimezone(LOCAL_TZ).strftime("%d.%m.%Y %H:%M") for t in (taken.start_at, taken.end_at)]
+        raise HTTPException(409, tr("Bu vaqtda joy band: {0} dan {1} gacha ({2})", *when, taken.customer_name))
 
 
 @router.post(
@@ -272,61 +300,18 @@ async def create_room_booking(
 ) -> schemas.RoomBooking:
     require_venue_access(current_user, venueId)
     if payload.endAt <= payload.startAt:
-        raise HTTPException(status_code=422, detail="endAt must be after startAt")
+        raise HTTPException(status_code=422, detail=tr("Tugash vaqti boshlanishidan keyin bo'lsin"))
     room = db.get(models.Room, payload.roomId)
     if not room or room.venue_id != venueId:
-        raise HTTPException(status_code=404, detail="Room not found")
+        raise HTTPException(status_code=404, detail=tr("Xona topilmadi"))
     if payload.tableId:
         table = db.get(models.Table, payload.tableId)
         if not table or table.venue_id != venueId:
-            raise HTTPException(status_code=404, detail="Table not found")
+            raise HTTPException(status_code=404, detail=tr("Stol topilmadi"))
         if table.room_id and table.room_id != payload.roomId:
-            raise HTTPException(status_code=422, detail="Table does not belong to selected room")
+            raise HTTPException(status_code=422, detail=tr("Stol tanlangan xonada emas"))
 
-    # Check for overlapping active booking on same table/room
-    overlap_conditions = [
-        models.RoomBooking.venue_id == venueId,
-        models.RoomBooking.status == "active",
-        models.RoomBooking.start_at < payload.endAt,
-        models.RoomBooking.end_at > payload.startAt,
-    ]
-    if payload.tableId:
-        # Check table-level overlap
-        overlap_conditions.append(models.RoomBooking.table_id == payload.tableId)
-        overlap = db.scalar(select(models.RoomBooking).where(*overlap_conditions).limit(1))
-        if overlap:
-            raise HTTPException(
-                status_code=409,
-                detail=f"Bu stol/xona ga {overlap.start_at.isoformat()}-{overlap.end_at.isoformat()} oralig'ida bron mavjud ({overlap.customer_name})",
-            )
-        # Also check room-level booking on this table's room
-        table = db.get(models.Table, payload.tableId)
-        if table and table.room_id:
-            room_overlap = db.scalar(
-                select(models.RoomBooking)
-                .where(
-                    models.RoomBooking.venue_id == venueId,
-                    models.RoomBooking.room_id == payload.roomId,
-                    models.RoomBooking.table_id.is_(None),
-                    models.RoomBooking.status == "active",
-                    models.RoomBooking.start_at < payload.endAt,
-                    models.RoomBooking.end_at > payload.startAt,
-                )
-                .limit(1)
-            )
-            if room_overlap:
-                raise HTTPException(
-                    status_code=409,
-                    detail=f"Bu xona (#{payload.roomId}) ga bron qilingan ({room_overlap.customer_name})",
-                )
-    else:
-        # Room-level booking: check any active booking in the room (table-level or room-level)
-        overlap = db.scalar(select(models.RoomBooking).where(*overlap_conditions).limit(1))
-        if overlap:
-            raise HTTPException(
-                status_code=409,
-                detail=f"Bu xona (#{payload.roomId}) ga {overlap.start_at.isoformat()}-{overlap.end_at.isoformat()} oralig'ida bron mavjud ({overlap.customer_name})",
-            )
+    _require_free(db, venueId, payload.roomId, payload.tableId, payload.startAt, payload.endAt)
 
     b = models.RoomBooking(
         venue_id=venueId,
@@ -362,7 +347,7 @@ async def update_room_booking(
     require_venue_access(current_user, venueId)
     b = db.get(models.RoomBooking, id)
     if not b or b.venue_id != venueId:
-        raise HTTPException(status_code=404, detail="Booking not found")
+        raise HTTPException(status_code=404, detail=tr("Bron topilmadi"))
 
     patch = payload.model_dump(exclude_unset=True)
     if "customerName" in patch and patch["customerName"] is not None:
@@ -376,7 +361,9 @@ async def update_room_booking(
     for k, val in patch.items():
         setattr(b, k, val)
     if b.end_at <= b.start_at:
-        raise HTTPException(status_code=422, detail="endAt must be after startAt")
+        raise HTTPException(status_code=422, detail=tr("Tugash vaqti boshlanishidan keyin bo'lsin"))
+    if b.status == "active" and {"start_at", "end_at", "status"} & patch.keys():
+        _require_free(db, venueId, b.room_id, b.table_id, b.start_at, b.end_at, b.id)
     db.add(b)
     db.flush()
     db.refresh(b)

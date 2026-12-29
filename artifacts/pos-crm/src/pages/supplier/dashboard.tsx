@@ -6,6 +6,7 @@ import { useTheme } from "@/hooks/use-theme";
 import { CheckCircle2, Clock, LayoutDashboard, Store, Truck } from "lucide-react";
 import { ChartCanvas, MONTHS, MONTHS_SHORT, PALETTE, compact, fmt } from "../retail/chart-kit";
 import { acceptRate, average, selectClass, useReport, type Report } from "./report-data";
+import { tr, trv } from "@/lib/i18n";
 
 type Theme = "light" | "dark";
 type Series = { name: string; values: (number | null)[]; color: string };
@@ -59,26 +60,26 @@ function buildCharts(theme: Theme, r: Report, year: number) {
   const shops = r.byShop.filter(s => Number(s.accepted) > 0).slice(0, 8);
   const goods = r.products.slice(0, 8);
   const top = (names: string[], totals: string[], color: string): Spec => ({
-    type: "bar", horizontal: true, labels: names.map(short), titles: names, ...money, series: [{ name: "Qabul qilingan", values: totals.map(Number), color }],
+    type: "bar", horizontal: true, labels: names.map(short), titles: names, ...money, series: [{ name: tr("Qabul qilingan"), values: totals.map(Number), color }],
   });
   const list: { title: string; note: string; wide?: boolean; spec: Spec; empty?: boolean }[] = [
-    { title: "Yuk xatlari summasi", note: "Yuborilgan va do'kon qabul qilgan, oylar bo'yicha", wide: true, spec: { type: "line", ...months, ...money, series: [
-      { name: "Yuborilgan", values: line(p => Number(p.sent)), color: orange }, { name: "Qabul qilingan", values: line(p => Number(p.accepted)), color: green },
+    { title: tr("Yuk xatlari summasi"), note: tr("Yuborilgan va do'kon qabul qilgan, oylar bo'yicha"), wide: true, spec: { type: "line", ...months, ...money, series: [
+      { name: tr("Yuborilgan"), values: line(p => Number(p.sent)), color: orange }, { name: tr("Qabul qilingan"), values: line(p => Number(p.accepted)), color: green },
     ] } },
-    { title: "Yuk xatlari soni", note: "Holati bo'yicha, har oy", spec: { type: "bar", stacked: true, ...months, value: n => `${n} ta`, tick: String, series: [
-      { name: "Qabul qilingan", values: r.points.map(p => p.acceptedCount), color: green },
-      { name: "Kutilmoqda", values: r.points.map(p => p.pendingCount), color: amber },
-      { name: "Rad etilgan", values: r.points.map(p => p.rejectedCount), color: pink },
+    { title: tr("Yuk xatlari soni"), note: tr("Holati bo'yicha, har oy"), spec: { type: "bar", stacked: true, ...months, value: n => tr("{0} ta", n), tick: String, series: [
+      { name: tr("Qabul qilingan"), values: r.points.map(p => p.acceptedCount), color: green },
+      { name: tr("Kutilmoqda"), values: r.points.map(p => p.pendingCount), color: amber },
+      { name: tr("Rad etilgan"), values: r.points.map(p => p.rejectedCount), color: pink },
     ] } },
-    { title: "O'rtacha yuk xati", note: "Bitta qabul qilingan yuk xatining o'rtacha summasi", spec: { type: "line", ...months, ...money,
-      series: [{ name: "O'rtacha", values: line(p => (p.acceptedCount ? Number(average(p)) : null)), color: blue }] } },
-    { title: "Faol korxonalar", note: "Shu oyda yuk xati yuborilgan korxonalar soni", spec: { type: "bar", ...months, value: n => `${n} ta`, tick: String,
-      series: [{ name: "Korxonalar", values: r.points.map(p => p.shops), color: blue }] } },
-    { title: "Qabul qilish foizi", note: "Do'kon javob bergan yuk xatlaridan qanchasi qabul qilingan", spec: { type: "line", ...months, value: n => `${n}%`, max: 100,
-      series: [{ name: "Qabul qilingan", values: line(acceptRate), color: green }] } },
-    { title: "Korxonalar bo'yicha", note: `${year}-yil, qabul qilingan summa`, empty: !shops.length, spec: top(shops.map(s => s.name), shops.map(s => s.accepted), blue) },
-    { title: "Eng ko'p yetkazilgan mahsulotlar", note: `${year}-yil, qabul qilingan summa`, empty: !goods.length,
-      spec: top(goods.map(g => (g.unit ? `${g.name} (${g.unit})` : g.name)), goods.map(g => g.total), blue) },
+    { title: tr("O'rtacha yuk xati"), note: tr("Bitta qabul qilingan yuk xatining o'rtacha summasi"), spec: { type: "line", ...months, ...money,
+      series: [{ name: tr("O'rtacha"), values: line(p => (p.acceptedCount ? Number(average(p)) : null)), color: blue }] } },
+    { title: tr("Faol korxonalar"), note: tr("Shu oyda yuk xati yuborilgan korxonalar soni"), spec: { type: "bar", ...months, value: n => tr("{0} ta", n), tick: String,
+      series: [{ name: tr("Korxonalar"), values: r.points.map(p => p.shops), color: blue }] } },
+    { title: tr("Qabul qilish foizi"), note: tr("Do'kon javob bergan yuk xatlaridan qanchasi qabul qilingan"), spec: { type: "line", ...months, value: n => `${n}%`, max: 100,
+      series: [{ name: tr("Qabul qilingan"), values: line(acceptRate), color: green }] } },
+    { title: tr("Korxonalar bo'yicha"), note: tr("{0}-yil, qabul qilingan summa", year), empty: !shops.length, spec: top(shops.map(s => s.name), shops.map(s => s.accepted), blue) },
+    { title: tr("Eng ko'p yetkazilgan mahsulotlar"), note: tr("{0}-yil, qabul qilingan summa", year), empty: !goods.length,
+      spec: top(goods.map(g => (g.unit ? `${g.name} (${trv(g.unit)})` : g.name)), goods.map(g => g.total), blue) },
   ];
   return list.map(x => ({ ...x, config: chart(theme, x.spec) }));
 }
@@ -99,19 +100,19 @@ export default function SupplierDashboard() {
   const t = report.totals;
   const month = year === today.getFullYear() ? report.points[today.getMonth()] : null;
   const cards = [
-    { title: "Qabul qilingan summa", icon: CheckCircle2, value: <Money value={t.accepted} size={1.5} />, month: month && fmt(month.accepted) },
-    { title: "Kutilayotgan summa", icon: Clock, value: <Money value={t.pending} size={1.5} />, month: month && fmt(month.pending) },
-    { title: "Yuborilgan yuk xatlari", icon: Truck, value: <Money value={t.sentCount} size={1.5} unit=" ta" />, month: month && `${month.sentCount} ta` },
-    { title: "Yuk yuborilgan korxonalar", icon: Store, value: <Money value={t.shops} size={1.5} unit={` / ${report.byShop.length} ta`} />, month: month && `${month.shops} ta` },
+    { title: tr("Qabul qilingan summa"), icon: CheckCircle2, value: <Money value={t.accepted} size={1.5} />, month: month && fmt(month.accepted) },
+    { title: tr("Kutilayotgan summa"), icon: Clock, value: <Money value={t.pending} size={1.5} />, month: month && fmt(month.pending) },
+    { title: tr("Yuborilgan yuk xatlari"), icon: Truck, value: <Money value={t.sentCount} size={1.5} unit={` ${tr("ta")}`} />, month: month && tr("{0} ta", month.sentCount) },
+    { title: tr("Yuk yuborilgan korxonalar"), icon: Store, value: <Money value={t.shops} size={1.5} unit={` ${tr("/ {0} ta", report.byShop.length)}`} />, month: month && tr("{0} ta", month.shops) },
   ];
   const years = Array.from({ length: today.getFullYear() - report.firstYear + 1 }, (_, i) => today.getFullYear() - i);
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="flex items-center gap-2 text-2xl font-bold"><LayoutDashboard className="h-6 w-6" /> Dashboard</h1>
-        <select aria-label="Yil" className={selectClass} value={year} onChange={e => setYear(Number(e.target.value))}>
-          {years.map(y => <option key={y} value={y}>{y}-yil</option>)}
+        <h1 className="flex items-center gap-2 text-2xl font-bold"><LayoutDashboard className="h-6 w-6" />{" "}{tr("Dashboard")}</h1>
+        <select aria-label={tr("Yil")} className={selectClass} value={year} onChange={e => setYear(Number(e.target.value))}>
+          {years.map(y => <option key={y} value={y}>{tr("{0}-yil", y)}</option>)}
         </select>
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -119,12 +120,12 @@ export default function SupplierDashboard() {
           <Card key={c.title}><CardContent className="p-4">
             <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">{c.title}<c.icon className="h-4 w-4 shrink-0" /></div>
             <div className="mt-2">{c.value}</div>
-            {c.month && <div className="mt-1 text-xs text-muted-foreground">Shu oy: {c.month}</div>}
+            {c.month && <div className="mt-1 text-xs text-muted-foreground">{tr("Shu oy: {0}", c.month)}</div>}
           </CardContent></Card>
         ))}
       </div>
       {!t.sentCount ? (
-        <Card><CardContent className="py-10 text-center text-muted-foreground">{year}-yilda yuk xati yuborilmagan. Grafiklar birinchi yuk xatidan keyin chiqadi.</CardContent></Card>
+        <Card><CardContent className="py-10 text-center text-muted-foreground">{tr("{0}-yilda yuk xati yuborilmagan. Grafiklar birinchi yuk xatidan keyin chiqadi.", year)}</CardContent></Card>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {charts.map(x => (
@@ -134,8 +135,8 @@ export default function SupplierDashboard() {
                 <p className="text-sm text-muted-foreground">{x.note}</p>
               </CardHeader>
               <CardContent>
-                {x.empty ? <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">Hali qabul qilingan yuk xati yo'q</div>
-                  : <ChartCanvas config={x.config} className={x.wide ? "h-72" : "h-64"} label={`${x.title}, ${year}-yil`} />}
+                {x.empty ? <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">{tr("Hali qabul qilingan yuk xati yo'q")}</div>
+                  : <ChartCanvas config={x.config} className={x.wide ? "h-72" : "h-64"} label={tr("{0}, {1}-yil", x.title, year)} />}
               </CardContent>
             </Card>
           ))}

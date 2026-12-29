@@ -23,6 +23,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useState, useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { tr, trv } from "@/lib/i18n";
 
 delete (L.Icon.Default.prototype as any)._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -101,8 +102,8 @@ export default function OwnerVenueDetail() {
       ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
       : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
     const tileAttribution = satellite
-      ? "&copy; Esri"
-      : "&copy; OpenStreetMap";
+      ? tr("&copy; Esri")
+      : tr("&copy; OpenStreetMap");
     const tile = L.tileLayer(tileUrl, { attribution: tileAttribution }).addTo(leafletRef.current);
     tileLayerRef.current = tile;
   }, [satellite]);
@@ -129,11 +130,11 @@ export default function OwnerVenueDetail() {
         body: JSON.stringify({ tariffPlanId: Number(selectedTariffId), billingCycle: selectedBillingCycle }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "Xatolik");
+      if (!res.ok) throw new Error(data.detail || tr("Xatolik"));
       setSubscription(data);
-      toast({ title: "Obuna o'rnatildi" });
+      toast({ title: tr("Obuna o'rnatildi") });
     } catch (e: any) {
-      toast({ title: "Xatolik", description: e.message, variant: "destructive" });
+      toast({ title: tr("Xatolik"), description: e.message, variant: "destructive" });
     } finally {
       setAssigningSub(false);
     }
@@ -141,7 +142,7 @@ export default function OwnerVenueDetail() {
 
   const handleLocate = () => {
     if (!navigator.geolocation) {
-      toast({ title: "Geolokatsiya qo'llab-quvvatlanmaydi", variant: "destructive" });
+      toast({ title: tr("Geolokatsiya qo'llab-quvvatlanmaydi"), variant: "destructive" });
       return;
     }
     setLocating(true);
@@ -154,7 +155,7 @@ export default function OwnerVenueDetail() {
         setLocating(false);
       },
       () => {
-        toast({ title: "Joylashuv aniqlanmadi", variant: "destructive" });
+        toast({ title: tr("Joylashuv aniqlanmadi"), variant: "destructive" });
         setLocating(false);
       },
       { enableHighAccuracy: true, timeout: 10000 },
@@ -182,7 +183,7 @@ export default function OwnerVenueDetail() {
     }
   }, [venue]);
 
-  const adminUsers = users?.filter((u) => u.role === "admin") ?? [];
+  const adminUsers = users?.filter((u) => u.role === ((venue as { vertical?: string } | undefined)?.vertical === "retail" ? "shop_admin" : "admin")) ?? [];
 
   const handleAssign = () => {
     if (!selectedUserId) return;
@@ -192,9 +193,9 @@ export default function OwnerVenueDetail() {
         onSuccess: () => {
           qc.invalidateQueries({ queryKey: getGetVenueQueryKey(id) });
           setSelectedUserId("");
-          toast({ title: "Admin tayinlandi" });
+          toast({ title: tr("Admin tayinlandi") });
         },
-        onError: () => toast({ title: "Xatolik", variant: "destructive" }),
+        onError: () => toast({ title: tr("Xatolik"), variant: "destructive" }),
       }
     );
   };
@@ -216,12 +217,12 @@ export default function OwnerVenueDetail() {
       {
         onSuccess: () => {
           qc.invalidateQueries({ queryKey: getGetVenueQueryKey(id) });
-          toast({ title: "Aloqa ma'lumotlari saqlandi" });
+          toast({ title: tr("Aloqa ma'lumotlari saqlandi") });
           if (contactForm.telegramBotToken) {
             setupWebhook();
           }
         },
-        onError: () => toast({ title: "Xatolik", variant: "destructive" }),
+        onError: () => toast({ title: tr("Xatolik"), variant: "destructive" }),
       }
     );
   };
@@ -232,9 +233,9 @@ export default function OwnerVenueDetail() {
       {
         onSuccess: () => {
           qc.invalidateQueries({ queryKey: getGetVenueQueryKey(id) });
-          toast({ title: "📍 Joylashuv saqlandi" });
+          toast({ title: tr("📍 Joylashuv saqlandi") });
         },
-        onError: () => toast({ title: "Xatolik", variant: "destructive" }),
+        onError: () => toast({ title: tr("Xatolik"), variant: "destructive" }),
       }
     );
   };
@@ -247,24 +248,24 @@ export default function OwnerVenueDetail() {
         headers: { Authorization: `Bearer ${token}` },
       });
       const d = await r.json();
-      if (!r.ok) throw new Error(d?.detail || "Xatolik");
-      toast({ title: "✅ Bot webhook o'rnatildi", description: d.webhookUrl });
+      if (!r.ok) throw new Error(d?.detail || tr("Xatolik"));
+      toast({ title: tr("✅ Bot webhook o'rnatildi"), description: d.webhookUrl });
     } catch (e: any) {
       const msg = e.message || "";
       if (msg.includes("HTTPS")) {
         toast({
-          title: "Bot webhook o'rnatilmadi",
-          description: "Telegram webhook uchun HTTPS talab qilinadi. Loyihani serverga deploy qiling yoki ngrok ishlating.",
+          title: tr("Bot webhook o'rnatilmadi"),
+          description: tr("Telegram webhook uchun HTTPS talab qilinadi. Loyihani serverga deploy qiling yoki ngrok ishlating."),
           variant: "destructive",
         });
       } else {
-        toast({ title: "Xatolik", description: msg, variant: "destructive" });
+        toast({ title: tr("Xatolik"), description: msg, variant: "destructive" });
       }
     }
   };
 
-  if (isLoading) return <div className="text-muted-foreground">Yuklanmoqda...</div>;
-  if (!venue) return <div className="text-red-400">Korxona topilmadi</div>;
+  if (isLoading) return <div className="text-muted-foreground">{tr("Yuklanmoqda...")}</div>;
+  if (!venue) return <div className="text-red-400">{tr("Korxona topilmadi")}</div>;
 
   return (
     <div className="space-y-6">
@@ -276,7 +277,7 @@ export default function OwnerVenueDetail() {
           <h1 className="text-2xl font-bold text-foreground">{venue.name}</h1>
           <div className="flex items-center gap-2 mt-1">
             <Badge variant="outline" className="capitalize border-border text-muted-foreground">
-              {venue.type === "cafe" ? "Kafe" : "Restoran"}
+              {venue.type === "cafe" ? tr("Kafe") : tr("Restoran")}
             </Badge>
             {venue.address && <span className="text-sm text-muted-foreground">{venue.address}</span>}
           </div>
@@ -288,7 +289,7 @@ export default function OwnerVenueDetail() {
           <Card className="bg-card border-border">
             <CardHeader className="pb-2">
               <CardTitle className="text-xs text-muted-foreground flex items-center gap-1">
-                <TrendingUp className="h-3 w-3" /> Bugungi savdo
+                <TrendingUp className="h-3 w-3" />{" "}{tr("Bugungi savdo")}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -298,7 +299,7 @@ export default function OwnerVenueDetail() {
           <Card className="bg-card border-border">
             <CardHeader className="pb-2">
               <CardTitle className="text-xs text-muted-foreground flex items-center gap-1">
-                <TrendingUp className="h-3 w-3" /> Jami daromad
+                <TrendingUp className="h-3 w-3" />{" "}{tr("Jami daromad")}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -308,7 +309,7 @@ export default function OwnerVenueDetail() {
           <Card className="bg-card border-border">
             <CardHeader className="pb-2">
               <CardTitle className="text-xs text-muted-foreground flex items-center gap-1">
-                <AlertCircle className="h-3 w-3" /> Qarz
+                <AlertCircle className="h-3 w-3" />{" "}{tr("Qarz")}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -318,7 +319,7 @@ export default function OwnerVenueDetail() {
           <Card className="bg-card border-border">
             <CardHeader className="pb-2">
               <CardTitle className="text-xs text-muted-foreground flex items-center gap-1">
-                <ShoppingBag className="h-3 w-3" /> Buyurtmalar
+                <ShoppingBag className="h-3 w-3" />{" "}{tr("Buyurtmalar")}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -334,8 +335,8 @@ export default function OwnerVenueDetail() {
           <div className="flex items-center gap-2">
             <MapPin className="h-5 w-5 text-green-500" />
             <div>
-              <CardTitle className="text-foreground">Korxona joylashuvi</CardTitle>
-              <p className="text-xs text-muted-foreground mt-0.5">Xaritada korxonani belgilang va saqlang</p>
+              <CardTitle className="text-foreground">{tr("Korxona joylashuvi")}</CardTitle>
+              <p className="text-xs text-muted-foreground mt-0.5">{tr("Xaritada korxonani belgilang va saqlang")}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -343,22 +344,22 @@ export default function OwnerVenueDetail() {
               onClick={handleLocate}
               disabled={locating}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
-              title="Joriy joylashuvni belgilash"
+              title={tr("Joriy joylashuvni belgilash")}
             >
               <Crosshair className={`h-3.5 w-3.5 ${locating ? "animate-spin" : ""}`} />
-              {locating ? "..." : "Mening joylashuvim"}
+              {locating ? "..." : tr("Mening joylashuvim")}
             </button>
             <button
               onClick={() => setSatellite((s) => !s)}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                 satellite
-                  ? "bg-green-600 text-white"
+                  ? "bg-primary text-primary-foreground"
                   : "bg-muted text-muted-foreground hover:text-foreground"
               }`}
-              title={satellite ? "Oddiy ko'rinish" : "Sun'iy yo'ldosh ko'rinishi"}
+              title={satellite ? tr("Oddiy ko'rinish") : tr("Sun'iy yo'ldosh ko'rinishi")}
             >
               {satellite ? <Map className="h-3.5 w-3.5" /> : <Satellite className="h-3.5 w-3.5" />}
-              {satellite ? "Oddiy" : "Sun'iy yo'ldosh"}
+              {satellite ? tr("Oddiy") : tr("Sun'iy yo'ldosh")}
             </button>
           </div>
         </CardHeader>
@@ -366,10 +367,10 @@ export default function OwnerVenueDetail() {
           <div ref={mapRef} className="w-full h-64 rounded-xl overflow-hidden border border-border mb-3" />
           <div className="flex items-center justify-between gap-3 mb-2">
             <p className="text-xs text-muted-foreground">
-              Kenglik: {mapCoords.lat.toFixed(5)}, Uzunlik: {mapCoords.lng.toFixed(5)}
+              {tr("Kenglik: {0}, Uzunlik: {1}", mapCoords.lat.toFixed(5), mapCoords.lng.toFixed(5))}
             </p>
-            <Button size="sm" onClick={handleSaveCoords} disabled={updateVenue.isPending} className="bg-green-600 hover:bg-green-700 shrink-0">
-              {updateVenue.isPending ? "..." : "Saqlash"}
+            <Button size="sm" onClick={handleSaveCoords} disabled={updateVenue.isPending} className="bg-primary hover:bg-primary/90 shrink-0">
+              {updateVenue.isPending ? "..." : tr("Saqlash")}
             </Button>
           </div>
           <a
@@ -379,7 +380,7 @@ export default function OwnerVenueDetail() {
             className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline"
           >
             <Navigation className="h-3.5 w-3.5" />
-            Google Maps da ko'rish
+            {tr("Google Maps da ko'rish")}
           </a>
         </CardContent>
       </Card>
@@ -389,24 +390,24 @@ export default function OwnerVenueDetail() {
         <CardHeader className="flex flex-row items-center gap-2">
           <Phone className="h-5 w-5 text-primary" />
           <div>
-            <CardTitle className="text-foreground">Aloqa Sozlamalari</CardTitle>
-            <p className="text-xs text-muted-foreground mt-0.5">Bu ma'lumotlar sayt va footer qismida ko'rsatiladi</p>
+            <CardTitle className="text-foreground">{tr("Aloqa Sozlamalari")}</CardTitle>
+            <p className="text-xs text-muted-foreground mt-0.5">{tr("Bu ma'lumotlar sayt va footer qismida ko'rsatiladi")}</p>
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label className="text-sm text-muted-foreground flex items-center gap-1.5">
-                <Phone className="h-3.5 w-3.5" /> Telefon raqam
+                <Phone className="h-3.5 w-3.5" />{" "}{tr("Telefon raqam")}
               </Label>
               <PhoneInput value={contactForm.phone} onChange={(phone) => setContactForm((p) => ({ ...p, phone }))} />
             </div>
             <div className="space-y-1.5">
               <Label className="text-sm text-muted-foreground flex items-center gap-1.5">
-                <Mail className="h-3.5 w-3.5" /> Elektron pochta
+                <Mail className="h-3.5 w-3.5" />{" "}{tr("Elektron pochta")}
               </Label>
               <Input
-                placeholder="info@restoran.uz"
+                placeholder={tr("info@restoran.uz")}
                 value={contactForm.email}
                 onChange={(e) => setContactForm((p) => ({ ...p, email: e.target.value }))}
                 className="bg-input border-input text-foreground"
@@ -414,7 +415,7 @@ export default function OwnerVenueDetail() {
             </div>
             <div className="space-y-1.5">
               <Label className="text-sm text-muted-foreground flex items-center gap-1.5">
-                <Instagram className="h-3.5 w-3.5" /> Instagram
+                <Instagram className="h-3.5 w-3.5" />{" "}{tr("Instagram")}
               </Label>
               <div className="flex items-center">
                 <span className="px-3 py-2 text-xs text-muted-foreground bg-muted border border-border border-r-0 rounded-l-md">@</span>
@@ -428,7 +429,7 @@ export default function OwnerVenueDetail() {
             </div>
             <div className="space-y-1.5">
               <Label className="text-sm text-muted-foreground flex items-center gap-1.5">
-                <Send className="h-3.5 w-3.5" /> Telegram
+                <Send className="h-3.5 w-3.5" />{" "}{tr("Telegram")}
               </Label>
               <div className="flex items-center">
                 <span className="px-3 py-2 text-xs text-muted-foreground bg-muted border border-border border-r-0 rounded-l-md">@</span>
@@ -442,7 +443,7 @@ export default function OwnerVenueDetail() {
             </div>
             <div className="space-y-1.5 sm:col-span-2">
               <Label className="text-sm text-muted-foreground flex items-center gap-1.5">
-                <Facebook className="h-3.5 w-3.5" /> Facebook
+                <Facebook className="h-3.5 w-3.5" />{" "}{tr("Facebook")}
               </Label>
               <Input
                 placeholder="facebook.com/restoran"
@@ -453,24 +454,23 @@ export default function OwnerVenueDetail() {
             </div>
             <div className="space-y-1.5 sm:col-span-2">
               <Label className="text-sm text-muted-foreground flex items-center gap-1.5">
-                <Send className="h-3.5 w-3.5" /> Telegram Bot Token
+                <Send className="h-3.5 w-3.5" />{" "}{tr("Telegram Bot Token")}
               </Label>
               <div className="flex gap-2">
                 <Input
-                  placeholder="123456789:AAEhBpVGr..."
+                  placeholder={tr("123456789:AAEhBpVGr...")}
                   value={contactForm.telegramBotToken}
                   onChange={(e) => setContactForm((p) => ({ ...p, telegramBotToken: e.target.value }))}
                   className="bg-input border-input text-foreground font-mono text-xs flex-1"
                 />
                 {contactForm.telegramBotToken && (
                   <Button type="button" variant="outline" size="sm" onClick={setupWebhook} className="shrink-0">
-                    Webhook o'rnatish
+                    {tr("Webhook o'rnatish")}
                   </Button>
                 )}
               </div>
               <p className="text-[11px] text-muted-foreground">
-                @BotFather orqali bot yarating va tokeni shu yerga yozing → Saqlash → Webhook o'rnatish.
-                Saytingiz HTTPS public URL'da bo'lishi kerak.
+                {tr("@BotFather orqali bot yarating va tokeni shu yerga yozing → Saqlash → Webhook o'rnatish. Saytingiz HTTPS public URL'da bo'lishi kerak.")}
               </p>
             </div>
           </div>
@@ -480,7 +480,7 @@ export default function OwnerVenueDetail() {
               disabled={updateVenue.isPending}
               className="bg-primary hover:bg-primary/90 text-primary-foreground"
             >
-              {updateVenue.isPending ? "Saqlanmoqda..." : "Saqlash"}
+              {updateVenue.isPending ? tr("Saqlanmoqda...") : tr("Saqlash")}
             </Button>
           </div>
         </CardContent>
@@ -490,7 +490,7 @@ export default function OwnerVenueDetail() {
       <Card className="bg-card border-border">
         <CardHeader className="flex flex-row items-center gap-2">
           <UserCheck className="h-5 w-5 text-primary" />
-          <CardTitle className="text-foreground">Admin Tayinlash</CardTitle>
+          <CardTitle className="text-foreground">{tr("Admin Tayinlash")}</CardTitle>
         </CardHeader>
         <CardContent>
           {venue.adminName ? (
@@ -500,21 +500,21 @@ export default function OwnerVenueDetail() {
               </div>
               <div>
                 <p className="text-foreground font-medium">{venue.adminName}</p>
-                <p className="text-sm text-muted-foreground">Joriy admin</p>
+                <p className="text-sm text-muted-foreground">{tr("Joriy admin")}</p>
               </div>
             </div>
           ) : (
-            <p className="text-muted-foreground text-sm mb-4">Hali admin tayinlanmagan</p>
+            <p className="text-muted-foreground text-sm mb-4">{tr("Hali admin tayinlanmagan")}</p>
           )}
           <div className="flex gap-3">
             <Select value={selectedUserId} onValueChange={setSelectedUserId}>
               <SelectTrigger className="bg-input border-input flex-1">
-                <SelectValue placeholder="Admin tanlang" />
+                <SelectValue placeholder={tr("Admin tanlang")} />
               </SelectTrigger>
               <SelectContent className="bg-input border-input">
                 {adminUsers.map((u) => (
                   <SelectItem key={u.id} value={String(u.id)}>
-                    {u.name || u.username}
+                    {u.name || u.phone}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -524,7 +524,7 @@ export default function OwnerVenueDetail() {
               disabled={!selectedUserId || assignAdmin.isPending}
               className="bg-primary hover:bg-primary/90"
             >
-              Tayinlash
+              {tr("Tayinlash")}
             </Button>
           </div>
         </CardContent>
@@ -534,7 +534,7 @@ export default function OwnerVenueDetail() {
       <Card className="bg-card border-border">
         <CardHeader className="flex flex-row items-center gap-2">
           <CalendarDays className="h-5 w-5 text-purple-500" />
-          <CardTitle className="text-foreground">Tarif rejasi</CardTitle>
+          <CardTitle className="text-foreground">{tr("Tarif rejasi")}</CardTitle>
         </CardHeader>
         <CardContent>
           {subscription ? (
@@ -543,7 +543,7 @@ export default function OwnerVenueDetail() {
                 <div>
                   <p className="font-semibold text-foreground">{subscription.tariffPlan?.name || "—"}</p>
                   <p className="text-sm text-muted-foreground">
-                    {subscription.billingCycle === "yearly" ? "Yillik" : "Oylik"} ·{" "}
+                    {subscription.tariffPlan?.trialDays ? tr("Demo") : subscription.billingCycle === "yearly" ? tr("Yillik") : tr("Oylik")} ·{" "}
                     {new Date(subscription.startDate).toLocaleDateString("uz-UZ")} —{" "}
                     {new Date(subscription.endDate).toLocaleDateString("uz-UZ")}
                   </p>
@@ -557,7 +557,7 @@ export default function OwnerVenueDetail() {
                   <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
                     subscription.status === "active" ? "bg-green-500/10 text-green-400" : "bg-red-500/10 text-red-400"
                   }`}>
-                    {subscription.status === "active" ? "Faol" : "Muddati o'tgan"}
+                    {subscription.status === "active" ? tr("Faol") : tr("Muddati o'tgan")}
                   </span>
                 </div>
               </div>
@@ -565,27 +565,27 @@ export default function OwnerVenueDetail() {
                 <div className="flex flex-wrap gap-1.5">
                   {(() => {
                     try { return JSON.parse(subscription.tariffPlan.featuresJson).map((f: string) => (
-                      <span key={f} className="text-[11px] px-2 py-0.5 bg-primary/5 text-primary rounded-full">{f}</span>
+                      <span key={f} className="text-[11px] px-2 py-0.5 bg-primary/5 text-primary rounded-full">{trv(f)}</span>
                     )); } catch { return null; }
                   })()}
                 </div>
               )}
             </div>
           ) : (
-            <p className="text-muted-foreground text-sm mb-4">Hali tarif rejasi tanlanmagan</p>
+            <p className="text-muted-foreground text-sm mb-4">{tr("Hali tarif rejasi tanlanmagan")}</p>
           )}
           <div className="mt-4 p-4 bg-muted/20 rounded-lg border border-border">
-            <p className="text-xs font-medium text-foreground mb-3">Tarif rejasini o'zgartirish</p>
+            <p className="text-xs font-medium text-foreground mb-3">{tr("Tarif rejasini o'zgartirish")}</p>
             <div className="flex flex-wrap gap-2 items-end">
               <div className="flex-1 min-w-[140px]">
                 <Select value={selectedTariffId} onValueChange={setSelectedTariffId}>
                   <SelectTrigger className="bg-input border-input">
-                    <SelectValue placeholder="Tarifni tanlang" />
+                    <SelectValue placeholder={tr("Tarifni tanlang")} />
                   </SelectTrigger>
                   <SelectContent className="bg-input border-input">
-                    {tariffPlans.filter((p) => p.isActive).map((p) => (
+                    {tariffPlans.filter((p) => p.isActive && (p.vertical === (venue as any).vertical || p.vertical === "all")).map((p) => (
                       <SelectItem key={p.id} value={String(p.id)}>
-                        {p.name} — {fmt(p.monthlyPrice)}/oy
+                        {p.name} — {p.trialDays ? tr("{0} kun bepul", p.trialDays) : `${fmt(p.monthlyPrice)}/oy`}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -597,8 +597,8 @@ export default function OwnerVenueDetail() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="bg-input border-input">
-                    <SelectItem value="monthly">Oylik</SelectItem>
-                    <SelectItem value="yearly">Yillik</SelectItem>
+                    <SelectItem value="monthly">{tr("Oylik")}</SelectItem>
+                    <SelectItem value="yearly">{tr("Yillik")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -606,9 +606,9 @@ export default function OwnerVenueDetail() {
                 onClick={handleAssignSubscription}
                 disabled={!selectedTariffId || assigningSub}
                 size="sm"
-                className="bg-purple-600 hover:bg-purple-700"
+                className="bg-primary hover:bg-primary/90"
               >
-                {assigningSub ? "..." : "O'rnatish"}
+                {assigningSub ? "..." : tr("O'rnatish")}
               </Button>
             </div>
           </div>
@@ -619,23 +619,23 @@ export default function OwnerVenueDetail() {
       <Card className="bg-card border-border">
         <CardHeader className="flex flex-row items-center gap-2">
           <Package className="h-5 w-5 text-muted-foreground" />
-          <CardTitle className="text-foreground">Korxona Ma'lumotlari</CardTitle>
+          <CardTitle className="text-foreground">{tr("Korxona Ma'lumotlari")}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-0 text-sm">
           <div className="flex justify-between py-2.5 border-b border-border">
-            <span className="text-muted-foreground">Manzil</span>
+            <span className="text-muted-foreground">{tr("Manzil")}</span>
             <span className="text-foreground">{venue.address || "—"}</span>
           </div>
           <div className="flex justify-between py-2.5 border-b border-border">
-            <span className="text-muted-foreground">Mahsulotlar soni</span>
+            <span className="text-muted-foreground">{tr("Mahsulotlar soni")}</span>
             <span className="text-foreground">{stats?.productCount ?? "—"}</span>
           </div>
           <div className="flex justify-between py-2.5 border-b border-border">
-            <span className="text-muted-foreground">Jami buyurtmalar</span>
+            <span className="text-muted-foreground">{tr("Jami buyurtmalar")}</span>
             <span className="text-foreground">{stats?.orderCount ?? "—"}</span>
           </div>
           <div className="flex justify-between py-2.5">
-            <span className="text-muted-foreground">Yaratilgan</span>
+            <span className="text-muted-foreground">{tr("Yaratilgan")}</span>
             <span className="text-foreground">
               {venue.createdAt ? new Date(venue.createdAt).toLocaleDateString("uz-UZ") : "—"}
             </span>

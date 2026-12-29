@@ -17,6 +17,7 @@ import { formatMoney, formatNumber } from "@/lib/money";
 import { WaybillDialog } from "./waybill-dialog";
 import { AcceptDialog } from "./accept-dialog";
 import { OrdersTabs } from "./orders-tabs";
+import { tr, trv } from "@/lib/i18n";
 
 
 
@@ -75,7 +76,7 @@ export default function SupplierOrders() {
       setSuppliers(s);
       setProducts(p);
     }).catch((err: Error) => {
-      toast({ title: "Ma'lumotlar yuklanmadi", description: err.message, variant: "destructive" });
+      toast({ title: tr("Ma'lumotlar yuklanmadi"), description: err.message, variant: "destructive" });
     }).finally(() => setLoading(false));
   }, [venueId, live]);
 
@@ -92,11 +93,11 @@ export default function SupplierOrders() {
         body: JSON.stringify({ status, reason: status === "cancelled" ? reason.trim() || null : null }),
       });
       setOrders(prev => prev.map(o => (o.id === updated.id ? updated : o)));
-      toast({ title: status === "received" ? "Buyurtma qabul qilindi, qoldiq oshirildi" : "Buyurtma bekor qilindi" });
+      toast({ title: status === "received" ? tr("Buyurtma qabul qilindi, qoldiq oshirildi") : tr("Buyurtma bekor qilindi") });
       setConfirm(null);
       setReason("");
     } catch (err: any) {
-      toast({ title: "Xato", description: err.message, variant: "destructive" });
+      toast({ title: tr("Xato"), description: err.message, variant: "destructive" });
     } finally {
       setUpdating(false);
     }
@@ -109,10 +110,10 @@ export default function SupplierOrders() {
     try {
       await apiFetch(`/api/retail/supplier-orders/${removing.id}`, { method: "DELETE" });
       setOrders(prev => prev.filter(o => o.id !== removing.id));
-      toast({ title: "Buyurtma o'chirildi" });
+      toast({ title: tr("Buyurtma o'chirildi") });
       setRemoving(null);
     } catch (err: any) {
-      toast({ title: "Xato", description: err.message, variant: "destructive" });
+      toast({ title: tr("Xato"), description: err.message, variant: "destructive" });
     } finally {
       setUpdating(false);
     }
@@ -124,7 +125,7 @@ export default function SupplierOrders() {
     return <AlertTriangle className="h-4 w-4 text-amber-500" />;
   };
   const statusLabel = (s: string) => {
-    const map: Record<string, string> = { pending: "Kutilmoqda", received: "Qabul qilindi", cancelled: "Bekor" };
+    const map: Record<string, string> = { pending: tr("Kutilmoqda"), received: tr("Qabul qilindi"), cancelled: tr("Bekor") };
     return map[s] || s;
   };
 
@@ -143,11 +144,11 @@ export default function SupplierOrders() {
       <OrdersTabs />
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-bold">Ta'minotchi Buyurtmalari</h1>
-          <p className="text-sm text-muted-foreground">Ta'minotchilardan tovar buyurtma qilish</p>
+          <h1 className="text-xl font-bold">{tr("Ta'minotchi Buyurtmalari")}</h1>
+          <p className="text-sm text-muted-foreground">{tr("Ta'minotchilardan tovar buyurtma qilish")}</p>
         </div>
         <Button onClick={() => setWaybill("new")}>
-          <Plus className="h-4 w-4 mr-2" /> Yangi buyurtma
+          <Plus className="h-4 w-4 mr-2" />{" "}{tr("Yangi buyurtma")}
         </Button>
       </div>
 
@@ -155,15 +156,15 @@ export default function SupplierOrders() {
       <div className="flex gap-2">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input placeholder="Qidirish..." value={search} onChange={e => setSearch(e.target.value)} className="pl-10" />
+          <Input placeholder={tr("Qidirish...")} value={search} onChange={e => setSearch(e.target.value)} className="pl-10" />
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
           <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">Barchasi</SelectItem>
-            <SelectItem value="pending">Kutilmoqda</SelectItem>
-            <SelectItem value="received">Qabul qilindi</SelectItem>
-            <SelectItem value="cancelled">Bekor</SelectItem>
+            <SelectItem value="all">{tr("Barchasi")}</SelectItem>
+            <SelectItem value="pending">{tr("Kutilmoqda")}</SelectItem>
+            <SelectItem value="received">{tr("Qabul qilindi")}</SelectItem>
+            <SelectItem value="cancelled">{tr("Bekor")}</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -172,7 +173,7 @@ export default function SupplierOrders() {
       {filtered.length === 0 ? (
         <Card><CardContent className="py-8 text-center text-muted-foreground">
           <Truck className="h-10 w-10 mx-auto mb-2 opacity-30" />
-          Buyurtmalar mavjud emas
+          {tr("Buyurtmalar mavjud emas")}
         </CardContent></Card>
       ) : (
         <>
@@ -180,13 +181,13 @@ export default function SupplierOrders() {
           <table className="w-full text-sm">
             <thead>
               <tr className="whitespace-nowrap border-b bg-muted/50 text-left">
-                <th className="p-3 font-medium">ID</th>
-                <th className="p-3 font-medium">Sana</th>
-                <th className="p-3 font-medium">Ta'minotchi</th>
-                <th className="p-3 font-medium">Mahsulotlar</th>
-                <th className="p-3 text-right font-medium">Summasi</th>
-                <th className="p-3 font-medium">Holati</th>
-                <th className="p-3 text-right font-medium">Amallar</th>
+                <th className="p-3 font-medium">{tr("ID")}</th>
+                <th className="p-3 font-medium">{tr("Sana")}</th>
+                <th className="p-3 font-medium">{tr("Ta'minotchi")}</th>
+                <th className="p-3 font-medium">{tr("Mahsulotlar")}</th>
+                <th className="p-3 text-right font-medium">{tr("Summasi")}</th>
+                <th className="p-3 font-medium">{tr("Holati")}</th>
+                <th className="p-3 text-right font-medium">{tr("Amallar")}</th>
               </tr>
             </thead>
             <tbody>
@@ -202,36 +203,36 @@ export default function SupplierOrders() {
                     </td>
                     <td className="min-w-32 p-3">
                       <div className="font-medium">{o.supplierName ?? "—"}</div>
-                      {o.fromSupplier && <div className="text-xs text-primary">Ta'minotchi yubordi</div>}
+                      {o.fromSupplier && <div className="text-xs text-primary">{tr("Ta'minotchi yubordi")}</div>}
                     </td>
                     <td className="min-w-40 p-3">
-                      {shown.map(it => <div key={it.id}>{it.productName} <span className="whitespace-nowrap text-muted-foreground">× {formatNumber(it.quantity)} {it.unit}</span></div>)}
-                      {shown.length < o.items.length && <div className="text-xs text-muted-foreground">yana {o.items.length - shown.length} ta mahsulot</div>}
-                      {o.notes && <div className="mt-1 max-w-56 break-words text-xs text-muted-foreground">Izoh: {o.notes}</div>}
+                      {shown.map(it => <div key={it.id}>{it.productName} <span className="whitespace-nowrap text-muted-foreground">× {formatNumber(it.quantity)} {trv(it.unit)}</span></div>)}
+                      {shown.length < o.items.length && <div className="text-xs text-muted-foreground">{tr("yana {0} ta mahsulot", o.items.length - shown.length)}</div>}
+                      {o.notes && <div className="mt-1 max-w-56 break-words text-xs text-muted-foreground">{tr("Izoh: {0}", o.notes)}</div>}
                     </td>
                     <td className="whitespace-nowrap p-3 text-right font-bold">{formatMoney(o.totalAmount)}</td>
                     <td className="p-3">
                       <span className="inline-flex items-center gap-1.5 whitespace-nowrap">{statusIcon(o.status)} {statusLabel(o.status)}</span>
-                      {o.cancelReason && <div className="mt-1 max-w-48 break-words text-xs text-muted-foreground">Sabab: {o.cancelReason}</div>}
+                      {o.cancelReason && <div className="mt-1 max-w-48 break-words text-xs text-muted-foreground">{tr("Sabab: {0}", o.cancelReason)}</div>}
                     </td>
                     <td className="p-3">
                       <div className="flex flex-wrap justify-end gap-2">
                         {o.waybill && (
                           <Button size="sm" variant="outline" onClick={() => setWaybill(o)}>
-                            <FileText className="h-4 w-4 mr-1" /> Yuk xati № {o.waybill.number}
+                            <FileText className="h-4 w-4 mr-1" />{" "}{tr("Yuk xati № {0}", o.waybill.number)}
                           </Button>
                         )}
                         {o.status === "cancelled" && (
                           <Button size="sm" variant="outline" className="text-red-500 hover:text-red-500" onClick={() => setRemoving(o)}>
-                            <Trash2 className="h-4 w-4 mr-1" /> O'chirish
+                            <Trash2 className="h-4 w-4 mr-1" />{" "}{tr("O'chirish")}
                           </Button>
                         )}
                         {canChangeStatus && o.status === "pending" && (<>
                           <Button size="sm" variant="outline" onClick={() => setConfirm({ order: o, status: "cancelled" })}>
-                            <X className="h-4 w-4 mr-1" /> {o.fromSupplier ? "Rad etish" : "Bekor qilish"}
+                            <X className="h-4 w-4 mr-1" /> {o.fromSupplier ? tr("Rad etish") : tr("Bekor qilish")}
                           </Button>
                           <Button size="sm" onClick={() => (o.fromSupplier ? setAccepting(o) : setConfirm({ order: o, status: "received" }))}>
-                            <CheckCircle2 className="h-4 w-4 mr-1" /> {o.fromSupplier ? "Ko'rib chiqish" : "Qabul qilish"}
+                            <CheckCircle2 className="h-4 w-4 mr-1" /> {o.fromSupplier ? tr("Ko'rib chiqish") : tr("Qabul qilish")}
                           </Button>
                         </>)}
                       </div>
@@ -269,16 +270,15 @@ export default function SupplierOrders() {
       <AlertDialog open={!!removing} onOpenChange={open => { if (!open && !updating) setRemoving(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Bekor qilingan buyurtma o'chirilsinmi?</AlertDialogTitle>
+            <AlertDialogTitle>{tr("Bekor qilingan buyurtma o'chirilsinmi?")}</AlertDialogTitle>
             <AlertDialogDescription>
-              {removing && `${formatId(removing.id)} — ${removing.supplierName ?? ""}, ${formatMoney(removing.totalAmount)}. `}
-              Buyurtma{removing?.waybill ? ` va yuk xati № ${removing.waybill.number}` : ""} butunlay o'chadi, qayta tiklab bo'lmaydi.
+              {tr("{0}Buyurtma{1} butunlay o'chadi, qayta tiklab bo'lmaydi.", removing && `${formatId(removing.id)} — ${removing.supplierName ?? ""}, ${formatMoney(removing.totalAmount)}. `, removing?.waybill ? ` ${tr("va yuk xati № {0}", removing.waybill.number)}` : "")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={updating}>Orqaga</AlertDialogCancel>
+            <AlertDialogCancel disabled={updating}>{tr("Orqaga")}</AlertDialogCancel>
             <AlertDialogAction disabled={updating} onClick={e => { e.preventDefault(); handleDelete(); }}>
-              {updating ? "O'chirilmoqda..." : "O'chirish"}
+              {updating ? tr("O'chirilmoqda...") : tr("O'chirish")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -288,22 +288,22 @@ export default function SupplierOrders() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {confirm?.status === "received" ? "Buyurtma qabul qilinsinmi?" : "Buyurtma bekor qilinsinmi?"}
+              {confirm?.status === "received" ? tr("Buyurtma qabul qilinsinmi?") : tr("Buyurtma bekor qilinsinmi?")}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirm && `${formatId(confirm.order.id)} — ${confirm.order.supplierName ?? ""}, ${formatMoney(confirm.order.totalAmount)}. `}
               {confirm?.status === "received"
-                ? "Mahsulotlar qoldig'i oshadi. Kelgan tovar buyurtmadagi narx bilan alohida partiya bo'ladi, ombordagi eski tovarning tan narxi o'zgarmaydi. Buni ortga qaytarib bo'lmaydi."
-                : "Qoldiq o'zgarmaydi. Bekor qilingan buyurtmani qayta tiklab bo'lmaydi."}
+                ? tr("Mahsulotlar qoldig'i oshadi. Kelgan tovar buyurtmadagi narx bilan alohida partiya bo'ladi, ombordagi eski tovarning tan narxi o'zgarmaydi. Buni ortga qaytarib bo'lmaydi.")
+                : tr("Qoldiq o'zgarmaydi. Bekor qilingan buyurtmani qayta tiklab bo'lmaydi.")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {confirm?.status === "cancelled" && confirm.order.fromSupplier && (
-            <Input aria-label="Rad etish sababi" placeholder="Sababi (ta'minotchi ko'radi, ixtiyoriy)" maxLength={300} value={reason} onChange={e => setReason(e.target.value)} />
+            <Input aria-label={tr("Rad etish sababi")} placeholder={tr("Sababi (ta'minotchi ko'radi, ixtiyoriy)")} maxLength={300} value={reason} onChange={e => setReason(e.target.value)} />
           )}
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={updating}>Orqaga</AlertDialogCancel>
+            <AlertDialogCancel disabled={updating}>{tr("Orqaga")}</AlertDialogCancel>
             <AlertDialogAction disabled={updating} onClick={e => { e.preventDefault(); handleStatus(); }}>
-              {updating ? "Saqlanmoqda..." : confirm?.status === "received" ? "Qabul qilish" : "Bekor qilish"}
+              {updating ? tr("Saqlanmoqda...") : confirm?.status === "received" ? tr("Qabul qilish") : tr("Bekor qilish")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

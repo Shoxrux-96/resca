@@ -11,70 +11,23 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import {
   Plus, Search, Package, AlertTriangle, ArrowDownCircle, ArrowUpCircle, Trash2, Pencil, LayoutGrid, List,
 } from "lucide-react";
+import { ProductPhoto } from "@/components/product-photo";
+import { CafeProductDialog, type Product, type Target } from "@/components/cafe-product-dialog";
+import { getListProductsQueryKey, useListProducts } from "@workspace/api-client-react";
+import { stockCategory, type InvItem } from "@/lib/cafe-catalog";
 import { useToast } from "@/hooks/use-toast";
 import { useTablePagination, TablePagination } from "@/components/table-pagination";
+import { tr, trv } from "@/lib/i18n";
 
 /* ── Types ── */
-type InvItem = {
-  id: number; venueId: number; name: string; category: string; itemType: string;
-  imageUrl?: string | null;
-  unit: string; packUnit: string | null; packSize: number;
-  quantity: number; minQuantity: number; costPrice: number; sellPrice: number; createdAt: string;
-};
 type InvTransaction = {
-  id: number; venueId: number; itemId: number; itemName: string | null;
+  id: number; venueId: number; itemId: number | null; itemName: string | null;
   type: "in" | "out"; quantity: number; note: string | null;
   createdBy: number | null; createdByName: string | null; createdAt: string;
 };
 type InvAlert = { id: number; name: string; unit: string; quantity: number; minQuantity: number };
 
-const UNITS = [
-  { value: "kg", label: "KG" },
-  { value: "gr", label: "GR" },
-  { value: "litr", label: "LITR" },
-  { value: "ml", label: "ML" },
-  { value: "dona", label: "DONA" },
-  { value: "pachka", label: "PACHKA" },
-  { value: "blok", label: "BLOK" },
-  { value: "boshqa", label: "BOSHQA" },
-];
-
-const PACK_UNITS = [
-  { value: "kg", label: "KG" },
-  { value: "gr", label: "GR" },
-  { value: "litr", label: "LITR" },
-  { value: "ml", label: "ML" },
-  { value: "dona", label: "DONA" },
-  { value: "pachka", label: "PACHKA" },
-  { value: "blok", label: "BLOK" },
-  { value: "boshqa", label: "BOSHQA" },
-];
-
-const CATEGORIES = [
-  { value: "go'sht", label: "🥩 Go'sht", ru: "Мясо" },
-  { value: "sabzavot", label: "🥕 Sabzavot", ru: "Овощи" },
-  { value: "meva", label: "🍎 Meva", ru: "Фрукты" },
-  { value: "ichimlik", label: "🥤 Ichimlik", ru: "Напитки" },
-  { value: "spirtli", label: "🍷 Spirtli ichimlik", ru: "Алкоголь" },
-  { value: "sut-mahsulot", label: "🥛 Sut mahsulot", ru: "Молочные" },
-  { value: "un-mahsulot", label: "🌾 Un mahsulot", ru: "Мучные" },
-  { value: "don", label: "🌾 Don (guruch, tariq)", ru: "Крупы" },
-  { value: "ziravor", label: "🧂 Ziravor", ru: "Специи" },
-  { value: "yog'", label: "🫒 Yog'", ru: "Масло" },
-  { value: "shirinlik", label: "🍰 Shirinlik", ru: "Сладости" },
-  { value: "muzqaymoq", label: "🍦 Muzqaymoq", ru: "Мороженое" },
-  { value: "non", label: "🍞 Non", ru: "Хлеб" },
-  { value: "sous", label: "🫙 Sous", ru: "Соусы" },
-  { value: "konserva", label: "🥫 Konserva", ru: "Консервы" },
-  { value: "boshqa", label: "📦 Boshqa", ru: "Другое" },
-];
-
 const fmt = formatNumber;
-
-function getCatLabel(val: string) {
-  const c = CATEGORIES.find((cat) => cat.value === val);
-  return c ? c.label : val;
-}
 
 /* ── Tab type ── */
 type Tab = "in" | "out";
@@ -90,8 +43,7 @@ export default function AdminInventory() {
   const [filterCategory, setFilterCategory] = useState("all");
   const [filterPrice, setFilterPrice] = useState<"all" | "low" | "mid" | "high">("all");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
-  const [itemModal, setItemModal] = useState(false);
-  const [editingItem, setEditingItem] = useState<InvItem | null>(null);
+  const [target, setTarget] = useState<Target | null>(null);
   const [txModal, setTxModal] = useState(false);
 
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
@@ -100,10 +52,10 @@ export default function AdminInventory() {
   const { data: items = [], isLoading } = useQuery<InvItem[]>({
     queryKey: ["inventory", venueId],
     enabled: !!venueId && !!token,
-    refetchInterval: 10_000,
+    refetchInterval: 60_000,
     queryFn: async () => {
       const r = await fetch(`/api/venues/${venueId}/inventory`, { headers });
-      if (!r.ok) throw new Error("Failed");
+      if (!r.ok) throw new Error(tr("Failed"));
       return r.json();
     },
   });
@@ -111,10 +63,10 @@ export default function AdminInventory() {
   const { data: transactions = [] } = useQuery<InvTransaction[]>({
     queryKey: ["inventory-tx", venueId],
     enabled: !!venueId && !!token,
-    refetchInterval: 10_000,
+    refetchInterval: 60_000,
     queryFn: async () => {
       const r = await fetch(`/api/venues/${venueId}/inventory/transactions`, { headers });
-      if (!r.ok) throw new Error("Failed");
+      if (!r.ok) throw new Error(tr("Failed"));
       return r.json();
     },
   });
@@ -122,10 +74,10 @@ export default function AdminInventory() {
   const { data: alerts = [] } = useQuery<InvAlert[]>({
     queryKey: ["inventory-alerts", venueId],
     enabled: !!venueId && !!token,
-    refetchInterval: 15_000,
+    refetchInterval: 60_000,
     queryFn: async () => {
       const r = await fetch(`/api/venues/${venueId}/inventory/alerts`, { headers });
-      if (!r.ok) throw new Error("Failed");
+      if (!r.ok) throw new Error(tr("Failed"));
       return r.json();
     },
   });
@@ -139,35 +91,13 @@ export default function AdminInventory() {
     qc.invalidateQueries({ queryKey: ["finance-chart", venueId] });
   };
 
-  // --- Create item ---
-  const emptyItemForm = { name: "", category: "boshqa", itemType: "ingredient", unit: "dona", packUnit: "dona", packSize: "1", quantity: "0", minQuantity: "0", costPrice: "0", sellPrice: "0", imageUrl: "" };
-  const [itemForm, setItemForm] = useState(emptyItemForm);
-
-  const createItem = useMutation({
-    mutationFn: async (data: any) => {
-      const r = await fetch(`/api/venues/${venueId}/inventory`, { method: "POST", headers, body: JSON.stringify(data) });
-      if (!r.ok) { const b = await r.json().catch(() => null); throw new Error(b?.detail ?? "Xatolik"); }
-      return r.json();
-    },
-    onSuccess: () => { invalidateAll(); setItemModal(false); toast({ title: "Mahsulot qo'shildi" }); },
-    onError: (e: any) => toast({ title: e.message, variant: "destructive" }),
-  });
-
-  const updateItem = useMutation({
-    mutationFn: async ({ id, data }: { id: number; data: any }) => {
-      const r = await fetch(`/api/venues/${venueId}/inventory/${id}`, { method: "PATCH", headers, body: JSON.stringify(data) });
-      if (!r.ok) { const b = await r.json().catch(() => null); throw new Error(b?.detail ?? "Xatolik"); }
-      return r.json();
-    },
-    onSuccess: () => { invalidateAll(); setItemModal(false); toast({ title: "Yangilandi" }); },
-    onError: (e: any) => toast({ title: e.message, variant: "destructive" }),
-  });
+  const products = (useListProducts(venueId, { query: { enabled: !!venueId, queryKey: getListProductsQueryKey(venueId) } }).data ?? []) as Product[];
 
   const deleteItem = useMutation({
     mutationFn: async (itemId: number) => {
       await fetch(`/api/venues/${venueId}/inventory/${itemId}`, { method: "DELETE", headers });
     },
-    onSuccess: () => { invalidateAll(); toast({ title: "O'chirildi" }); },
+    onSuccess: () => { invalidateAll(); qc.invalidateQueries({ queryKey: getListProductsQueryKey(venueId) }); toast({ title: tr("O'chirildi") }); },
   });
 
   // --- Transaction ---
@@ -176,10 +106,10 @@ export default function AdminInventory() {
   const createTx = useMutation({
     mutationFn: async (data: any) => {
       const r = await fetch(`/api/venues/${venueId}/inventory/transaction`, { method: "POST", headers, body: JSON.stringify(data) });
-      if (!r.ok) { const b = await r.json().catch(() => null); throw new Error(b?.detail ?? "Xatolik"); }
+      if (!r.ok) { const b = await r.json().catch(() => null); throw new Error(b?.detail ?? tr("Xatolik")); }
       return r.json();
     },
-    onSuccess: () => { invalidateAll(); setTxModal(false); toast({ title: tab === "in" ? "Kirim qilindi" : "Chiqim qilindi" }); },
+    onSuccess: () => { invalidateAll(); setTxModal(false); toast({ title: tab === "in" ? tr("Kirim qilindi") : tr("Chiqim qilindi") }); },
     onError: (e: any) => toast({ title: e.message, variant: "destructive" }),
   });
 
@@ -189,7 +119,7 @@ export default function AdminInventory() {
     // Text search (name)
     const q = search.toLowerCase().trim();
     if (q) {
-      result = result.filter((i) => i.name.toLowerCase().includes(q));
+      result = result.filter((i) => i.name.toLowerCase().includes(q) || !!i.barcode?.includes(q));
     }
     // Category filter
     if (filterCategory !== "all") {
@@ -213,54 +143,12 @@ export default function AdminInventory() {
     return Array.from(cats).sort();
   }, [items]);
 
-  const handleSaveItem = () => {
-    if (!itemForm.name.trim()) { toast({ title: "Nomini kiriting", variant: "destructive" }); return; }
-    const data: any = {
-      name: itemForm.name.trim(),
-      category: itemForm.category,
-      itemType: itemForm.itemType,
-      imageUrl: itemForm.imageUrl || undefined,
-      unit: itemForm.unit,
-      packUnit: itemForm.packUnit || undefined,
-      packSize: parseFloat(itemForm.packSize) || 1,
-      minQuantity: parseFloat(itemForm.minQuantity) || 0,
-      costPrice: parseFloat(itemForm.costPrice) || 0,
-      sellPrice: parseFloat(itemForm.sellPrice) || 0,
-    };
-    if (editingItem) {
-      // Tahrirlash — paket birligidan sotuv birligiga o'tkazish
-      data.quantity = (parseFloat(itemForm.quantity) || 0) * (parseFloat(itemForm.packSize) || 1);
-      updateItem.mutate({ id: editingItem.id, data });
-    } else {
-      // Yangi yaratish
-      data.quantity = (parseFloat(itemForm.quantity) || 0) * (parseFloat(itemForm.packSize) || 1);
-      createItem.mutate(data);
-    }
-  };
-
-  const openEditItem = (item: InvItem) => {
-    setEditingItem(item);
-    const packSize = (item as any).packSize ?? 1;
-    // Quantity-ni paket birligida ko'rsatamiz (sotuv birligida emas)
-    const qtyInPackUnit = packSize > 0 ? item.quantity / packSize : item.quantity;
-    setItemForm({
-      name: item.name,
-      category: item.category,
-      itemType: item.itemType,
-      unit: item.unit,
-      packUnit: (item as any).packUnit || "dona",
-      packSize: String(packSize),
-      quantity: String(qtyInPackUnit),
-      minQuantity: String(item.minQuantity),
-      costPrice: String(item.costPrice),
-      sellPrice: String(item.sellPrice),
-      imageUrl: (item as any).imageUrl || "",
-    });
-    setItemModal(true);
-  };
+  const openEditItem = (item: InvItem) => setTarget({ item, product: item.itemType === "direct" ? products.find((p) => p.name === item.name) : undefined });
+  /** Tayyor mahsulotning rasmi menyuda turadi */
+  const photoOf = (item: InvItem) => (item.itemType === "direct" && products.find((p) => p.name === item.name)?.imageUrl) || item.imageUrl;
 
   const handleCreateTx = () => {
-    if (!txForm.itemId || !txForm.quantity) { toast({ title: "Mahsulot va miqdorni tanlang", variant: "destructive" }); return; }
+    if (!txForm.itemId || !txForm.quantity) { toast({ title: tr("Mahsulot va miqdorni tanlang"), variant: "destructive" }); return; }
     createTx.mutate({ itemId: Number(txForm.itemId), type: tab, quantity: parseFloat(txForm.quantity), note: txForm.note || undefined });
   };
 
@@ -271,25 +159,25 @@ export default function AdminInventory() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
+    <div className="space-y-6">
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-foreground">Omborxona</h1>
-          <p className="text-muted-foreground text-sm mt-1">{items.length} ta mahsulot</p>
+          <h1 className="text-xl sm:text-2xl font-bold text-foreground">{tr("Omborxona")}</h1>
+          <p className="text-muted-foreground text-sm mt-1">{tr("{0} ta mahsulot", items.length)}</p>
         </div>
         <div className="flex gap-2 shrink-0 flex-wrap justify-end">
           <Button variant="outline" size="sm" className="border-border" onClick={() => openTxModal("in")}>
             <ArrowDownCircle className="h-4 w-4 sm:mr-1.5 text-green-500" />
-            <span className="hidden sm:inline">Kirim</span>
+            <span className="hidden sm:inline">{tr("Kirim")}</span>
           </Button>
           <Button variant="outline" size="sm" className="border-border" onClick={() => openTxModal("out")}>
             <ArrowUpCircle className="h-4 w-4 sm:mr-1.5 text-red-500" />
-            <span className="hidden sm:inline">Chiqim</span>
+            <span className="hidden sm:inline">{tr("Chiqim")}</span>
           </Button>
-          <Button size="sm" className="bg-primary hover:bg-primary/90" onClick={() => { setEditingItem(null); setItemForm(emptyItemForm); setItemModal(true); }}>
+          <Button size="sm" className="bg-primary hover:bg-primary/90" onClick={() => setTarget({ kind: "raw" })}>
             <Plus className="h-4 w-4 sm:mr-1.5" />
-            <span className="hidden sm:inline">Mahsulot</span>
+            <span className="hidden sm:inline">{tr("Mahsulot")}</span>
           </Button>
         </div>
       </div>
@@ -299,12 +187,12 @@ export default function AdminInventory() {
         <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4">
           <div className="flex items-center gap-2 mb-2">
             <AlertTriangle className="h-4 w-4 text-red-500" />
-            <span className="font-semibold text-red-500 text-sm">Ogohlantirish: {alerts.length} ta mahsulot kam qoldi</span>
+            <span className="font-semibold text-red-500 text-sm">{tr("Ogohlantirish: {0} ta mahsulot kam qoldi", alerts.length)}</span>
           </div>
           <div className="flex flex-wrap gap-2">
             {alerts.map((a) => (
               <Badge key={a.id} variant="outline" className="border-red-500/40 text-red-400 text-xs">
-                {a.name}: {fmt(a.quantity)} {a.unit} (min: {fmt(a.minQuantity)})
+                {tr("{0}: {1} {2} (min: {3})", a.name, fmt(a.quantity), trv(a.unit), fmt(a.minQuantity))}
               </Badge>
             ))}
           </div>
@@ -315,15 +203,15 @@ export default function AdminInventory() {
       <div className="flex items-center gap-2 border-b border-border pb-3">
         <button
           onClick={() => setTab("in")}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${tab === "in" ? "bg-green-600/10 text-green-500" : "text-muted-foreground hover:text-foreground"}`}
+          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${tab === "in" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
         >
-          <ArrowDownCircle className="h-4 w-4 inline mr-1.5" />Kirim
+          <ArrowDownCircle className="h-4 w-4 inline mr-1.5" />{tr("Kirim")}
         </button>
         <button
           onClick={() => setTab("out")}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${tab === "out" ? "bg-red-600/10 text-red-500" : "text-muted-foreground hover:text-foreground"}`}
+          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${tab === "out" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
         >
-          <ArrowUpCircle className="h-4 w-4 inline mr-1.5" />Chiqim (Qoldiq)
+          <ArrowUpCircle className="h-4 w-4 inline mr-1.5" />{tr("Chiqim (Qoldiq)")}
         </button>
       </div>
 
@@ -334,29 +222,28 @@ export default function AdminInventory() {
           <Input
             value={search}
             onChange={(e) => { setSearch(e.target.value); resetPage(); }}
-            placeholder="Mahsulot nomini izlash..."
+            placeholder={tr("Mahsulot nomini izlash...")}
             className="pl-10 bg-input border-input"
           />
         </div>
         <div className="flex gap-2">
           <Select value={filterCategory} onValueChange={setFilterCategory}>
             <SelectTrigger className="flex-1 sm:w-[160px] sm:flex-none bg-input border-input text-sm">
-              <SelectValue placeholder="Kategoriya" />
+              <SelectValue placeholder={tr("Kategoriya")} />
             </SelectTrigger>
             <SelectContent className="bg-card border-border !max-h-60" position="popper" sideOffset={4}>
-              <SelectItem value="all">Barcha kategoriya</SelectItem>
+              <SelectItem value="all">{tr("Barcha kategoriya")}</SelectItem>
               {activeCategories.map((c) => {
-                const meta = CATEGORIES.find((cat) => cat.value === c);
-                return <SelectItem key={c} value={c}>{meta ? `${meta.label} · ${meta.ru}` : c}</SelectItem>;
+                return <SelectItem key={c} value={c}>{stockCategory(c)}</SelectItem>;
               })}
             </SelectContent>
           </Select>
           <Select value={filterPrice} onValueChange={(v) => setFilterPrice(v as any)}>
             <SelectTrigger className="flex-1 sm:w-[150px] sm:flex-none bg-input border-input text-sm">
-              <SelectValue placeholder="Narx" />
+              <SelectValue placeholder={tr("Narx")} />
             </SelectTrigger>
             <SelectContent className="bg-card border-border">
-              <SelectItem value="all">Barcha narx</SelectItem>
+              <SelectItem value="all">{tr("Barcha narx")}</SelectItem>
               <SelectItem value="low">≤ 10,000</SelectItem>
               <SelectItem value="mid">10,000 — 50,000</SelectItem>
               <SelectItem value="high">&gt; 50,000</SelectItem>
@@ -370,19 +257,19 @@ export default function AdminInventory() {
         <div className="flex items-center gap-2 flex-wrap">
           {search && (
             <Badge variant="outline" className="text-xs gap-1">
-              Izlash: "{search}"
+              {tr("Izlash: \"{0}\"", search)}
               <button onClick={() => setSearch("")} className="ml-1 hover:text-red-400">×</button>
             </Badge>
           )}
           {filterCategory !== "all" && (
             <Badge variant="outline" className="text-xs gap-1 capitalize">
-              {filterCategory}
+              {stockCategory(filterCategory)}
               <button onClick={() => setFilterCategory("all")} className="ml-1 hover:text-red-400">×</button>
             </Badge>
           )}
           {filterPrice !== "all" && (
             <Badge variant="outline" className="text-xs gap-1">
-              Narx: {filterPrice === "low" ? "≤ 10K" : filterPrice === "mid" ? "10K-50K" : "> 50K"}
+              {tr("Narx: {0}", filterPrice === "low" ? "≤ 10K" : filterPrice === "mid" ? "10K-50K" : "> 50K")}
               <button onClick={() => setFilterPrice("all")} className="ml-1 hover:text-red-400">×</button>
             </Badge>
           )}
@@ -390,9 +277,9 @@ export default function AdminInventory() {
             onClick={() => { setSearch(""); setFilterCategory("all"); setFilterPrice("all"); }}
             className="text-xs text-primary hover:underline"
           >
-            Tozalash
+            {tr("Tozalash")}
           </button>
-          <span className="text-xs text-muted-foreground ml-auto">{filtered.length} ta natija</span>
+          <span className="text-xs text-muted-foreground ml-auto">{tr("{0} ta natija", filtered.length)}</span>
         </div>
       )}
 
@@ -400,7 +287,7 @@ export default function AdminInventory() {
       {tab === "in" && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="font-semibold text-foreground text-sm">Ombordagi mahsulotlar</h2>
+            <h2 className="font-semibold text-foreground text-sm">{tr("Ombordagi mahsulotlar")}</h2>
             <div className="flex gap-1 bg-muted rounded-md p-0.5">
               <button onClick={() => setViewMode("grid")} className={`p-1.5 rounded transition-colors ${viewMode === "grid" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
                 <LayoutGrid className="h-3.5 w-3.5" />
@@ -411,11 +298,11 @@ export default function AdminInventory() {
             </div>
           </div>
           {isLoading ? (
-            <p className="text-muted-foreground text-center py-10">Yuklanmoqda...</p>
+            <p className="text-muted-foreground text-center py-10">{tr("Yuklanmoqda...")}</p>
           ) : filtered.length === 0 ? (
             <div className="border border-dashed border-border rounded-xl p-10 text-center text-muted-foreground">
               <Package className="h-12 w-12 mx-auto mb-3 opacity-30" />
-              <p className="font-medium">Mahsulot topilmadi</p>
+              <p className="font-medium">{tr("Mahsulot topilmadi")}</p>
             </div>
           ) : viewMode === "grid" ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
@@ -424,11 +311,7 @@ export default function AdminInventory() {
                 return (
                   <div key={item.id} className={`group relative bg-card border rounded-xl overflow-hidden transition-all hover:border-border hover:shadow-lg ${isLow ? "border-red-500/30" : "border-border"}`}>
                     <div className="relative h-28 bg-muted flex items-center justify-center overflow-hidden">
-                      {item.imageUrl ? (
-                        <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
-                      ) : (
-                        <span className="text-3xl opacity-30">{getCatLabel(item.category).split(" ")[0]}</span>
-                      )}
+                      <ProductPhoto url={photoOf(item)} category={item.category} cafe alt={item.name} />
                       {isLow && (
                         <div className="absolute top-1.5 left-1.5">
                           <AlertTriangle className="h-4 w-4 text-red-500" />
@@ -436,7 +319,7 @@ export default function AdminInventory() {
                       )}
                       <div className="absolute top-1.5 right-1.5">
                         <span className={`text-[9px] px-1.5 py-0.5 rounded font-medium ${item.itemType === "direct" ? "bg-blue-500 text-white" : "bg-green-500 text-white"}`}>
-                          {item.itemType === "direct" ? "Tayyor" : "Masalliq"}
+                          {item.itemType === "direct" ? tr("Tayyor") : tr("Masalliq")}
                         </span>
                       </div>
                       {/* Hover actions */}
@@ -444,17 +327,17 @@ export default function AdminInventory() {
                         <button onClick={() => openEditItem(item)} className="p-2 bg-primary rounded-lg text-primary-foreground hover:bg-primary/90">
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
-                        <button onClick={() => { if (confirm(`"${item.name}" o'chirilsinmi?`)) deleteItem.mutate(item.id); }} className="p-2 bg-red-600 rounded-lg text-white hover:bg-red-700">
+                        <button onClick={() => { if (confirm(tr("\"{0}\" o'chirilsinmi?", item.name))) deleteItem.mutate(item.id); }} className="p-2 bg-red-600 rounded-lg text-white hover:bg-red-700">
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </div>
                     <div className="p-2.5">
                       <p className="font-semibold text-foreground text-xs leading-tight line-clamp-2">{item.name}</p>
-                      <p className="text-[10px] text-muted-foreground mt-0.5">{getCatLabel(item.category)}</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">{stockCategory(item.category)}</p>
                       <div className="flex items-end justify-between mt-1.5">
-                        <span className={`text-sm font-bold ${isLow ? "text-red-500" : "text-foreground"}`}>{fmt(item.quantity)} <span className="text-[10px] font-normal text-muted-foreground">{item.unit}</span></span>
-                        <span className="text-[10px] text-muted-foreground">{fmt(item.sellPrice)} so'm</span>
+                        <span className={`text-sm font-bold ${isLow ? "text-red-500" : "text-foreground"}`}>{fmt(item.quantity)} <span className="text-[10px] font-normal text-muted-foreground">{trv(item.unit)}</span></span>
+                        <span className="text-[10px] text-muted-foreground">{tr("{0} so'm", fmt(item.sellPrice))}</span>
                       </div>
                     </div>
                   </div>
@@ -468,31 +351,27 @@ export default function AdminInventory() {
                 return (
                   <div key={item.id} className={`flex items-center gap-3 p-3 rounded-xl border transition-colors ${isLow ? "bg-red-500/5 border-red-500/20" : "bg-card border-border hover:border-border"}`}>
                     <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center shrink-0 overflow-hidden">
-                      {item.imageUrl ? (
-                        <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
-                      ) : (
-                        <span className="text-lg opacity-40">{getCatLabel(item.category).split(" ")[0]}</span>
-                      )}
+                      <ProductPhoto url={photoOf(item)} category={item.category} cafe alt={item.name} />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5">
                         <p className="font-medium text-foreground text-sm truncate">{item.name}</p>
                         <span className={`text-[9px] px-1.5 py-0.5 rounded font-medium shrink-0 ${item.itemType === "direct" ? "bg-blue-500/10 text-blue-400" : "bg-green-500/10 text-green-400"}`}>
-                          {item.itemType === "direct" ? "Tayyor" : "Masalliq"}
+                          {item.itemType === "direct" ? tr("Tayyor") : tr("Masalliq")}
                         </span>
                         {isLow && <AlertTriangle className="h-3 w-3 text-red-500 shrink-0" />}
                       </div>
-                      <p className="text-xs text-muted-foreground">{getCatLabel(item.category)} · {item.unit}</p>
+                      <p className="text-xs text-muted-foreground">{stockCategory(item.category)} · {trv(item.unit)}</p>
                     </div>
                     <div className="text-right shrink-0">
-                      <p className={`text-sm font-bold ${isLow ? "text-red-500" : "text-foreground"}`}>{fmt(item.quantity)} <span className="text-xs font-normal text-muted-foreground">{item.unit}</span></p>
-                      <p className="text-[10px] text-muted-foreground">{fmt(item.sellPrice)} so'm</p>
+                      <p className={`text-sm font-bold ${isLow ? "text-red-500" : "text-foreground"}`}>{fmt(item.quantity)} <span className="text-xs font-normal text-muted-foreground">{trv(item.unit)}</span></p>
+                      <p className="text-[10px] text-muted-foreground">{tr("{0} so'm", fmt(item.sellPrice))}</p>
                     </div>
                     <div className="flex gap-1 shrink-0">
                       <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground hover:bg-accent" onClick={() => openEditItem(item)}>
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>
-                      <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-red-500 hover:bg-red-500/10" onClick={() => { if (confirm(`"${item.name}" o'chirilsinmi?`)) deleteItem.mutate(item.id); }}>
+                      <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-red-500 hover:bg-red-500/10" onClick={() => { if (confirm(tr("\"{0}\" o'chirilsinmi?", item.name))) deleteItem.mutate(item.id); }}>
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
                     </div>
@@ -506,7 +385,7 @@ export default function AdminInventory() {
           {/* Recent in transactions */}
           {transactions.filter((t) => t.type === "in").length > 0 && (
             <div className="mt-6">
-              <h3 className="font-semibold text-foreground text-sm mb-2">So'nggi kirimlar</h3>
+              <h3 className="font-semibold text-foreground text-sm mb-2">{tr("So'nggi kirimlar")}</h3>
               <div className="space-y-1.5 max-h-60 overflow-y-auto">
                 {transactions.filter((t) => t.type === "in").slice(0, 20).map((tx) => (
                   <div key={tx.id} className="flex items-center gap-3 bg-card border border-border rounded-lg px-3 py-2 text-sm">
@@ -526,23 +405,23 @@ export default function AdminInventory() {
       {/* Tab: Chiqim — qoldiqlar */}
       {tab === "out" && (
         <div className="space-y-3">
-          <h2 className="font-semibold text-foreground text-sm">Ombor qoldiqlari (Real vaqt)</h2>
+          <h2 className="font-semibold text-foreground text-sm">{tr("Ombor qoldiqlari (Real vaqt)")}</h2>
           {filtered.length === 0 ? (
             <div className="border border-dashed border-border rounded-xl p-10 text-center text-muted-foreground">
               <Package className="h-12 w-12 mx-auto mb-3 opacity-30" />
-              <p className="font-medium">Mahsulot topilmadi</p>
+              <p className="font-medium">{tr("Mahsulot topilmadi")}</p>
             </div>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-border">
               <table className="w-full text-sm min-w-[500px]">
                 <thead className="bg-muted/40">
                   <tr className="text-left text-muted-foreground">
-                    <th className="px-3 sm:px-4 py-2.5 sm:py-3 font-medium">Nomi</th>
-                    <th className="px-3 sm:px-4 py-2.5 sm:py-3 font-medium hidden sm:table-cell">Kategoriya</th>
-                    <th className="px-3 sm:px-4 py-2.5 sm:py-3 font-medium">Qoldiq</th>
-                    <th className="px-3 sm:px-4 py-2.5 sm:py-3 font-medium hidden sm:table-cell">Birlik</th>
-                    <th className="px-3 sm:px-4 py-2.5 sm:py-3 font-medium hidden md:table-cell">Min. miqdor</th>
-                    <th className="px-3 sm:px-4 py-2.5 sm:py-3 font-medium">Holat</th>
+                    <th className="px-3 sm:px-4 py-2.5 sm:py-3 font-medium">{tr("Nomi")}</th>
+                    <th className="px-3 sm:px-4 py-2.5 sm:py-3 font-medium hidden sm:table-cell">{tr("Kategoriya")}</th>
+                    <th className="px-3 sm:px-4 py-2.5 sm:py-3 font-medium">{tr("Qoldiq")}</th>
+                    <th className="px-3 sm:px-4 py-2.5 sm:py-3 font-medium hidden sm:table-cell">{tr("Birlik")}</th>
+                    <th className="px-3 sm:px-4 py-2.5 sm:py-3 font-medium hidden md:table-cell">{tr("Min. miqdor")}</th>
+                    <th className="px-3 sm:px-4 py-2.5 sm:py-3 font-medium">{tr("Holat")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -553,24 +432,24 @@ export default function AdminInventory() {
                       <tr key={item.id} className={`${isEmpty ? "bg-red-500/10" : isLow ? "bg-amber-500/5" : "hover:bg-muted/30"} transition-colors`}>
                         <td className="px-3 sm:px-4 py-2.5 sm:py-3 font-medium text-foreground">
                           <div>{item.name}</div>
-                          <span className="text-xs text-muted-foreground sm:hidden capitalize">{getCatLabel(item.category)} · {item.unit}</span>
+                          <span className="text-xs text-muted-foreground sm:hidden capitalize">{stockCategory(item.category)} · {trv(item.unit)}</span>
                         </td>
-                        <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-muted-foreground capitalize hidden sm:table-cell">{getCatLabel(item.category)}</td>
+                        <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-muted-foreground capitalize hidden sm:table-cell">{stockCategory(item.category)}</td>
                         <td className="px-3 sm:px-4 py-2.5 sm:py-3">
                           <span className={`font-bold text-base sm:text-lg ${isEmpty ? "text-red-500" : isLow ? "text-amber-500" : "text-green-500"}`}>
                             {fmt(item.quantity)}
                           </span>
-                          <span className="text-xs text-muted-foreground ml-1 sm:hidden">{item.unit}</span>
+                          <span className="text-xs text-muted-foreground ml-1 sm:hidden">{trv(item.unit)}</span>
                         </td>
-                        <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-muted-foreground hidden sm:table-cell">{item.unit}</td>
+                        <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-muted-foreground hidden sm:table-cell">{trv(item.unit)}</td>
                         <td className="px-3 sm:px-4 py-2.5 sm:py-3 text-muted-foreground hidden md:table-cell">{fmt(item.minQuantity)}</td>
                         <td className="px-3 sm:px-4 py-2.5 sm:py-3">
                           {isEmpty ? (
-                            <Badge className="bg-red-500/20 text-red-500 border-red-500/30 text-[10px] sm:text-xs">Tugagan</Badge>
+                            <Badge className="bg-red-500/20 text-red-500 border-red-500/30 text-[10px] sm:text-xs">{tr("Tugagan")}</Badge>
                           ) : isLow ? (
-                            <Badge className="bg-amber-500/20 text-amber-500 border-amber-500/30 text-[10px] sm:text-xs">Kam</Badge>
+                            <Badge className="bg-amber-500/20 text-amber-500 border-amber-500/30 text-[10px] sm:text-xs">{tr("Kam")}</Badge>
                           ) : (
-                            <Badge className="bg-green-500/20 text-green-500 border-green-500/30 text-[10px] sm:text-xs">Yetarli</Badge>
+                            <Badge className="bg-green-500/20 text-green-500 border-green-500/30 text-[10px] sm:text-xs">{tr("Yetarli")}</Badge>
                           )}
                         </td>
                       </tr>
@@ -585,7 +464,7 @@ export default function AdminInventory() {
           {/* Recent out transactions */}
           {transactions.filter((t) => t.type === "out").length > 0 && (
             <div className="mt-6">
-              <h3 className="font-semibold text-foreground text-sm mb-2">So'nggi chiqimlar</h3>
+              <h3 className="font-semibold text-foreground text-sm mb-2">{tr("So'nggi chiqimlar")}</h3>
               <div className="space-y-1.5 max-h-60 overflow-y-auto">
                 {transactions.filter((t) => t.type === "out").slice(0, 20).map((tx) => (
                   <div key={tx.id} className="flex items-center gap-3 bg-card border border-border rounded-lg px-3 py-2 text-sm">
@@ -602,188 +481,41 @@ export default function AdminInventory() {
         </div>
       )}
 
-      {/* === Create Item Modal === */}
-      <Dialog open={itemModal} onOpenChange={setItemModal}>
-        <DialogContent className="bg-card border-border text-foreground max-w-md">
-          <DialogHeader><DialogTitle>{editingItem ? "Mahsulotni tahrirlash" : "Yangi mahsulot qo'shish"}</DialogTitle></DialogHeader>
-          <div className="space-y-3 max-h-[75vh] overflow-y-auto pr-1">
-            {/* Rasm — tepada kvadrat */}
-            <div>
-              <Label className="text-xs">Rasm (ixtiyoriy)</Label>
-              <div className="mt-1.5 flex flex-col items-center gap-2">
-                <div className="w-32 h-32 rounded-xl border border-border bg-muted overflow-hidden flex items-center justify-center">
-                  {itemForm.imageUrl ? (
-                    <img src={itemForm.imageUrl} alt="preview" className="w-full h-full object-cover" />
-                  ) : (
-                    <Package className="h-8 w-8 text-muted-foreground opacity-30" />
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-dashed border-border rounded-lg cursor-pointer hover:border-primary hover:bg-primary/5 transition-colors text-xs text-muted-foreground hover:text-primary">
-                    {itemForm.imageUrl ? "Boshqa rasm" : "Rasm yuklash"}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="sr-only"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        const canvas = document.createElement("canvas");
-                        const img = new Image();
-                        img.onload = () => {
-                          const SIZE = 300;
-                          canvas.width = SIZE; canvas.height = SIZE;
-                          const ctx = canvas.getContext("2d")!;
-                          const scale = Math.max(SIZE / img.width, SIZE / img.height);
-                          const w = img.width * scale, h = img.height * scale;
-                          ctx.drawImage(img, (SIZE - w) / 2, (SIZE - h) / 2, w, h);
-                          setItemForm((f) => ({ ...f, imageUrl: canvas.toDataURL("image/jpeg", 0.7) }));
-                          URL.revokeObjectURL(img.src);
-                        };
-                        img.src = URL.createObjectURL(file);
-                        e.target.value = "";
-                      }}
-                    />
-                  </label>
-                  {itemForm.imageUrl && (
-                    <button type="button" onClick={() => setItemForm((f) => ({ ...f, imageUrl: "" }))} className="text-xs text-red-500 hover:text-red-400">O'chirish</button>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Turi */}
-            <div>
-              <Label>Turi *</Label>
-              <Select value={itemForm.itemType} onValueChange={(v) => setItemForm((f) => ({ ...f, itemType: v }))}>
-                <SelectTrigger className="mt-1 bg-input border-input"><SelectValue /></SelectTrigger>
-                <SelectContent className="bg-card border-border">
-                  <SelectItem value="direct">To'g'ri sotiladigan (tayyor)</SelectItem>
-                  <SelectItem value="ingredient">Masalliq (ovqat uchun)</SelectItem>
-                </SelectContent>
-              </Select>
-              <p className="text-[10px] text-muted-foreground mt-1">
-                {itemForm.itemType === "direct" ? "Kassada sotilganda ombordan kamayadi" : "Ovqat sotilganda retseptga qarab kamayadi"}
-              </p>
-            </div>
-
-            {/* Nomi */}
-            <div>
-              <Label>Nomi *</Label>
-              <Input value={itemForm.name} onChange={(e) => setItemForm((f) => ({ ...f, name: e.target.value }))} placeholder="Masalan: Kartoshka" className="mt-1 bg-input border-input" />
-            </div>
-
-            {/* Kategoriya */}
-            <div>
-              <Label>Kategoriya</Label>
-              <Select value={itemForm.category} onValueChange={(v) => setItemForm((f) => ({ ...f, category: v }))}>
-                <SelectTrigger className="mt-1 bg-input border-input"><SelectValue /></SelectTrigger>
-                <SelectContent className="bg-card border-border !max-h-60" position="popper" sideOffset={4}>
-                  {CATEGORIES.map((c) => <SelectItem key={c.value} value={c.value}>{c.label} · {c.ru}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Miqdor va birlik */}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label>Miqdor ({itemForm.packUnit.toUpperCase()}) *</Label>
-                <Input type="number" value={itemForm.quantity} onChange={(e) => setItemForm((f) => ({ ...f, quantity: e.target.value }))} placeholder="10" className="mt-1 bg-input border-input" />
-              </div>
-              <div>
-                <Label>Qabul qilish birligi</Label>
-                <Select value={itemForm.packUnit} onValueChange={(v) => setItemForm((f) => ({ ...f, packUnit: v }))}>
-                  <SelectTrigger className="mt-1 bg-input border-input"><SelectValue /></SelectTrigger>
-                  <SelectContent className="bg-card border-border">
-                    {PACK_UNITS.map((u) => <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            {/* Sotuv birligi va pack_size */}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label>1 {itemForm.packUnit.toUpperCase()} tarkibi *</Label>
-                <Select value={itemForm.unit} onValueChange={(v) => setItemForm((f) => ({ ...f, unit: v }))}>
-                  <SelectTrigger className="mt-1 bg-input border-input"><SelectValue /></SelectTrigger>
-                  <SelectContent className="bg-card border-border">
-                    {UNITS.map((u) => <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-                <p className="text-[10px] text-muted-foreground mt-1">1 {itemForm.packUnit.toUpperCase()} ichida nechta {itemForm.unit.toUpperCase()} bor</p>
-              </div>
-              <div>
-                <Label>1 {itemForm.packUnit.toUpperCase()} = ? {itemForm.unit.toUpperCase()}</Label>
-                <Input type="number" value={itemForm.packSize} onChange={(e) => setItemForm((f) => ({ ...f, packSize: e.target.value }))} placeholder="6" className="mt-1 bg-input border-input" />
-              </div>
-            </div>
-            <p className="text-xs text-green-500 -mt-1">
-              {parseFloat(itemForm.packSize) > 0 && parseFloat(itemForm.quantity) > 0
-                ? `= ${(parseFloat(itemForm.quantity) * parseFloat(itemForm.packSize)).toFixed(0)} ${itemForm.unit.toUpperCase()} (omborda)`
-                : `Agar 1 ${itemForm.packUnit.toUpperCase()} = 6 ${itemForm.unit.toUpperCase()} bo'lsa, 10 ${itemForm.packUnit.toUpperCase()} = 60 ${itemForm.unit.toUpperCase()} bo'ladi`}
-            </p>
-
-            {/* Min miqdor */}
-            <div>
-                <Label>Min. miqdor ({itemForm.unit.toUpperCase()}, ogohlantirish)</Label>
-              <Input type="number" value={itemForm.minQuantity} onChange={(e) => setItemForm((f) => ({ ...f, minQuantity: e.target.value }))} placeholder="10" className="mt-1 bg-input border-input" />
-            </div>
-
-            {/* Narxlar */}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label>Tan narxi ({itemForm.unit.toUpperCase()})</Label>
-                <Input type="number" value={itemForm.costPrice} onChange={(e) => setItemForm((f) => ({ ...f, costPrice: e.target.value }))} placeholder="5000" className="mt-1 bg-input border-input" />
-              </div>
-              <div>
-                <Label>Sotuv narxi ({itemForm.unit.toUpperCase()})</Label>
-                <Input type="number" value={itemForm.sellPrice} onChange={(e) => setItemForm((f) => ({ ...f, sellPrice: e.target.value }))} placeholder="8000" className="mt-1 bg-input border-input" />
-              </div>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setItemModal(false)}>Bekor</Button>
-            <Button onClick={handleSaveItem} disabled={createItem.isPending || updateItem.isPending} className="bg-primary hover:bg-primary/90">
-              {createItem.isPending || updateItem.isPending ? "..." : editingItem ? "Saqlash" : "Qo'shish"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {target && <CafeProductDialog key={`${target.product?.id}-${target.item?.id}`} target={target} products={products} items={items} onOpen={setTarget} onClose={() => setTarget(null)} />}
 
       {/* === Transaction Modal === */}
       <Dialog open={txModal} onOpenChange={setTxModal}>
         <DialogContent className="bg-card border-border text-foreground max-w-sm">
           <DialogHeader>
-            <DialogTitle>{tab === "in" ? "Kirim qilish" : "Chiqim qilish"}</DialogTitle>
+            <DialogTitle>{tab === "in" ? tr("Kirim qilish") : tr("Chiqim qilish")}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div>
-              <Label>Mahsulot *</Label>
+              <Label>{tr("Mahsulot *")}</Label>
               <Select value={txForm.itemId} onValueChange={(v) => setTxForm((f) => ({ ...f, itemId: v }))}>
-                <SelectTrigger className="mt-1 bg-input border-input"><SelectValue placeholder="Tanlang" /></SelectTrigger>
+                <SelectTrigger className="mt-1 bg-input border-input"><SelectValue placeholder={tr("Tanlang")} /></SelectTrigger>
                 <SelectContent className="bg-card border-border max-h-60">
                   {items.map((i) => (
                     <SelectItem key={i.id} value={String(i.id)}>
-                      {i.name} ({fmt(i.quantity)} {i.unit})
+                      {i.name} ({fmt(i.quantity)} {trv(i.unit)})
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div>
-              <Label>Miqdor *</Label>
+              <Label>{tr("Miqdor *")}</Label>
               <Input type="number" value={txForm.quantity} onChange={(e) => setTxForm((f) => ({ ...f, quantity: e.target.value }))} placeholder="0" className="mt-1 bg-input border-input" />
             </div>
             <div>
-              <Label>Izoh (ixtiyoriy)</Label>
-              <Input value={txForm.note} onChange={(e) => setTxForm((f) => ({ ...f, note: e.target.value }))} placeholder="Masalan: Bozordan olib kelindi" className="mt-1 bg-input border-input" />
+              <Label>{tr("Izoh (ixtiyoriy)")}</Label>
+              <Input value={txForm.note} onChange={(e) => setTxForm((f) => ({ ...f, note: e.target.value }))} placeholder={tr("Masalan: Bozordan olib kelindi")} className="mt-1 bg-input border-input" />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setTxModal(false)}>Bekor</Button>
+            <Button variant="outline" onClick={() => setTxModal(false)}>{tr("Bekor")}</Button>
             <Button onClick={handleCreateTx} disabled={createTx.isPending} variant={tab === "in" ? "success" : "destructive"}>
-              {createTx.isPending ? "..." : tab === "in" ? "Kirim" : "Chiqim"}
+              {createTx.isPending ? "..." : tab === "in" ? tr("Kirim") : tr("Chiqim")}
             </Button>
           </DialogFooter>
         </DialogContent>

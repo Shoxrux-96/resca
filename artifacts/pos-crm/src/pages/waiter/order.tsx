@@ -1,3 +1,7 @@
+import { ProductPhoto } from "@/components/product-photo";
+import { exactSum, formatNumber, roundTiyin } from "@/lib/money";
+import { cartCount as countOf, WeightInput } from "@/components/pos-card";
+import { MoveTableDialog } from "@/components/move-table-dialog";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useParams, useLocation } from "wouter";
 import {
@@ -16,11 +20,13 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import {
-  ArrowLeft, Search, Plus, Minus, Trash2, Save, X, ShoppingCart, CheckCircle, Ban,
+  ArrowLeft, ArrowRightLeft, Search, Plus, Minus, Trash2, Save, X, ShoppingCart, CheckCircle, Ban,
   Send, ChefHat, UtensilsCrossed,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { errorText } from "@/lib/api";
 import { formatDateTime24 } from "@/lib/datetime";
+import { tr, trv } from "@/lib/i18n";
 
 type RoomBooking = {
   id: number; venueId: number; roomId: number; tableId?: number | null;
@@ -43,15 +49,15 @@ type TableInfo = {
 };
 
 function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+  return formatNumber(n);
 }
 
 const ITEM_STATUS = {
-  draft: { label: "Qoralama", color: "text-muted-foreground bg-muted border-border/50" },
-  sent: { label: "Oshxonada", color: "text-yellow-400 bg-yellow-500/10 border-yellow-500/40" },
-  preparing: { label: "Tayyorlanmoqda", color: "text-orange-400 bg-orange-500/10 border-orange-500/40" },
-  ready: { label: "Tayyor", color: "text-emerald-400 bg-emerald-500/10 border-emerald-500/40" },
-  served: { label: "Yetkazildi", color: "text-blue-400 bg-blue-500/10 border-blue-500/40" },
+  draft: { label: tr("Qoralama"), color: "text-muted-foreground bg-muted border-border/50" },
+  sent: { label: tr("Oshxonada"), color: "text-yellow-400 bg-yellow-500/10 border-yellow-500/40" },
+  preparing: { label: tr("Tayyorlanmoqda"), color: "text-orange-400 bg-orange-500/10 border-orange-500/40" },
+  ready: { label: tr("Tayyor"), color: "text-emerald-400 bg-emerald-500/10 border-emerald-500/40" },
+  served: { label: tr("Yetkazildi"), color: "text-blue-400 bg-blue-500/10 border-blue-500/40" },
 } as const;
 
 export default function WaiterOrder() {
@@ -87,7 +93,7 @@ export default function WaiterOrder() {
   const { data: bookings } = useQuery<RoomBooking[]>({
     queryKey: ["room-bookings", venueId],
     enabled: !!venueId && !!token,
-    refetchInterval: 5_000,
+    refetchInterval: 60_000,
     queryFn: async () => {
       const res = await fetch(`/api/venues/${venueId}/room-bookings`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -128,7 +134,9 @@ export default function WaiterOrder() {
     return (openOrders ?? []).filter((o) => o.tableId === tableId);
   }, [openOrders, tableId]);
 
-  const existingOrder = allTableOrders[0] ?? null;
+  const [activeRoundIdx, setActiveRoundIdx] = useState(0);
+  const [moving, setMoving] = useState(false);
+  const existingOrder = allTableOrders[activeRoundIdx] ?? allTableOrders[0] ?? null;
   const orderCount = allTableOrders.length;
 
   // Check if this order belongs to the current waiter
@@ -179,8 +187,10 @@ export default function WaiterOrder() {
   );
 
   const addProduct = (product: Product) => {
+    if (product.isScale) setShowCart(true); // telefonda og'irlik maydoni savat oynasida
     setCart((prev) => {
       const ex = prev.find((i) => i.product.id === product.id);
+      if (product.isScale) return ex ? prev : [...prev, { product, quantity: 0 }]; // og'irligi savatda yoziladi
       return ex ? prev.map((i) => i.product.id === product.id ? { ...i, quantity: i.quantity + 1 } : i) : [...prev, { product, quantity: 1 }];
     });
   };
@@ -189,9 +199,17 @@ export default function WaiterOrder() {
     setCart((prev) => prev.map((i) => i.product.id === productId ? { ...i, quantity: i.quantity + delta } : i).filter((i) => i.quantity > 0));
   };
 
+  const setWeight = (productId: number, quantity: number) => setCart((prev) => prev.map((i) => (i.product.id === productId ? { ...i, quantity } : i)));
+  const unweighed = () => {
+    const found = cart.find((i) => !i.quantity);
+    if (found) setShowCart(true);
+    if (found) toast({ title: tr("{0}: og'irligini yozing", found.product.name), variant: "destructive" });
+    return !!found;
+  };
+
   const removeItem = (productId: number) => setCart((prev) => prev.filter((i) => i.product.id !== productId));
-  const total = cart.reduce((s, i) => s + i.product.price * i.quantity, 0);
-  const cartCount = cart.reduce((s, i) => s + i.quantity, 0);
+  const total = Number(exactSum(cart.map((i) => roundTiyin(i.product.price * i.quantity))));
+  const cartCount = countOf(cart);
   const orderTotal = orderItems.reduce((s, i) => s + i.total, 0);
 
   const invalidate = () => {
@@ -199,24 +217,25 @@ export default function WaiterOrder() {
   };
 
   const handleSave = async () => {
-    if (cart.length === 0) { toast({ title: "Mahsulot qo'shing", variant: "destructive" }); return; }
+    if (cart.length === 0) { toast({ title: tr("Mahsulot qo'shing"), variant: "destructive" }); return; }
+    if (unweighed()) return;
     if (tableBooking && !existingOrder) {
-      toast({ title: `Bu stol bron qilingan (${tableBooking.customerName})`, variant: "destructive" });
+      toast({ title: tr("Bu stol bron qilingan ({0})", tableBooking.customerName), variant: "destructive" });
       return;
     }
     const items = cart.map((i) => ({ productId: i.product.id, quantity: i.quantity }));
     const onSuccess = () => {
       setCart([]);
       invalidate();
-      toast({ title: "Mahsulotlar saqlandi", variant: "default" });
+      toast({ title: tr("Mahsulotlar saqlandi"), variant: "default" });
     };
     const onError = (err: any) => {
       const status = err?.status ?? err?.response?.status ?? 0;
       const msg = status === 409
-        ? "Bu stol boshqa afitsiant tomonidan xizmat ko'rsatilmoqda"
+        ? tr("Bu stol boshqa afitsiant tomonidan xizmat ko'rsatilmoqda")
         : status === 403
-        ? "Bu sizning mijozingiz emas"
-        : err?.data?.error ?? "Xatolik";
+        ? tr("Bu sizning mijozingiz emas")
+        : err?.data?.error ?? tr("Xatolik");
       toast({ title: msg, variant: "destructive" });
     };
 
@@ -229,13 +248,13 @@ export default function WaiterOrder() {
         });
         if (!r.ok) {
           const err = await r.json().catch(() => ({}));
-          if (r.status === 403) throw new Error("Bu sizning mijozingiz emas");
-          if (r.status === 409) throw new Error("Bu stol boshqa afitsiant tomonidan xizmat ko'rsatilmoqda");
-          throw new Error(err.detail || "Xatolik");
+          if (r.status === 403) throw new Error(tr("Bu sizning mijozingiz emas"));
+          if (r.status === 409) throw new Error(tr("Bu stol boshqa afitsiant tomonidan xizmat ko'rsatilmoqda"));
+          throw new Error(err.detail || tr("Xatolik"));
         }
         onSuccess();
       } catch (e: any) {
-        toast({ title: e.message || "Xatolik", variant: "destructive" });
+        toast({ title: e.message || tr("Xatolik"), variant: "destructive" });
       }
     } else {
       createOpenOrder.mutate(
@@ -245,8 +264,6 @@ export default function WaiterOrder() {
     }
   };
 
-  const [activeRoundIdx, setActiveRoundIdx] = useState(0);
-
   useEffect(() => {
     if (orderCount > 0 && activeRoundIdx >= orderCount) {
       setActiveRoundIdx(orderCount - 1);
@@ -254,9 +271,10 @@ export default function WaiterOrder() {
   }, [orderCount, activeRoundIdx]);
 
   const handleNewRound = () => {
-    if (cart.length === 0) { toast({ title: "Avval mahsulot qo'shing", variant: "destructive" }); return; }
+    if (cart.length === 0) { toast({ title: tr("Avval mahsulot qo'shing"), variant: "destructive" }); return; }
+    if (unweighed()) return;
     if (tableBooking && !existingOrder) {
-      toast({ title: `Bu stol bron qilingan (${tableBooking.customerName})`, variant: "destructive" });
+      toast({ title: tr("Bu stol bron qilingan ({0})", tableBooking.customerName), variant: "destructive" });
       return;
     }
     const items = cart.map((i) => ({ productId: i.product.id, quantity: i.quantity }));
@@ -266,15 +284,15 @@ export default function WaiterOrder() {
         onSuccess: () => {
           setCart([]);
           invalidate();
-          toast({ title: "Yangi tur qo'shildi", variant: "default" });
+          toast({ title: tr("Yangi tur qo'shildi"), variant: "default" });
         },
         onError: (err: any) => {
           const status = err?.status ?? err?.response?.status ?? 0;
           const msg = status === 409
-            ? "Bu stol boshqa afitsiant tomonidan xizmat ko'rsatilmoqda"
+            ? tr("Bu stol boshqa afitsiant tomonidan xizmat ko'rsatilmoqda")
             : status === 403
-            ? "Bu sizning mijozingiz emas"
-            : err?.data?.error ?? "Xatolik";
+            ? tr("Bu sizning mijozingiz emas")
+            : err?.data?.error ?? tr("Xatolik");
           toast({ title: msg, variant: "destructive" });
         },
       }
@@ -292,13 +310,13 @@ export default function WaiterOrder() {
       });
       if (!r.ok) {
         const err = await r.json().catch(() => ({}));
-        if (r.status === 403) throw new Error("Bu sizning mijozingiz emas");
-        throw new Error(err.detail || "Xatolik");
+        if (r.status === 403) throw new Error(tr("Bu sizning mijozingiz emas"));
+        throw new Error(err.detail || tr("Xatolik"));
       }
       invalidate();
-      toast({ title: "Oshxonaga yuborildi", variant: "default" });
+      toast({ title: tr("Oshxonaga yuborildi"), variant: "default" });
     } catch (e: any) {
-      toast({ title: e.message || "Xatolik", variant: "destructive" });
+      toast({ title: e.message || tr("Xatolik"), variant: "destructive" });
     } finally {
       setSendBusy(false);
     }
@@ -314,13 +332,13 @@ export default function WaiterOrder() {
       });
       if (!r.ok) {
         const err = await r.json().catch(() => ({}));
-        if (r.status === 403) throw new Error("Bu sizning mijozingiz emas");
-        throw new Error(err.detail || "Xatolik");
+        if (r.status === 403) throw new Error(tr("Bu sizning mijozingiz emas"));
+        throw new Error(err.detail || tr("Xatolik"));
       }
       invalidate();
-      toast({ title: "Yetkazildi", variant: "default" });
+      toast({ title: tr("Yetkazildi"), variant: "default" });
     } catch (e: any) {
-      toast({ title: e.message || "Xatolik", variant: "destructive" });
+      toast({ title: e.message || tr("Xatolik"), variant: "destructive" });
     } finally {
       setServeBusy(null);
     }
@@ -328,23 +346,21 @@ export default function WaiterOrder() {
 
   const handleCancel = () => {
     if (!existingOrder) { setLocation("/waiter/orders"); return; }
-    if (!confirm("Bu buyurtmani bekor qilasizmi?")) return;
+    if (!confirm(tr("Bu buyurtmani bekor qilasizmi?"))) return;
     cancelOpenOrder.mutate({ venueId, orderId: existingOrder.id }, {
       onSuccess: () => {
         invalidate();
         setLocation("/waiter/orders");
       },
       onError: (err: any) => {
-        const status = err?.status ?? err?.response?.status ?? 0;
-        const msg = status === 403 ? "Bu sizning mijozingiz emas" : "Xatolik";
-        toast({ title: msg, variant: "destructive" });
+        toast({ title: errorText(err), variant: "destructive" });
       },
     });
   };
 
   const handleWaiterClose = async () => {
     if (!existingOrder) return;
-    if (!confirm("Buyurtmani yopish va kassirga topshirishni tasdiqlaysizmi?")) return;
+    if (!confirm(tr("Buyurtmani yopish va kassirga topshirishni tasdiqlaysizmi?"))) return;
     try {
       const r = await fetch(`/api/venues/${venueId}/open-orders/${existingOrder.id}/waiter-close`, {
         method: "PATCH",
@@ -352,14 +368,14 @@ export default function WaiterOrder() {
       });
       if (!r.ok) {
         const err = await r.json().catch(() => ({}));
-        if (r.status === 403) throw new Error("Bu sizning mijozingiz emas");
-        throw new Error(err.detail || "Xatolik");
+        if (r.status === 403) throw new Error(tr("Bu sizning mijozingiz emas"));
+        throw new Error(err.detail || tr("Xatolik"));
       }
       invalidate();
       setSaved(true);
       setTimeout(() => setLocation("/waiter/orders"), 1400);
     } catch (e: any) {
-      toast({ title: e.message || "Xatolik", variant: "destructive" });
+      toast({ title: e.message || tr("Xatolik"), variant: "destructive" });
     }
   };
 
@@ -369,8 +385,8 @@ export default function WaiterOrder() {
         <div className="w-20 h-20 rounded-full bg-emerald-500/20 flex items-center justify-center mb-5">
           <CheckCircle className="h-12 w-12 text-emerald-400" />
         </div>
-        <p className="text-2xl font-bold text-foreground">Buyurtma yopildi!</p>
-        <p className="text-muted-foreground mt-2">Kassirga topshirildi</p>
+        <p className="text-2xl font-bold text-foreground">{tr("Buyurtma yopildi!")}</p>
+        <p className="text-muted-foreground mt-2">{tr("Kassirga topshirildi")}</p>
       </div>
     );
   }
@@ -381,15 +397,15 @@ export default function WaiterOrder() {
         <div className="w-20 h-20 rounded-full bg-red-500/10 flex items-center justify-center mb-5">
           <Ban className="h-12 w-12 text-red-400" />
         </div>
-        <p className="text-2xl font-bold text-foreground">Bu sizning mijozingiz emas</p>
+        <p className="text-2xl font-bold text-foreground">{tr("Bu sizning mijozingiz emas")}</p>
         <p className="text-muted-foreground mt-2 text-center max-w-xs">
-          Ushbu buyurtma boshqa afitsiant tomonidan xizmat ko'rsatilmoqda
+          {tr("Ushbu buyurtma boshqa afitsiant tomonidan xizmat ko'rsatilmoqda")}
         </p>
         <button
           onClick={() => setLocation("/waiter/orders")}
           className="mt-6 px-6 py-2.5 bg-primary hover:bg-primary/90 rounded-xl text-primary-foreground text-sm font-semibold active:scale-95 transition-all"
         >
-          Ortga qaytish
+          {tr("Ortga qaytish")}
         </button>
       </div>
     );
@@ -399,6 +415,10 @@ export default function WaiterOrder() {
 
   return (
     <div className="fixed inset-0 flex flex-col bg-background overflow-hidden">
+      {moving && existingOrder && (
+        <MoveTableDialog venueId={venueId} order={existingOrder} onClose={() => setMoving(false)}
+          onMoved={(id) => { setMoving(false); setActiveRoundIdx(0); setLocation(`/waiter/table/${id}`); }} />
+      )}
       <header className="flex items-center gap-3 px-4 h-14 border-b border-border bg-card shrink-0">
         <button
           onClick={() => setLocation("/waiter/orders")}
@@ -408,7 +428,7 @@ export default function WaiterOrder() {
         </button>
         <div className="flex-1 min-w-0">
           <p className="font-bold text-foreground text-base leading-tight">
-            {tableInfo ? `Stol #${tableInfo.number}` : "Buyurtma"}
+            {tableInfo ? tr("Stol #{0}", tableInfo.number) : tr("Buyurtma")}
             {tableInfo?.name ? ` · ${tableInfo.name}` : ""}
           </p>
           {tableInfo?.roomName && (
@@ -448,7 +468,7 @@ export default function WaiterOrder() {
       {/* Round selector bar */}
       {orderCount > 1 && (
         <div className="bg-muted border-b border-border px-4 py-2 flex items-center gap-2 overflow-x-auto shrink-0">
-          <span className="text-xs text-muted-foreground shrink-0">Turlar:</span>
+          <span className="text-xs text-muted-foreground shrink-0">{tr("Turlar:")}</span>
           {allTableOrders.map((o, i) => (
             <button
               key={o.id}
@@ -468,7 +488,7 @@ export default function WaiterOrder() {
             className="shrink-0 flex items-center gap-1 text-xs font-medium px-3 py-1.5 rounded-lg bg-primary hover:bg-primary/90 disabled:opacity-50 text-primary-foreground transition-all ml-auto"
           >
             <Plus className="h-3 w-3" />
-            Yangi tur
+            {tr("Yangi tur")}
           </button>
         </div>
       )}
@@ -477,14 +497,13 @@ export default function WaiterOrder() {
         <div className="bg-yellow-500/10 border-b border-yellow-600/30 px-4 py-2.5 flex items-center gap-2.5 shrink-0">
           <Ban className="h-4 w-4 text-yellow-400 shrink-0" />
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-medium text-yellow-400">Stol bron qilingan</p>
+            <p className="text-xs font-medium text-yellow-400">{tr("Stol bron qilingan")}</p>
             <p className="text-xs text-yellow-200/80">
               {tableBooking.customerName}
               {tableBooking.customerPhone && <> · {tableBooking.customerPhone}</>}
             </p>
             <p className="text-[10px] text-yellow-200/60">
-              {formatDateTime24(tableBooking.startAt)} - {formatDateTime24(tableBooking.endAt)}
-              {" · "}Bron: {formatDateTime24(tableBooking.createdAt)}
+              {tr("{0} - {1} · Bron: {2}", formatDateTime24(tableBooking.startAt), formatDateTime24(tableBooking.endAt), formatDateTime24(tableBooking.createdAt))}
             </p>
           </div>
         </div>
@@ -500,7 +519,7 @@ export default function WaiterOrder() {
                 ref={searchRef}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Mahsulot qidiring..."
+                placeholder={tr("Mahsulot qidiring...")}
                 className="w-full pl-9 pr-9 py-2.5 bg-card border border-input text-foreground rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 transition"
               />
               {search && (
@@ -522,7 +541,7 @@ export default function WaiterOrder() {
                       : "bg-card border border-border text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  {cat}
+                  {trv(cat)}
                 </button>
               ))}
             </div>
@@ -533,7 +552,7 @@ export default function WaiterOrder() {
             {filteredProducts.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
                 <Search className="h-10 w-10 mb-3 opacity-20" />
-                <p className="text-sm">Mahsulot topilmadi</p>
+                <p className="text-sm">{tr("Mahsulot topilmadi")}</p>
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
@@ -550,22 +569,16 @@ export default function WaiterOrder() {
                       }`}
                     >
                       {inCart && (
-                        <span className="absolute top-2 right-2 w-5 h-5 bg-primary text-primary-foreground text-[10px] font-bold rounded-full flex items-center justify-center leading-none">
-                          {inCart.quantity}
+                        <span className="absolute top-2 right-2 w-5 h-5 bg-primary text-primary-foreground text-[10px] font-bold rounded-full flex items-center justify-center leading-none z-10">
+                          {product.isScale ? "⚖" : inCart.quantity}
                         </span>
                       )}
-                      {product.imageUrl && (
-                        <img
-                          src={product.imageUrl}
-                          alt={product.name}
-                          className="w-full h-20 object-cover rounded-lg mb-2"
-                        />
-                      )}
+                      <div className="mb-2 aspect-square w-full overflow-hidden rounded-lg"><ProductPhoto url={product.imageUrl} category={product.category} cafe /></div>
                       <p className="text-sm font-semibold text-foreground leading-tight line-clamp-2">{product.name}</p>
                       {product.category && (
-                        <p className="text-xs text-muted-foreground mt-0.5">{product.category}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">{trv(product.category)}</p>
                       )}
-                      <p className="text-sm font-bold text-primary mt-1.5">{fmt(product.price)} so'm</p>
+                      <p className="text-sm font-bold text-primary mt-1.5">{tr("{0} so'm", fmt(product.price))}{product.isScale ? ` / ${trv(product.unit)}` : ""}</p>
                     </button>
                   );
                 })}
@@ -580,6 +593,7 @@ export default function WaiterOrder() {
             draftItems={draftItems}
             batches={batches}
             orderTotal={orderTotal}
+            onMove={() => setMoving(true)}
             existingOrder={existingOrder}
             cart={cart}
             total={total}
@@ -588,6 +602,7 @@ export default function WaiterOrder() {
             serveBusy={serveBusy}
             cancelPending={cancelOpenOrder.isPending}
             onChangeQty={changeQty}
+            onWeight={setWeight}
             onRemove={removeItem}
             onSave={handleSave}
             onSendBatch={handleSendBatch}
@@ -607,7 +622,7 @@ export default function WaiterOrder() {
             className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-red-500/40 text-red-400 text-sm font-medium hover:bg-red-500/10 active:scale-95 transition-all disabled:opacity-50"
           >
             <Trash2 className="h-4 w-4" />
-            Bekor
+            {tr("Bekor")}
           </button>
         )}
         {existingOrder && draftItems.length > 0 && (
@@ -617,7 +632,7 @@ export default function WaiterOrder() {
             className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-yellow-600 hover:bg-yellow-700 disabled:opacity-50 text-white text-sm font-semibold active:scale-[0.98] transition-all"
           >
             <Send className="h-4 w-4" />
-            {sendBusy ? "..." : "Oshxonaga"}
+            {sendBusy ? "..." : tr("Oshxonaga")}
           </button>
         )}
         {existingOrder && cart.length > 0 && orderCount > 0 && (
@@ -627,7 +642,7 @@ export default function WaiterOrder() {
             className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-primary hover:bg-primary/90 disabled:opacity-50 text-primary-foreground text-sm font-semibold active:scale-[0.98] transition-all"
           >
             <Plus className="h-4 w-4" />
-            {createOpenOrder.isPending ? "..." : "Yangi tur"}
+            {createOpenOrder.isPending ? "..." : tr("Yangi tur")}
           </button>
         )}
         <button
@@ -637,11 +652,11 @@ export default function WaiterOrder() {
         >
           <span className="flex items-center gap-2">
             <Save className="h-4 w-4" />
-            {isBusy ? "Saqlanmoqda..." : existingOrder ? "Qo'shish" : "Saqlash"}
+            {isBusy ? tr("Saqlanmoqda...") : existingOrder ? tr("Qo'shish") : tr("Saqlash")}
           </span>
           {cart.length > 0 && (
             <span className="bg-white/20 px-2 py-0.5 rounded-lg text-xs font-bold">
-              {fmt(total)} so'm
+              {tr("{0} so'm", fmt(total))}
             </span>
           )}
         </button>
@@ -655,7 +670,7 @@ export default function WaiterOrder() {
             <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
               <h3 className="font-bold text-foreground flex items-center gap-2">
                 <ShoppingCart className="h-4 w-4" />
-                Savat ({cartCount} ta)
+                {tr("Savat ({0} ta)", cartCount)}
               </h3>
               <button onClick={() => setShowCart(false)} className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent">
                 <X className="h-4 w-4" />
@@ -666,6 +681,7 @@ export default function WaiterOrder() {
                 draftItems={draftItems}
                 batches={batches}
                 orderTotal={orderTotal}
+                onMove={() => { setShowCart(false); setMoving(true); }}
                 existingOrder={existingOrder}
                 cart={cart}
                 total={total}
@@ -674,6 +690,7 @@ export default function WaiterOrder() {
                 serveBusy={serveBusy}
                 cancelPending={cancelOpenOrder.isPending}
                 onChangeQty={changeQty}
+                onWeight={setWeight}
                 onRemove={removeItem}
                 onSave={() => { setShowCart(false); handleSave(); }}
                 onSendBatch={() => { setShowCart(false); handleSendBatch(); }}
@@ -693,7 +710,7 @@ export default function WaiterOrder() {
 function BatchPanel({
   draftItems, batches, orderTotal, existingOrder,
   cart, total, isBusy, sendBusy, serveBusy, cancelPending,
-  onChangeQty, onRemove, onSave, onSendBatch, onServeBatch, onCancel, onWaiterClose, compact,
+  onChangeQty, onWeight, onRemove, onSave, onSendBatch, onServeBatch, onCancel, onWaiterClose, onMove, compact,
 }: {
   draftItems: OrderItemEx[];
   batches: BatchGroup[];
@@ -706,15 +723,19 @@ function BatchPanel({
   serveBusy: number | null;
   cancelPending: boolean;
   onChangeQty: (id: number, d: number) => void;
+  onWeight: (id: number, quantity: number) => void;
   onRemove: (id: number) => void;
   onSave: () => void;
   onSendBatch: () => void;
   onServeBatch: (batchNumber: number) => void;
   onCancel: () => void;
   onWaiterClose: () => void;
+  onMove: () => void;
   compact?: boolean;
 }) {
-  const grandTotal = orderTotal + total;
+  const pct = existingOrder?.servicePct ?? 0;
+  const service = roundTiyin((orderTotal * pct) / 100) + roundTiyin((total * pct) / 100);
+  const grandTotal = roundTiyin(orderTotal + total + service);
 
   return (
     <>
@@ -723,14 +744,14 @@ function BatchPanel({
         {draftItems.length > 0 && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Qoralama</p>
+              <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">{tr("Qoralama")}</p>
               <button
                 onClick={onSendBatch}
                 disabled={sendBusy}
                 className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-yellow-600 hover:bg-yellow-700 disabled:opacity-50 text-white text-xs font-medium transition-all"
               >
                 <Send className="h-3 w-3" />
-                {sendBusy ? "..." : "Oshxonaga"}
+                {sendBusy ? "..." : tr("Oshxonaga")}
               </button>
             </div>
             {draftItems.map((item) => (
@@ -738,7 +759,7 @@ function BatchPanel({
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-foreground truncate">{item.productName}</p>
                   <p className="text-xs text-muted-foreground">
-                    {fmt(item.unitPrice)} × {item.quantity} = {fmt(item.total)} so'm
+                    {tr("{0} × {1} = {2} so'm", fmt(item.unitPrice), formatNumber(item.quantity), fmt(item.total))}
                   </p>
                 </div>
               </div>
@@ -765,7 +786,7 @@ function BatchPanel({
                     className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-medium transition-all"
                   >
                     <UtensilsCrossed className="h-3 w-3" />
-                    {serveBusy === batch.batchNumber ? "..." : "Yetkazish"}
+                    {serveBusy === batch.batchNumber ? "..." : tr("Yetkazish")}
                   </button>
                 )}
               </div>
@@ -774,7 +795,7 @@ function BatchPanel({
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-foreground truncate">{item.productName}</p>
                     <p className="text-xs text-muted-foreground">
-                      {fmt(item.unitPrice)} × {item.quantity} = {fmt(item.total)} so'm
+                      {tr("{0} × {1} = {2} so'm", fmt(item.unitPrice), formatNumber(item.quantity), fmt(item.total))}
                     </p>
                   </div>
                 </div>
@@ -786,16 +807,17 @@ function BatchPanel({
         {/* New cart items */}
         {cart.length > 0 && (
           <div className="space-y-1.5">
-            <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Yangi</p>
+            <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">{tr("Yangi")}</p>
             {cart.map((item) => (
               <div key={`c-${item.product.id}`} className="flex items-center gap-2 bg-muted rounded-xl px-3 py-2.5">
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-foreground truncate">{item.product.name}</p>
                   <p className="text-xs text-muted-foreground">
-                    {fmt(item.product.price)} × {item.quantity} = {fmt(item.product.price * item.quantity)} so'm
+                    {tr("{0} × {1} = {2} so'm", fmt(item.product.price), formatNumber(item.quantity), fmt(roundTiyin(item.product.price * item.quantity)))}
                   </p>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
+                  {item.product.isScale ? <WeightInput value={item.quantity} unit={item.product.unit} name={item.product.name} onChange={(q) => onWeight(item.product.id, q)} /> : <>
                   <button onClick={() => onChangeQty(item.product.id, -1)} className="w-7 h-7 flex items-center justify-center bg-muted hover:bg-accent rounded-lg text-foreground active:scale-90 transition-transform">
                     <Minus className="h-3.5 w-3.5" />
                   </button>
@@ -803,6 +825,7 @@ function BatchPanel({
                   <button onClick={() => onChangeQty(item.product.id, 1)} className="w-7 h-7 flex items-center justify-center bg-muted hover:bg-accent rounded-lg text-foreground active:scale-90 transition-transform">
                     <Plus className="h-3.5 w-3.5" />
                   </button>
+                  </>}
                   <button onClick={() => onRemove(item.product.id)} className="w-7 h-7 flex items-center justify-center bg-red-500/10 hover:bg-red-500/10 rounded-lg text-red-400 ml-0.5 active:scale-90 transition-transform">
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -815,16 +838,21 @@ function BatchPanel({
         {cart.length === 0 && draftItems.length === 0 && batches.length === 0 && (
           <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
             <ShoppingCart className="h-10 w-10 mb-3 opacity-20" />
-            <p className="text-sm">Mahsulot qo'shing</p>
+            <p className="text-sm">{tr("Mahsulot qo'shing")}</p>
           </div>
         )}
       </div>
 
       {/* Total + Actions */}
       <div className={`border-t border-border p-4 space-y-3 shrink-0 ${compact ? "pb-6" : ""}`}>
+        {service > 0 && (
+          <div className="flex items-center justify-between text-sm text-muted-foreground">
+            <span>{tr("Xizmat haqi {0}%:", fmt(pct))}</span><span>{tr("{0} so'm", fmt(service))}</span>
+          </div>
+        )}
         <div className="flex items-center justify-between">
-          <span className="text-muted-foreground text-sm">Jami:</span>
-          <span className="text-xl font-bold text-foreground">{fmt(grandTotal)} so'm</span>
+          <span className="text-muted-foreground text-sm">{tr("Jami:")}</span>
+          <span className="text-xl font-bold text-foreground">{tr("{0} so'm", fmt(grandTotal))}</span>
         </div>
         {cart.length > 0 && (
           <button
@@ -833,17 +861,24 @@ function BatchPanel({
             className="w-full flex items-center justify-center gap-2 py-3 bg-primary hover:bg-primary/90 disabled:opacity-50 rounded-xl text-primary-foreground text-sm font-bold active:scale-[0.98] transition-all"
           >
             <Save className="h-4 w-4" />
-            {isBusy ? "Saqlanmoqda..." : "Savatni saqlash"}
+            {isBusy ? tr("Saqlanmoqda...") : tr("Savatni saqlash")}
           </button>
         )}
-        {existingOrder && (
+        {existingOrder && !existingOrder.waiterClosed && (
           <>
+            <button
+              onClick={onMove}
+              className="w-full flex items-center justify-center gap-2 py-2.5 border border-border text-foreground rounded-xl text-sm font-medium hover:bg-accent active:scale-[0.98] transition-all"
+            >
+              <ArrowRightLeft className="h-4 w-4" />
+              {tr("Stolni almashtirish")}
+            </button>
             <button
               onClick={onWaiterClose}
               className="w-full flex items-center justify-center gap-2 py-3 bg-emerald-600 hover:bg-emerald-700 rounded-xl text-white text-sm font-bold active:scale-[0.98] transition-all"
             >
               <CheckCircle className="h-4 w-4" />
-              Buyurtmani yopish
+              {tr("Buyurtmani yopish")}
             </button>
             <button
               onClick={onCancel}
@@ -851,7 +886,7 @@ function BatchPanel({
               className="w-full flex items-center justify-center gap-2 py-2.5 border border-red-500/40 text-red-400 rounded-xl text-sm font-medium hover:bg-red-500/10 active:scale-[0.98] transition-all disabled:opacity-50"
             >
               <Trash2 className="h-4 w-4" />
-              Bekor qilish
+              {tr("Bekor qilish")}
             </button>
           </>
         )}

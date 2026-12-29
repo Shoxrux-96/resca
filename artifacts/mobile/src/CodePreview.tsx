@@ -1,6 +1,7 @@
 import JsBarcode from "jsbarcode";
 import { Text, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
+import { tr } from "./i18n";
 
 // Faqat hisoblash qismi: brauzer chizish funksiyalari kerak emas
 const QR = require("qrcode/lib/core/qrcode") as typeof import("qrcode");
@@ -37,7 +38,7 @@ export function CodePreview({ code, type }: { code: string; type: "barcode" | "q
   try {
     drawing = draw(code, type); // yaroqsiz belgilar shu yerda ushlanadi
   } catch {
-    return <Text style={{ color: "#B91C1C" }}>Bu matndan kod chizib bo'lmaydi</Text>;
+    return <Text style={{ color: "#B91C1C" }}>{tr("Bu matndan kod chizib bo'lmaydi")}</Text>;
   }
   return (
     <View style={{ backgroundColor: "#fff", borderRadius: 10, padding: 10, alignItems: "center", gap: 6 }}>

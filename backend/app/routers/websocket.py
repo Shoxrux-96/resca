@@ -28,14 +28,10 @@ import json
 import logging
 
 from fastapi import Depends, Query, WebSocket, WebSocketDisconnect
-from jose import JWTError, jwt
-from sqlalchemy import select
-from sqlalchemy.orm import Session
 
-from .. import models, schemas
+from .. import auth, schemas
 from ..routing import APIRouter
-from ..db import get_db, session_scope
-from ..settings import settings
+from ..db import session_scope
 from ..websocket_manager import manager
 
 logger = logging.getLogger(__name__)
@@ -57,35 +53,6 @@ ROOM_ROLES = {
     "ai": {"owner", "admin", "shop_admin"},
     "pos": {"owner", "admin", "kassir", "shop_kassir"},
 }
-
-
-def _authenticate_ws(token: str | None, db: Session) -> schemas.User | None:
-    """JWT token dan foydalanuvchini olish."""
-    if not token:
-        return None
-    try:
-        payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
-        user_id = payload.get("sub")
-        if not user_id:
-            return None
-        user = db.get(models.User, int(user_id))
-        if not user:
-            return None
-        venue = None
-        if user.venue_id:
-            venue = db.get(models.Venue, user.venue_id)
-        return schemas.User(
-            id=user.id,
-            username=user.username,
-            role=user.role,
-            name=user.name,
-            phone=user.phone,
-            venueId=user.venue_id,
-            venueName=venue.name if venue else None,
-            createdAt=user.created_at,
-        )
-    except (JWTError, ValueError, TypeError):
-        return None
 
 
 def _check_venue_access(user: schemas.User, venue_id: int) -> bool:
@@ -119,7 +86,7 @@ async def websocket_venue_room(
         return
 
     with session_scope() as db:
-        user = _authenticate_ws(token, db)
+        user = auth.user_by_token(token or "", db)
 
     if not user:
         await websocket.close(code=4002, reason="Autentifikatsiya xatosi")
@@ -188,7 +155,7 @@ async def websocket_venue_room(
     ),
     tags=["websocket"],
 )
-async def ws_status():
+async def ws_status(_: schemas.User = Depends(auth.require_role("owner"))):
     return {"success": True, "data": manager.get_stats()}
 
 
@@ -198,5 +165,5 @@ async def ws_status():
     description="Ma'lum korxonaning WebSocket ulanishlari: xonalar va ulanishlar soni.",
     tags=["websocket"],
 )
-async def ws_venue_status(venue_id: int):
+async def ws_venue_status(venue_id: int, _: schemas.User = Depends(auth.require_role("owner"))):
     return {"success": True, "data": manager.get_stats(venue_id)}

@@ -1,22 +1,28 @@
 """Router: Telegram"""
 from __future__ import annotations
 
+import hashlib
+import hmac
+import html
+import re
 
-from fastapi import BackgroundTasks, Depends, HTTPException, status
+from fastapi import BackgroundTasks, Depends, Header, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..i18n import LANGS, language, tr
 from .. import auth, models, outbox, schemas
+from ..paging import Page
 from ..routing import APIRouter
 from ..db import get_db
 from ..settings import settings
-from ..helpers import require_venue_access, tg_post, tg_send
+from ..helpers import LOCAL_TZ, NOTIFIED_ROLES, money_text, require_venue_access, tg_post, tg_send
 from ..db import SessionLocal
 
 router = APIRouter(tags=["Telegram"])
 
 
-@router.post("/api/user/telegram/link", tags=["telegram"],
+@router.post("/api/user/telegram/link", response_model=schemas.Ok, tags=["telegram"],
     summary="Telegram hisobni ulash",
     description="Foydalanuvchi hisobini Telegram chat IDsi bilan ulash. Telegram bot orqali xabarnomalar olish uchun.",
 )
@@ -42,270 +48,264 @@ async def link_telegram_chat(
 # ============================================================================
 
 
+TEXT = {  # i18n
+    "contact": "📞 Aloqa", "language": "🌐 Tilni o'zgartirish", "orders": "📦 Buyurtmalarim",
+    "open": "📋 Menyuni ochish", "open_shop": "🛒 Mahsulotlar va buyurtma",
+    "menu": "Menyumizni ko'rish va buyurtma berish uchun pastdagi tugmani bosing.",
+    "menu_shop": "Mahsulotlarimizni ko'rish va buyurtma berish uchun pastdagi tugmani bosing.",
+    "hello": "👋 Assalomu alaykum, {0}!\n\n<b>{1}</b> botiga xush kelibsiz.\n\n📱 Buyurtma berish uchun telefon raqamingizni yuboring.",
+    "send_phone": "📱 Telefon raqamni yuborish", "registered": "✅ Ro'yxatdan muvaffaqiyatli o'tdingiz!",
+    "own_phone": "Pastdagi tugma orqali o'zingizning raqamingizni yuboring.", "start": "Avval /start buyrug'ini bosing",
+    "about": "📞 <b>{0}</b>\n\n📱 Telefon: {1}\n📍 Manzil: {2}", "no_orders": "Hali buyurtma bermagansiz.",
+    "order": "<b>№ {0}</b>, {1}\n{2} so'm, {3}",
+}
+STATUS = {  # i18n
+    "new": "kutilmoqda", "accepted": "qabul qilindi", "preparing": "tayyorlanmoqda", "ready": "tayyor",
+    "delivering": "yo'lda", "delivered": "topshirildi", "cancelled": "bekor qilindi",
+}
+# Tugma: til kodi va nomi
+BOT_LANGS = {"uz-new": "🇺🇿 Özbekça", "uz": "🇺🇿 O'zbekcha", "ru": "🇷🇺 Русский", "en": "🇬🇧 English"}
+
+
+def _telegram_lang(user: dict) -> str:
+    """Telegram o'zbekchani bitta "uz" deb yuboradi: u yangi alifboda boshlanadi."""
+    code = user.get("language_code")
+    return language(None if code == "uz" else code)
+
+
+def _said(text: str, key: str) -> bool:
+    """Klaviaturadagi eski tugma istalgan tilda yozilgan bo'lishi mumkin."""
+    return any(text == tr(TEXT[key]).to(lang) for lang in LANGS)
+
+
+def webhook_secret(bot_token: str) -> str:
+    """Telegram har xabarda shu kalitni qaytaradi: begona odam mijoz yoki admin nomidan xabar yasay olmaydi."""
+    return hmac.new(bot_token.encode(), b"resca-webhook", hashlib.sha256).hexdigest()
+
+
 @router.post("/api/telegram/webhook/{venue_id}", tags=["telegram"],
     summary="Telegram webhook",
-    description="Telegram botdan kelgan xabarlarni qabul qilish. Telegram serveri tomonidan chaqiriladi.",
+    description="Telegram botdan kelgan xabarlarni qabul qilish. Telegram serveri tomonidan chaqiriladi, maxfiy kalit tekshiriladi.",
 )
 async def telegram_webhook(
     venue_id: int,
     update: dict,
     background: BackgroundTasks,
+    secret: str = Header("", alias="X-Telegram-Bot-Api-Secret-Token"),
     db: Session = Depends(get_db),
 ):
-    """Telegram Bot webhook — to'liq ro'yxatdan o'tish flow."""
+    """Mijoz ro'yxatdan o'tadi (til, telefon) va do'kon yoki menyu sahifasini ochadi."""
     venue = db.get(models.Venue, venue_id)
     if not venue or not venue.telegram_bot_token:
         return {"ok": False}
-
     bot_token = venue.telegram_bot_token
+    if not hmac.compare_digest(secret.encode(), webhook_secret(bot_token).encode()):
+        raise HTTPException(403, tr("Webhook kaliti noto'g'ri"))
 
-    message = update.get("message")
     callback = update.get("callback_query")
+    message = (callback or {}).get("message") or update.get("message")
+    user = (callback or message or {}).get("from") or {}
+    if callback:
+        tg_post(bot_token, {"callback_query_id": callback["id"]}, "answerCallbackQuery")
+    if not message or not user.get("id") or message["chat"].get("type", "private") != "private":
+        return {"ok": True}  # guruhda ro'yxatdan o'tkazilmaydi
+    chat_id, user_id = message["chat"]["id"], str(user["id"])
 
-    if message:
-        chat_id = message["chat"]["id"]
-        user = message.get("from", {})
-        user_id = str(user.get("id", ""))
-        text = message.get("text", "")
-        contact = message.get("contact")
+    customer = db.scalar(
+        select(models.TelegramCustomer).where(
+            models.TelegramCustomer.venue_id == venue_id,
+            models.TelegramCustomer.telegram_user_id == user_id,
+        ).order_by(models.TelegramCustomer.id).limit(1)
+    )
+    text = "" if callback else message.get("text") or ""
+    data = (callback or {}).get("data") or ""
+    contact = None if callback else message.get("contact")
 
-        # Mavjud customer
-        customer = db.scalar(
-            select(models.TelegramCustomer).where(
-                models.TelegramCustomer.venue_id == venue_id,
-                models.TelegramCustomer.telegram_user_id == user_id,
-            )
+    if customer is None and text.startswith("/start"):
+        customer = models.TelegramCustomer(
+            venue_id=venue_id, telegram_user_id=user_id, telegram_username=user.get("username"),
+            first_name=user.get("first_name"), last_name=user.get("last_name"),
+            chat_id=str(chat_id), language=_telegram_lang(user), is_registered=False,
         )
+        db.add(customer)
+        db.flush()
+        # Profil rasmi javob yuborilgach olinadi
+        background.add_task(outbox.submit, customer.id, save_tg_photo, bot_token, customer.id, user["id"])
 
-        if text.startswith("/start"):
-            # Yangi yoki mavjud
-            if customer is None:
-                customer = models.TelegramCustomer(
-                    venue_id=venue_id,
-                    telegram_user_id=user_id,
-                    telegram_username=user.get("username"),
-                    first_name=user.get("first_name"),
-                    last_name=user.get("last_name"),
-                    chat_id=str(chat_id),
-                    language="uz",
-                    is_registered=False,
-                )
-                db.add(customer)
-                db.flush()
-                db.refresh(customer)
-                # Profil rasmi javob yuborilgach olinadi
-                background.add_task(outbox.submit, customer.id, save_tg_photo, bot_token, customer.id, user.get("id"))
+    def t(key: str, *args) -> str:
+        return tr(TEXT[key], *args).to(customer.language if customer else _telegram_lang(user))
 
-            if not customer.is_registered:
-                # Til tanlash
-                tg_post(bot_token, {
-                    "chat_id": chat_id,
-                    "text": "🌐 Tilni tanlang / Выберите язык",
-                    "reply_markup": {
-                        "inline_keyboard": [[
-                            {"text": "🇺🇿 O'zbekcha", "callback_data": "lang_uz"},
-                            {"text": "🇷🇺 Русский", "callback_data": "lang_ru"},
-                        ]]
-                    },
-                })
-            else:
-                # Allaqachon ro'yxatdan o'tgan
-                send_main_menu(bot_token, chat_id, venue, customer.language)
+    def say(body: str, **extra) -> None:
+        tg_post(bot_token, {"chat_id": chat_id, "text": body, "parse_mode": "HTML", **extra})
 
-        elif contact:
-            # Telefon raqam yuborildi
-            if customer:
-                customer.phone = contact.get("phone_number")
-                customer.is_registered = True
-                db.flush()
-                # Admin/owner hisobiga telegram chat_id ni bog'lash
-                phone_raw = contact.get("phone_number", "")
-                phone_digits = "".join(c for c in phone_raw if c.isdigit())
-                if phone_digits:
-                    admins = db.scalars(
-                        select(models.User).where(
-                            models.User.venue_id == venue_id,
-                            models.User.role.in_(["admin", "owner"]),
-                            models.User.phone != None,
-                        )
-                    ).all()
-                    for admin_user in admins:
-                        admin_digits = "".join(c for c in admin_user.phone if c.isdigit())
-                        if admin_digits and admin_digits[-9:] == phone_digits[-9:]:
-                            existing = db.scalar(
-                                select(models.UserTelegram).where(models.UserTelegram.user_id == admin_user.id)
-                            )
-                            if existing:
-                                existing.chat_id = chat_id
-                            else:
-                                db.add(models.UserTelegram(user_id=admin_user.id, chat_id=chat_id))
-                            db.flush()
-                            break
-                tg_post(bot_token, {
-                    "chat_id": chat_id,
-                    "text": (
-                        "✅ Ro'yxatdan muvaffaqiyatli o'tdingiz!"
-                        if customer.language == "uz"
-                        else "✅ Регистрация прошла успешно!"
-                    ),
-                    "reply_markup": {"remove_keyboard": True},
-                })
-                send_main_menu(bot_token, chat_id, venue, customer.language)
-
-        elif text in ("📋 Menyuni ochish", "📋 Открыть меню", "/menu", "/menyu"):
-            if customer and customer.is_registered:
-                send_main_menu(bot_token, chat_id, venue, customer.language)
-            else:
-                # Avval ro'yxat
-                tg_post(bot_token, {
-                    "chat_id": chat_id,
-                    "text": "Avval /start buyrug'ini bosing" if (customer and customer.language == "uz") else "Сначала отправьте /start",
-                })
-
-        elif text in ("🌐 Tilni o'zgartirish", "🌐 Сменить язык"):
-            tg_post(bot_token, {
-                "chat_id": chat_id,
-                "text": "🌐 Tilni tanlang / Выберите язык",
-                "reply_markup": {
-                    "inline_keyboard": [[
-                        {"text": "🇺🇿 O'zbekcha", "callback_data": "lang_uz"},
-                        {"text": "🇷🇺 Русский", "callback_data": "lang_ru"},
-                    ]]
-                },
-            })
-
-        elif text in ("📞 Aloqa", "📞 Контакты"):
-            lang = customer.language if customer else "uz"
-            phone_text = venue.phone or "—"
-            address_text = venue.address or "—"
-            if lang == "uz":
-                contact_text = (
-                    f"📞 *{venue.name}*\n\n"
-                    f"📱 Telefon: {phone_text}\n"
-                    f"📍 Manzil: {address_text}"
-                )
-            else:
-                contact_text = (
-                    f"📞 *{venue.name}*\n\n"
-                    f"📱 Телефон: {phone_text}\n"
-                    f"📍 Адрес: {address_text}"
-                )
-            if venue.latitude and venue.longitude:
-                contact_text += (
-                    f"\n\n📍 [Google Maps](https://www.google.com/maps?q={venue.latitude},{venue.longitude})"
-                )
-            tg_post(bot_token, {
-                "chat_id": chat_id,
-                "text": contact_text,
-                "parse_mode": "Markdown",
-            })
-
-        elif text in ("🆔 Mening ID", "/myid", "/id"):
-            tg_post(bot_token, {
-                "chat_id": chat_id,
-                "text": f"🆔 Sizning Telegram chattingiz ID: `{chat_id}`\n\nBu ID ni CRM dagi sozlamalarga kiritishingiz mumkin.",
-                "parse_mode": "Markdown",
-            })
-
-    elif callback:
-        chat_id = callback["message"]["chat"]["id"]
-        user = callback.get("from", {})
-        user_id = str(user.get("id", ""))
-        data = callback.get("data", "")
-        callback_id = callback["id"]
-
-        tg_post(bot_token, {"callback_query_id": callback_id}, "answerCallbackQuery")
-
-        customer = db.scalar(
-            select(models.TelegramCustomer).where(
-                models.TelegramCustomer.venue_id == venue_id,
-                models.TelegramCustomer.telegram_user_id == user_id,
-            )
-        )
-
-        if data in ("lang_uz", "lang_ru") and customer:
-            customer.language = "uz" if data == "lang_uz" else "ru"
+    if text in ("/myid", "/id", "🆔 Mening ID"):
+        say(f"🆔 Sizning Telegram ID: <code>{chat_id}</code>\n\nResca sozlamalariga kiritishingiz mumkin.")
+    elif customer is None:
+        say(t("start"))
+    elif contact:
+        # Birovning kontaktini yuborib, uning nomidan ro'yxatdan o'tib bo'lmaydi
+        if str(contact.get("user_id") or "") != user_id:
+            say(t("own_phone"))
+        else:
+            customer.phone, customer.is_registered = contact.get("phone_number"), True
             db.flush()
-
-            if customer.is_registered:
-                send_main_menu(bot_token, chat_id, venue, customer.language)
-            else:
-                # Telefon raqam so'rash
-                if customer.language == "uz":
-                    text = (
-                        f"👋 Assalomu alaykum, {customer.first_name or ''}!\n\n"
-                        f"*{venue.name}* botiga xush kelibsiz.\n\n"
-                        f"📱 Buyurtma berish uchun telefon raqamingizni yuboring."
-                    )
-                    btn_text = "📱 Telefon raqamni yuborish"
-                else:
-                    text = (
-                        f"👋 Здравствуйте, {customer.first_name or ''}!\n\n"
-                        f"Добро пожаловать в *{venue.name}*.\n\n"
-                        f"📱 Отправьте свой номер телефона для оформления заказов."
-                    )
-                    btn_text = "📱 Отправить номер"
-
-                tg_post(bot_token, {
-                    "chat_id": chat_id,
-                    "text": text,
-                    "parse_mode": "Markdown",
-                    "reply_markup": {
-                        "keyboard": [[{"text": btn_text, "request_contact": True}]],
-                        "resize_keyboard": True,
-                        "one_time_keyboard": True,
-                    },
-                })
-
+            _link_staff(db, venue_id, contact.get("phone_number"), chat_id)
+            say(t("registered"), reply_markup={"remove_keyboard": True})
+            send_main_menu(bot_token, chat_id, venue, customer.language)
+    elif data.removeprefix("lang_") in BOT_LANGS and data.startswith("lang_"):
+        customer.language = data.removeprefix("lang_")
+        db.flush()
+        if customer.is_registered:
+            send_main_menu(bot_token, chat_id, venue, customer.language)
+        else:
+            say(t("hello", html.escape(customer.first_name or "", quote=False), html.escape(venue.name, quote=False)), reply_markup={
+                "keyboard": [[{"text": t("send_phone"), "request_contact": True}]], "resize_keyboard": True, "one_time_keyboard": True,
+            })
+    elif data == "language" or _said(text, "language") or (text.startswith("/start") and not customer.is_registered):
+        buttons = [{"text": name, "callback_data": f"lang_{code}"} for code, name in BOT_LANGS.items()]
+        say("🌐 Tilni tanlang / Выберите язык / Choose a language", reply_markup={"inline_keyboard": [buttons[:2], buttons[2:]]})
+    elif data == "contact" or _said(text, "contact"):
+        body = t("about", *(html.escape(v, quote=False) for v in (venue.name, venue.phone or "—", venue.address or "—")))
+        if venue.latitude and venue.longitude:
+            body += f'\n\n📍 <a href="https://www.google.com/maps?q={venue.latitude},{venue.longitude}">Google Maps</a>'
+        say(body)
+    elif data == "orders" or text == "/buyurtmalarim" or _said(text, "orders"):
+        o = models.OnlineOrder
+        found = db.scalars(select(o).where(o.venue_id == venue_id, o.telegram_user_id == user_id).order_by(o.id.desc()).limit(5)).all()
+        say("\n\n".join(
+            t("order", x.id, f"{x.created_at.astimezone(LOCAL_TZ):%d.%m.%Y %H:%M}", money_text(x.total_amount), tr(STATUS.get(x.status, x.status))) for x in found) or t("no_orders"))
+    elif not callback:  # /start, /menu va boshqa har qanday yozuvga
+        send_main_menu(bot_token, chat_id, venue, customer.language) if customer.is_registered else say(t("start"))
     return {"ok": True}
+
+
+def _link_staff(db: Session, venue_id: int, phone: str | None, chat_id: int) -> None:
+    """Botga o'z raqamini yuborgan admin yoki kassir yangi buyurtma xabarlarini shu chatda oladi."""
+    digits = "".join(c for c in phone or "" if c.isdigit())[-9:]
+    if len(digits) < 9:
+        return
+    for person in db.scalars(select(models.User).where(
+        models.User.venue_id == venue_id, models.User.role.in_((*NOTIFIED_ROLES, "kassir")), models.User.phone.is_not(None),
+    )):
+        if "".join(c for c in person.phone if c.isdigit())[-9:] == digits:
+            link = db.scalar(select(models.UserTelegram).where(models.UserTelegram.user_id == person.id))
+            if link:
+                link.chat_id = chat_id
+            else:
+                db.add(models.UserTelegram(user_id=person.id, chat_id=chat_id))
+            db.flush()
+            return
+
+
+BOT_ADMINS = ("owner", "admin", "shop_admin")
+
+
+def _page_url(venue_id: int) -> str:
+    return f"{settings.FRONTEND_PUBLIC_URL.rstrip('/')}/shop/{venue_id}"
+
+
+def _webhook_url(venue_id: int) -> str:
+    return f"{settings.PUBLIC_URL.rstrip('/')}/api/telegram/webhook/{venue_id}"
+
+
+def _install(bot_token: str, venue_id: int, vertical: str) -> dict:
+    """Botni shu serverga ulaydi. Tarmoq so'rovi: undan oldin tranzaksiya yopilgan bo'lsin."""
+    if not (settings.PUBLIC_URL.startswith("https://") and settings.FRONTEND_PUBLIC_URL.startswith("https://")):
+        raise HTTPException(400, tr("Bot faqat saytning HTTPS manzilida ishlaydi. Serverda PUBLIC_URL va FRONTEND_PUBLIC_URL ni sozlang (masalan: https://resca.uz)"))
+    result = tg_send(bot_token, "setWebhook", {
+        "url": _webhook_url(venue_id), "allowed_updates": ["message", "callback_query"], "secret_token": webhook_secret(bot_token),
+    })
+    if not result.get("ok"):
+        if result.get("error_code") in (401, 404):
+            raise HTTPException(400, tr("Bot token noto'g'ri. @BotFather dagi tokenni tekshiring"))
+        why = result.get("description") or tr("javob bermadi, birozdan keyin urinib ko'ring")
+        raise HTTPException(400, tr("Telegram: {0}", why))
+    # Pastki klaviatura tugmasi sahifaga mijozning kimligini bermaydi, menyu tugmasi va xabar ichidagi tugma esa beradi
+    tg_send(bot_token, "setChatMenuButton", {"menu_button": {
+        "type": "web_app", "text": tr("Do'kon" if vertical == "retail" else "Menyu").to(None), "web_app": {"url": _page_url(venue_id)}}})
+    tg_send(bot_token, "setMyCommands", {"commands": [
+        {"command": "start", "description": "Boşlaş / Начать / Start"}, {"command": "buyurtmalarim", "description": "Buyurtmalarim / Мои заказы / My orders"}]})
+    return result
+
+
+def _status(bot_token: str | None, venue_id: int) -> schemas.TelegramBotStatus:
+    if not bot_token:
+        return schemas.TelegramBotStatus(connected=False)
+    me = tg_send(bot_token, "getMe", {})
+    if not me.get("ok"):
+        return schemas.TelegramBotStatus(connected=True, problem=tr("Telegram bu tokenni qabul qilmadi") if me.get("error_code") in (401, 404)
+                                         else tr("Telegram javob bermadi"))
+    hook = tg_send(bot_token, "getWebhookInfo", {}).get("result") or {}
+    working = hook.get("url") == _webhook_url(venue_id)
+    return schemas.TelegramBotStatus(
+        connected=True, working=working, username=me["result"].get("username"),
+        problem=hook.get("last_error_message") if working else tr("Bot bu serverga ulanmagan. Tokenni qayta saqlang"),
+    )
+
+
+@router.get("/api/venues/{venue_id}/telegram/bot", response_model=schemas.TelegramBotStatus, tags=["telegram"],
+    summary="Telegram bot holati", description="Bot ulanganmi va xabarlar serverga kelyaptimi. Token qaytarilmaydi.",
+)
+def telegram_bot_status(venue_id: int, db: Session = Depends(get_db), current_user: schemas.User = Depends(auth.require_role(*BOT_ADMINS))):
+    require_venue_access(current_user, venue_id)
+    venue = db.get(models.Venue, venue_id)
+    token = venue.telegram_bot_token if venue else None
+    db.commit()  # Telegram javobini kutayotganda baza ulanishi band turmasin
+    return _status(token, venue_id)
+
+
+@router.put("/api/venues/{venue_id}/telegram/bot", response_model=schemas.TelegramBotStatus, tags=["telegram"],
+    summary="Telegram botni ulash", description="@BotFather bergan token tekshiriladi, bot shu serverga ulanadi va saqlanadi.",
+)
+def connect_telegram_bot(venue_id: int, payload: schemas.TelegramBotInput, db: Session = Depends(get_db),
+                         current_user: schemas.User = Depends(auth.require_role(*BOT_ADMINS))):
+    require_venue_access(current_user, venue_id)
+    venue, token = db.get(models.Venue, venue_id), payload.token.strip()
+    if not venue:
+        raise HTTPException(404, tr("Korxona topilmadi"))
+    if not re.fullmatch(r"\d{5,15}:[A-Za-z0-9_-]{20,80}", token):
+        raise HTTPException(400, tr("Bu bot tokeni emas. Token 123456789:AAE... ko'rinishida bo'ladi"))
+    v = models.Venue
+    if db.scalar(select(v.id).where(v.telegram_bot_token == token, v.id != venue_id).limit(1)):
+        raise HTTPException(409, tr("Bu bot boshqa korxonaga ulangan. @BotFather da yangi bot oching"))
+    old, vertical = venue.telegram_bot_token, venue.vertical
+    db.commit()
+    _install(token, venue_id, vertical)
+    venue = db.get(models.Venue, venue_id)
+    venue.telegram_bot_token = token
+    db.commit()
+    if old and old != token:
+        tg_send(old, "deleteWebhook", {})
+    return _status(token, venue_id)
+
+
+@router.delete("/api/venues/{venue_id}/telegram/bot", response_model=schemas.TelegramBotStatus, tags=["telegram"],
+    summary="Telegram botni uzish", description="Bot javob bermay qo'yadi. Mijozlar va buyurtmalar saqlanib qoladi.",
+)
+def disconnect_telegram_bot(venue_id: int, db: Session = Depends(get_db), current_user: schemas.User = Depends(auth.require_role(*BOT_ADMINS))):
+    require_venue_access(current_user, venue_id)
+    venue = db.get(models.Venue, venue_id)
+    old = venue.telegram_bot_token if venue else None
+    if old:
+        venue.telegram_bot_token = None
+        db.commit()
+        tg_send(old, "deleteWebhook", {})
+        tg_send(old, "setChatMenuButton", {"menu_button": {"type": "default"}})
+    return schemas.TelegramBotStatus(connected=False)
 
 
 @router.post("/api/venues/{venue_id}/telegram/setup-webhook", tags=["telegram"],
     summary="Telegram webhookni sozlash",
-    description="Korxona Telegram boti uchun webhook URLni Telegram serverida ro'yxatdan o'tkazish.",
+    description="Saqlangan token bilan botni shu serverga qayta ulash.",
 )
-def setup_telegram_webhook(
-    venue_id: int,
-    db: Session = Depends(get_db),
-    current_user: schemas.User = Depends(auth.require_role("owner", "admin")),
-):
-    """Botga webhook URLni o'rnatish. Owner yoki admin ishlatadi."""
+def setup_telegram_webhook(venue_id: int, db: Session = Depends(get_db), current_user: schemas.User = Depends(auth.require_role(*BOT_ADMINS))):
     require_venue_access(current_user, venue_id)
     venue = db.get(models.Venue, venue_id)
     if not venue or not venue.telegram_bot_token:
-        raise HTTPException(status_code=400, detail="Bot token sozlanmagan")
-
-    # Public URL (deploy paytida .env'da PUBLIC_URL sozlanadi)
-    base = settings.PUBLIC_URL.rstrip("/")
-    if base == "*" or not base.startswith("http"):
-        raise HTTPException(
-            status_code=400,
-            detail="Public URL aniqlanmadi. .env'da PUBLIC_URL ni HTTPS URL'ga sozlang (masalan: https://resca.uz)",
-        )
-    if not base.startswith("https://"):
-        raise HTTPException(
-            status_code=400,
-            detail="Telegram webhook uchun PUBLIC_URL HTTPS bo'lishi kerak (masalan: https://resca.uz)",
-        )
-
-    webhook_url = f"{base}/api/telegram/webhook/{venue_id}"
-    db.commit()  # Telegram javobini kutayotganda baza ulanishi band turmasin
-
-    result = tg_send(venue.telegram_bot_token, "setWebhook", {
-        "url": webhook_url,
-        "allowed_updates": ["message", "callback_query"],
-    })
-    if not result.get("ok"):
-        detail = result.get("description", str(result))
-        err_code = result.get("error_code", 0)
-        if err_code == 404:
-            hint = " Bot token noto'g'ri yoki bot mavjud emas. @BotFather dan tokenni tekshiring."
-        elif "HTTPS" in detail:
-            hint = " PUBLIC_URL HTTPS bo'lishi kerak (masalan: https://resca.uz)"
-        else:
-            hint = ""
-        raise HTTPException(status_code=400, detail=f"Telegram: {detail}.{hint}")
-    return {"ok": True, "webhookUrl": webhook_url, "telegramResponse": result}
+        raise HTTPException(status_code=400, detail=tr("Bot token sozlanmagan"))
+    token, vertical = venue.telegram_bot_token, venue.vertical
+    db.commit()
+    return {"ok": True, "webhookUrl": _webhook_url(venue_id), "telegramResponse": _install(token, venue_id, vertical)}
 
 
 @router.get("/api/venues/{venue_id}/telegram/webhook-info", tags=["telegram"],
@@ -322,9 +322,10 @@ def get_telegram_webhook_info(
     venue = db.get(models.Venue, venue_id)
     if not venue or not venue.telegram_bot_token:
         return {"configured": False}
+    token = venue.telegram_bot_token
     db.commit()  # Telegram javobini kutayotganda baza ulanishi band turmasin
-    info = tg_send(venue.telegram_bot_token, "getWebhookInfo", {})
-    me = tg_send(venue.telegram_bot_token, "getMe", {})
+    info = tg_send(token, "getWebhookInfo", {})
+    me = tg_send(token, "getMe", {})
     return {
         "configured": True,
         "webhookInfo": info.get("result", {}),
@@ -341,15 +342,16 @@ def get_telegram_webhook_info(
 )
 async def list_telegram_customers(
     venueId: int,
+    page: Page = Depends(),
     db: Session = Depends(get_db),
     current_user: schemas.User = Depends(auth.get_current_user),
 ) -> list[schemas.TelegramCustomer]:
     require_venue_access(current_user, venueId)
-    customers = db.scalars(
+    customers = page.rows(db,
         select(models.TelegramCustomer)
         .where(models.TelegramCustomer.venue_id == venueId)
         .order_by(models.TelegramCustomer.id.desc())
-    ).all()
+    )
     return [
         schemas.TelegramCustomer(
             id=c.id,
@@ -375,7 +377,7 @@ async def list_telegram_customers(
 
 
 
-def get_tg_user_photo(bot_token: str, user_id) -> Optional[str]:
+def get_tg_user_photo(bot_token: str, user_id) -> str | None:
     """Telegram dan foydalanuvchi profil rasmi linkini olish."""
     try:
         photos = tg_send(bot_token, "getUserProfilePhotos", {"user_id": user_id, "limit": 1})
@@ -388,7 +390,7 @@ def get_tg_user_photo(bot_token: str, user_id) -> Optional[str]:
         if not file_info.get("ok"):
             return None
         file_path = file_info["result"]["file_path"]
-        return f"https://api.telegram.org/file/bot{bot_token}/{file_path}"
+        return f"{settings.TELEGRAM_API_URL}/file/bot{bot_token}/{file_path}"
     except Exception:
         return None
 
@@ -405,32 +407,19 @@ def save_tg_photo(bot_token: str, customer_id: int, user_id) -> None:
 
 
 def send_main_menu(bot_token: str, chat_id: int, venue: models.Venue, lang: str) -> None:
-    """Ro'yxatdan o'tilgan foydalanuvchiga asosiy menyu."""
-    if lang == "uz":
-        text = f"🍽 *{venue.name}*\n\nMenyumizni ko'rish uchun pastdagi tugmani bosing."
-        menu_btn = "📋 Menyuni ochish"
-        contact_btn = "📞 Aloqa"
-        lang_btn = "🌐 Tilni o'zgartirish"
-    else:
-        text = f"🍽 *{venue.name}*\n\nНажмите кнопку ниже, чтобы открыть меню."
-        menu_btn = "📋 Открыть меню"
-        contact_btn = "📞 Контакты"
-        lang_btn = "🌐 Сменить язык"
+    """Ro'yxatdan o'tgan mijozga asosiy menyu. Sahifa xabar ichidagi tugmadan ochiladi, shunda u mijozni taniydi."""
+    shop = venue.vertical == "retail"
 
-    base_url = settings.FRONTEND_PUBLIC_URL
-    webapp_url = f"{base_url}/{'shop' if venue.vertical == 'retail' else 'tg-menu'}/{venue.id}"
+    def t(key: str) -> str:
+        return tr(TEXT[key]).to(lang)
 
     tg_post(bot_token, {
         "chat_id": chat_id,
-        "text": text,
-        "parse_mode": "Markdown",
-        "reply_markup": {
-            "keyboard": [
-                [{"text": menu_btn, "web_app": {"url": webapp_url}}],
-                [{"text": contact_btn}, {"text": lang_btn}],
-            ],
-            "resize_keyboard": True,
-        },
+        "text": f"{'🛍' if shop else '🍽'} <b>{html.escape(venue.name, quote=False)}</b>\n\n{t('menu_shop' if shop else 'menu')}",
+        "parse_mode": "HTML",
+        "reply_markup": {"inline_keyboard": [
+            [{"text": t("open_shop" if shop else "open"), "web_app": {"url": f"{_page_url(venue.id)}?lang={language(lang)}"}}],
+            [{"text": t("orders"), "callback_data": "orders"}],
+            [{"text": t("contact"), "callback_data": "contact"}, {"text": t("language"), "callback_data": "language"}],
+        ]},
     })
-
-

@@ -1,3 +1,4 @@
+import { formatNumber } from "@/lib/money";
 import { useState, useMemo } from "react";
 import { useLocation } from "wouter";
 import {
@@ -16,9 +17,11 @@ import {
   UtensilsCrossed, DoorOpen,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { errorText } from "@/lib/api";
+import { tr } from "@/lib/i18n";
 
 function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ").format(n);
+  return formatNumber(n);
 }
 
 export default function WaiterOrders() {
@@ -29,7 +32,7 @@ export default function WaiterOrders() {
   const { toast } = useToast();
 
   const { data: openOrders, refetch } = useListOpenOrders(venueId, {
-    query: { enabled: !!venueId, refetchInterval: 5_000, queryKey: getListOpenOrdersQueryKey(venueId) },
+    query: { enabled: !!venueId, refetchInterval: 60_000, queryKey: getListOpenOrdersQueryKey(venueId) },
   });
   const { data: rooms } = useListRooms(venueId, {
     query: { enabled: !!venueId, queryKey: getListRoomsQueryKey(venueId) },
@@ -54,7 +57,7 @@ export default function WaiterOrders() {
 
   const tableMap = useMemo(() => {
     const m = new Map<number, string>();
-    for (const t of tables ?? []) m.set(t.id, `Stol #${t.number}`);
+    for (const t of tables ?? []) m.set(t.id, tr("Stol #{0}", t.number));
     return m;
   }, [tables]);
 
@@ -64,9 +67,9 @@ export default function WaiterOrders() {
       {
         onSuccess: () => {
           qc.invalidateQueries({ queryKey: getListOpenOrdersQueryKey(venueId) });
-          toast({ title: "Bekor qilindi" });
+          toast({ title: tr("Bekor qilindi") });
         },
-        onError: () => toast({ title: "Xatolik", variant: "destructive" }),
+        onError: (err: unknown) => toast({ title: errorText(err), variant: "destructive" }),
       }
     );
   };
@@ -82,52 +85,52 @@ export default function WaiterOrders() {
       });
       if (!r.ok) {
         const err = await r.json().catch(() => ({}));
-        throw new Error(err.detail || "Xatolik");
+        throw new Error(err.detail || tr("Xatolik"));
       }
       refetch();
-      toast({ title: "Kassaga topshirildi ✅" });
+      toast({ title: tr("Kassaga topshirildi ✅") });
     } catch (e: any) {
-      toast({ title: e.message || "Xatolik", variant: "destructive" });
+      toast({ title: e.message || tr("Xatolik"), variant: "destructive" });
     }
   };
 
   const statusLabel: Record<string, { label: string; color: string }> = {
-    open: { label: "Ochiq", color: "text-blue-600 bg-blue-100 dark:text-blue-300 dark:bg-blue-900/30" },
-    preparing: { label: "Tayyorlanmoqda", color: "text-amber-600 bg-amber-100 dark:text-amber-300 dark:bg-amber-900/30" },
-    ready: { label: "Tayyor", color: "text-green-600 bg-green-100 dark:text-green-300 dark:bg-green-900/30" },
+    open: { label: tr("Ochiq"), color: "text-blue-600 bg-blue-100 dark:text-blue-300 dark:bg-blue-900/30" },
+    preparing: { label: tr("Tayyorlanmoqda"), color: "text-amber-600 bg-amber-100 dark:text-amber-300 dark:bg-amber-900/30" },
+    ready: { label: tr("Tayyor"), color: "text-green-600 bg-green-100 dark:text-green-300 dark:bg-green-900/30" },
   };
 
   if (myOrders.length === 0) {
     return (
-      <div className="max-w-4xl mx-auto">
+      <div>
         <h1 className="text-xl font-bold text-foreground flex items-center gap-2 mb-6">
           <ClipboardList className="h-5 w-5 text-primary" />
-          Mening buyurtmalarim
+          {tr("Mening buyurtmalarim")}
         </h1>
         <div className="text-center py-20 text-muted-foreground">
           <ClipboardList className="h-12 w-12 mx-auto mb-3 opacity-30" />
-          <p>Hozircha buyurtmalar yo'q</p>
-          <p className="text-sm mt-1">Yangi buyurtma yaratish uchun Stol va Xonalar bo'limiga o'ting</p>
+          <p>{tr("Hozircha buyurtmalar yo'q")}</p>
+          <p className="text-sm mt-1">{tr("Yangi buyurtma yaratish uchun Stol va Xonalar bo'limiga o'ting")}</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-4">
+    <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold text-foreground flex items-center gap-2">
           <ClipboardList className="h-5 w-5 text-primary" />
-          Mening buyurtmalarim
+          {tr("Mening buyurtmalarim")}
         </h1>
-        <span className="text-sm text-muted-foreground">{myOrders.length} ta</span>
+        <span className="text-sm text-muted-foreground">{tr("{0} ta", myOrders.length)}</span>
       </div>
 
       {myOrders.map((order) => {
         const sl = statusLabel[order.status] ?? { label: order.status, color: "text-muted-foreground bg-muted" };
         const locationStr = [
           order.roomName || (order.roomId ? roomMap.get(order.roomId) : null),
-          order.tableNumber ? `Stol #${order.tableNumber}` : (order.tableId ? tableMap.get(order.tableId) : null),
+          order.tableNumber ? tr("Stol #{0}", order.tableNumber) : (order.tableId ? tableMap.get(order.tableId) : null),
         ].filter(Boolean).join(" · ");
 
         return (
@@ -136,7 +139,7 @@ export default function WaiterOrders() {
             className="bg-card border border-border rounded-2xl overflow-hidden"
           >
             <div className="p-4 sm:p-5">
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-bold text-lg text-foreground">#{order.id}</span>
@@ -146,7 +149,7 @@ export default function WaiterOrders() {
                     {order.waiterClosed && (
                       <span className="text-xs px-2 py-0.5 rounded-full font-medium text-emerald-600 bg-emerald-100 dark:text-emerald-300 dark:bg-emerald-900/30">
                         <CheckCircle className="h-3 w-3 inline mr-0.5" />
-                        Kassaga topshirilgan
+                        {tr("Kassaga topshirilgan")}
                       </span>
                     )}
                   </div>
@@ -157,17 +160,17 @@ export default function WaiterOrders() {
                     </p>
                   )}
                   <p className="text-sm text-muted-foreground mt-1">
-                    Summa: <span className="font-bold text-foreground">{fmt(order.totalAmount)} so'm</span>
+                    {tr("Summa:")}{" "}<span className="font-bold text-foreground">{tr("{0} so'm", fmt(order.totalAmount))}</span>
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  {!order.waiterClosed && order.status === "open" && (
+                  {!order.waiterClosed && (
                     <button
                       onClick={() => handleClose(order.id)}
                       className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs rounded-xl font-medium flex items-center gap-1 transition-colors"
                     >
                       <CheckCircle className="h-3.5 w-3.5" />
-                      Kassaga topshirish
+                      {tr("Kassaga topshirish")}
                     </button>
                   )}
                   {order.status === "open" && !order.waiterClosed && (
@@ -176,19 +179,19 @@ export default function WaiterOrders() {
                       className="px-3 py-1.5 border border-red-300 text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-900/20 text-xs rounded-xl font-medium flex items-center gap-1 transition-colors"
                     >
                       <Ban className="h-3.5 w-3.5" />
-                      Bekor qilish
+                      {tr("Bekor qilish")}
                     </button>
                   )}
                 </div>
               </div>
               {order.items && order.items.length > 0 && (
                 <div className="mt-3 border-t border-border pt-3">
-                  <p className="text-xs text-muted-foreground mb-1.5 font-medium">Mahsulotlar:</p>
+                  <p className="text-xs text-muted-foreground mb-1.5 font-medium">{tr("Mahsulotlar:")}</p>
                   <div className="space-y-1">
                     {order.items.map((item) => (
                       <div key={item.id} className="flex justify-between text-sm">
-                        <span className="text-foreground">{item.productName} × {item.quantity}</span>
-                        <span className="text-muted-foreground">{fmt(item.total)} so'm</span>
+                        <span className="text-foreground">{item.productName} × {formatNumber(item.quantity)}</span>
+                        <span className="text-muted-foreground">{tr("{0} so'm", fmt(item.total))}</span>
                       </div>
                     ))}
                   </div>

@@ -15,7 +15,7 @@ ML_MIN_TRAIN = 28   # ML uchun eng kam o'rgatish kunlari
 MAX_FOLDS = 6
 MAX_ROWS = 120_000
 
-LABELS = {
+LABELS = {  # i18n
     "mean28": "28 kunlik o'rtacha",
     "mean7": "7 kunlik o'rtacha",
     "weekday": "Hafta kunlari bo'yicha o'rtacha",

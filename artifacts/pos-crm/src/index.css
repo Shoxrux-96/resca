@@ -147,7 +147,7 @@
   --popover-foreground: 219 20.6% 13.3%;
   --popover-border: 220 30% 82%;
 
-  --primary: 20 92% 40%;
+  --primary: 0 100% 50%;
   --primary-foreground: 0 0% 100%;
 
   --secondary: 220 35% 88%;
@@ -159,10 +159,10 @@
   --accent: 220 38% 86%;
   --accent-foreground: 219 20.6% 13.3%;
 
-  --primary-text: 20 92% 30%;
+  --primary-text: 0 100% 40%;
   --destructive-text: 0 72% 38%;
   --input-bg: 0 0% 100%;
-  --destructive: 0 72% 45%;
+  --destructive: 0 75% 30%;
   --destructive-foreground: 0 0% 98%;
 
   --success: 152 69% 27%;
@@ -170,7 +170,7 @@
 
   --border: 220 22% 76%;
   --input: 220 18% 62%;
-  --ring: 20 92% 40%;
+  --ring: 0 100% 50%;
 
   --app-font-sans: 'Inter', sans-serif;
   --app-font-serif: Georgia, serif;
@@ -215,7 +215,7 @@
   --popover-foreground: 220 20% 92%;
   --popover-border: 219 15% 22%;
 
-  --primary: 20 92% 40%;
+  --primary: 0 100% 50%;
   --primary-foreground: 0 0% 100%;
 
   --secondary: 219 15% 20%;
@@ -227,10 +227,10 @@
   --accent: 219 15% 25%;
   --accent-foreground: 220 20% 92%;
 
-  --primary-text: 24 96% 62%;
+  --primary-text: 0 100% 70%;
   --destructive-text: 0 90% 72%;
   --input-bg: 219 18% 20%;
-  --destructive: 0 65% 42%;
+  --destructive: 0 75% 30%;
   --destructive-foreground: 0 0% 100%;
 
   --success: 152 69% 27%;
@@ -238,7 +238,7 @@
 
   --border: 219 13% 27%;
   --input: 219 12% 42%;
-  --ring: 24 96% 62%;
+  --ring: 0 100% 50%;
 
   --sidebar-bg: 219 20.6% 13.3%;
   --sidebar-border: 219 15% 22%;
@@ -311,7 +311,7 @@ html[data-panel].dark {
     --border: 220 22% 76%;
     --input: 220 18% 62%;
     --input-bg: 0 0% 100%;
-    --primary-text: 20 92% 30%;
+    --primary-text: 0 100% 40%;
     --destructive-text: 0 72% 38%;
     --button-outline: hsl(var(--input));
     color: hsl(var(--foreground));
@@ -331,4 +331,9 @@ html[data-panel] .recharts-text { fill: hsl(var(--muted-foreground)); }
   body {
     @apply font-sans antialiased bg-background text-foreground;
   }
+}
+
+/* space-y-* ota-onasi ichidagi oyna foni ham butun ekranni yopsin (aks holda pastida tirqish qoladi) */
+.fixed.inset-0 {
+  margin: 0;
 }

@@ -1,0 +1,27 @@
+@import url("https://fonts.googleapis.com/css2?family=Onest:wght@700;800&display=swap");
+
+.landing h1,
+.landing h2,
+.landing h3 {
+  font-family: "Onest", "Inter", sans-serif;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.landing :focus-visible {
+  outline: 3px solid hsl(var(--primary));
+  outline-offset: 3px;
+}
+
+/* Kassa cheki: pastki qirrasi yirtilgan qog'oz, kun va tunda ham oq */
+.landing-receipt {
+  --tooth: 14px;
+  background: #fff;
+  color: #1b212b;
+  font-family: var(--app-font-mono);
+  padding-bottom: calc(var(--tooth) + 1.25rem);
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--tooth) 100%;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--tooth) 100%;
+}
+
+.landing-scene { perspective: 1400px; }
+.landing-scene > * { transform-style: preserve-3d; }

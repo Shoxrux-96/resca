@@ -2,16 +2,18 @@
 from __future__ import annotations
 
 
-from fastapi import Depends, HTTPException, status, Response
+from fastapi import Depends, HTTPException, status, Response, Query
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
-from .. import auth, models, schemas
+from ..i18n import tr
+from .. import auth, models, schemas, subscription
+from ..paging import Page, matches
 from ..routing import APIRouter
 from ..db import get_db
 from ..helpers import (
     clean_phone,
-    start_of_today_utc,
+    IS_SALE, SOLD, start_of_today,
     require_venue_access,
     venue_to_schema,
     user_to_schema,
@@ -25,13 +27,16 @@ router = APIRouter(tags=["Venues"])
     description="Foydalanuvchi kirishga ruxsat etilgan barcha korxonalarni qaytaradi. Owner barcha korxonalarni ko'radi, boshqa rollar faqat o'z korxonasini.",
 )
 async def list_venues(
+    search: str | None = Query(None, max_length=100),
+    page: Page = Depends(),
     db: Session = Depends(get_db),
     current_user: schemas.User = Depends(auth.get_current_user),
 ) -> list[schemas.Venue]:
     q = select(models.Venue).order_by(models.Venue.id.asc())
     if current_user.role != "owner":
         q = q.where(models.Venue.id == current_user.venueId)
-    venues = db.scalars(q).all()
+    found = matches(search, models.Venue.name, models.Venue.phone)
+    venues = page.rows(db, q if found is None else q.where(found))
     return [venue_to_schema(db, v, current_user) for v in venues]
 
 # --- Staff (admin/owner/kassir) ---
@@ -43,7 +48,7 @@ async def list_venues(
     status_code=status.HTTP_201_CREATED,
     tags=["venues"],
     summary="Yangi korxona yaratish",
-    description="Yangi korxona (restoran, kafe, supermarket va h.k.) yaratish. Faqat owner roli uchun. vertical: 'horeca' yoki 'retail', type: 'cafe', 'restaurant', 'fastfood', 'supermarket', 'grocery', 'minimarket'.",
+    description="Yangi korxona (restoran, kafe, supermarket va h.k.) yaratish. Sinov tarifi (10 kunlik demo) o'zi ochiladi. Faqat owner roli uchun. vertical: 'horeca' yoki 'retail', type: 'cafe', 'restaurant', 'fastfood', 'supermarket', 'grocery', 'minimarket'.",
 )
 async def create_venue(
     payload: schemas.VenueInput,
@@ -72,6 +77,7 @@ async def create_venue(
     )
     db.add(v)
     db.flush()
+    subscription.start_trial(db, v)
     db.refresh(v)
     return venue_to_schema(db, v, current_user)
 
@@ -88,7 +94,7 @@ async def get_venue(
     require_venue_access(current_user, id)
     v = db.get(models.Venue, id)
     if not v:
-        raise HTTPException(status_code=404, detail="Venue not found")
+        raise HTTPException(status_code=404, detail=tr("Korxona topilmadi"))
     return venue_to_schema(db, v, current_user)
 
 
@@ -104,7 +110,7 @@ async def update_venue(
 ) -> schemas.Venue:
     v = db.get(models.Venue, id)
     if not v:
-        raise HTTPException(status_code=404, detail="Venue not found")
+        raise HTTPException(status_code=404, detail=tr("Korxona topilmadi"))
     patch = payload.model_dump(exclude_unset=True)
     if "phone" in patch:
         patch["phone"] = clean_phone(patch["phone"])
@@ -154,13 +160,14 @@ async def assign_venue_admin(
 ) -> schemas.User:
     v = db.get(models.Venue, id)
     if not v:
-        raise HTTPException(status_code=404, detail="Venue not found")
+        raise HTTPException(status_code=404, detail=tr("Korxona topilmadi"))
     u = db.get(models.User, payload.userId)
     if not u:
-        raise HTTPException(status_code=404, detail="User not found")
+        raise HTTPException(status_code=404, detail=tr("Foydalanuvchi topilmadi"))
     v.admin_id = u.id
     u.venue_id = v.id
-    u.role = "admin" if u.role != "owner" else u.role
+    if u.role != "owner":
+        u.role = "shop_admin" if v.vertical == "retail" else "admin"
     db.add_all([v, u])
     db.flush()
     db.refresh(u)
@@ -180,14 +187,14 @@ async def get_venue_stats(
     current_user: schemas.User = Depends(auth.get_current_user),
 ) -> schemas.VenueStats:
     require_venue_access(current_user, id)
-    start = start_of_today_utc()
+    start = start_of_today()
     today_sales = db.scalar(
         select(func.coalesce(func.sum(models.Order.total_amount), 0)).where(
-            models.Order.venue_id == id, models.Order.created_at >= start
+            models.Order.venue_id == id, models.Order.created_at >= start, models.Order.status.in_(SOLD)
         )
     )
     total_revenue = db.scalar(
-        select(func.coalesce(func.sum(models.Order.total_amount), 0)).where(models.Order.venue_id == id)
+        select(func.coalesce(func.sum(models.Order.total_amount), 0)).where(models.Order.venue_id == id, models.Order.status.in_(SOLD))
     )
     total_debts = db.scalar(
         select(func.coalesce(func.sum(models.Debt.amount - models.Debt.paid_amount), 0)).where(
@@ -195,7 +202,7 @@ async def get_venue_stats(
         )
     )
     product_count = db.scalar(select(func.count()).select_from(models.Product).where(models.Product.venue_id == id))
-    order_count = db.scalar(select(func.count()).select_from(models.Order).where(models.Order.venue_id == id))
+    order_count = db.scalar(select(func.count()).select_from(models.Order).where(models.Order.venue_id == id, models.Order.status.in_(SOLD), IS_SALE))
     return schemas.VenueStats(
         todaySales=float(today_sales or 0),
         totalRevenue=float(total_revenue or 0),

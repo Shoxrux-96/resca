@@ -1,5 +1,6 @@
 import { useAuth } from "@/hooks/use-auth";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,8 +9,10 @@ import {
   AlertTriangle, Settings2, ShieldCheck, UserCog, Bell, BellOff, Send,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import TelegramBotTab from "@/components/telegram-bot-tab";
 import { useState, useEffect } from "react";
 import { isPushSupported, subscribeToPush, unsubscribeFromPush, isSubscribed } from "@/lib/push-notifications";
+import { tr } from "@/lib/i18n";
 
 type VenueSettings = {
   receiptQrEnabled: boolean;
@@ -21,11 +24,12 @@ type VenueSettings = {
   waiterCancelOrder: boolean;
   waiterGiveDiscount: boolean;
   kitchenAutoAccept: boolean;
+  servicePercent: number;
   inventoryLowAlert: boolean;
 };
 
 type SettingItem = {
-  key: keyof VenueSettings;
+  key: Exclude<keyof VenueSettings, "servicePercent" | "onlineOrdersEnabled">; // bular o'z bo'limida
   label: string;
   description: string;
   icon: React.ElementType;
@@ -35,21 +39,20 @@ type SettingItem = {
 
 const SETTINGS_CONFIG: SettingItem[] = [
   // Chek
-  { key: "receiptQrEnabled", label: "Chekda QR kod", description: "Chek chiqarilganda QR kod qo'shiladi", icon: QrCode, iconColor: "text-blue-500", group: "Chek sozlamalari" },
-  { key: "receiptLogoEnabled", label: "Chekda logo", description: "Chekda venue logotipi chiqariladi", icon: Image, iconColor: "text-purple-500", group: "Chek sozlamalari" },
-  // Onlayn
-  { key: "onlineOrdersEnabled", label: "Onlayn buyurtmalar", description: "Mijozlar onlayn menyu orqali buyurtma bera oladi", icon: Globe, iconColor: "text-green-500", group: "Buyurtma sozlamalari" },
-  { key: "kitchenAutoAccept", label: "Oshxona avtomatik qabul", description: "Yangi buyurtmalar oshxonaga avtomatik qabul qilinadi", icon: UtensilsCrossed, iconColor: "text-orange-500", group: "Buyurtma sozlamalari" },
+  { key: "receiptQrEnabled", label: tr("Chekda QR kod"), description: tr("Chek chiqarilganda QR kod qo'shiladi"), icon: QrCode, iconColor: "text-blue-500", group: tr("Chek sozlamalari") },
+  { key: "receiptLogoEnabled", label: tr("Chekda logo"), description: tr("Chekda venue logotipi chiqariladi"), icon: Image, iconColor: "text-purple-500", group: tr("Chek sozlamalari") },
+  // Buyurtma
+  { key: "kitchenAutoAccept", label: tr("Oshxona avtomatik qabul"), description: tr("Yangi buyurtmalar oshxonaga avtomatik qabul qilinadi"), icon: UtensilsCrossed, iconColor: "text-orange-500", group: tr("Buyurtma sozlamalari") },
   // Kassir
-  { key: "kassirCancelReceipt", label: "Kassir chekni bekor qilsin", description: "Kassir to'langan chekni bekor qilishi mumkin (mahsulot qaytarilmasdan)", icon: Ban, iconColor: "text-red-500", group: "Kassir huquqlari" },
-  { key: "kassirGiveDiscount", label: "Kassir chegirma bersin", description: "Kassir mahsulotga chegirma qo'yishi mumkin", icon: Percent, iconColor: "text-amber-500", group: "Kassir huquqlari" },
+  { key: "kassirCancelReceipt", label: tr("Kassir hisobni bekor qilsin"), description: tr("Kassir to'lanmagan hisobdan taomni olib tashlashi yoki buyurtmani bekor qilishi mumkin"), icon: Ban, iconColor: "text-red-500", group: tr("Kassir huquqlari") },
+  { key: "kassirGiveDiscount", label: tr("Kassir chegirma bersin"), description: tr("Kassir mahsulotga chegirma qo'yishi mumkin"), icon: Percent, iconColor: "text-amber-500", group: tr("Kassir huquqlari") },
   // Afitsiant
-  { key: "waiterCancelOrder", label: "Afitsiant buyurtmani bekor qilsin", description: "Afitsiant o'z buyurtmasini bekor qilishi mumkin", icon: Ban, iconColor: "text-red-400", group: "Afitsiant huquqlari" },
-  { key: "waiterGiveDiscount", label: "Afitsiant chegirma bersin", description: "Afitsiant mahsulotga chegirma qo'yishi mumkin", icon: Percent, iconColor: "text-amber-400", group: "Afitsiant huquqlari" },
+  { key: "waiterCancelOrder", label: tr("Afitsiant buyurtmani bekor qilsin"), description: tr("Afitsiant o'z buyurtmasini bekor qilishi mumkin"), icon: Ban, iconColor: "text-red-400", group: tr("Afitsiant huquqlari") },
+  { key: "waiterGiveDiscount", label: tr("Afitsiant chegirma bersin"), description: tr("Afitsiant mahsulotga chegirma qo'yishi mumkin"), icon: Percent, iconColor: "text-amber-400", group: tr("Afitsiant huquqlari") },
   // Bron
-  { key: "roomBookingEnabled", label: "Xona/stol bron qilish", description: "Mijozlar uchun xona va stollarni bron qilish imkoni", icon: DoorOpen, iconColor: "text-indigo-500", group: "Boshqa funksiyalar" },
+  { key: "roomBookingEnabled", label: tr("Xona/stol bron qilish"), description: tr("Mijozlar uchun xona va stollarni bron qilish imkoni"), icon: DoorOpen, iconColor: "text-indigo-500", group: tr("Boshqa funksiyalar") },
   // Inventar
-  { key: "inventoryLowAlert", label: "Ombor ogohlantirish", description: "Mahsulot minimal miqdordan kam qolsa ogohlantirish beradi", icon: AlertTriangle, iconColor: "text-yellow-500", group: "Boshqa funksiyalar" },
+  { key: "inventoryLowAlert", label: tr("Ombor ogohlantirish"), description: tr("Mahsulot minimal miqdordan kam qolsa ogohlantirish beradi"), icon: AlertTriangle, iconColor: "text-yellow-500", group: tr("Boshqa funksiyalar") },
 ];
 
 export default function AdminSettings() {
@@ -74,14 +77,14 @@ export default function AdminSettings() {
     try {
       if (pushSubbed) {
         const ok = await unsubscribeFromPush(token);
-        if (ok) { setPushSubbed(false); toast({ title: "Bildirishnoma o'chirildi" }); }
+        if (ok) { setPushSubbed(false); toast({ title: tr("Bildirishnoma o'chirildi") }); }
       } else {
         const ok = await subscribeToPush(token);
-        if (ok) { setPushSubbed(true); toast({ title: "✅ Bildirishnoma yoqildi" }); }
-        else { toast({ title: "Brauzer ruxsat bermadi yoki xatolik", variant: "destructive" }); }
+        if (ok) { setPushSubbed(true); toast({ title: tr("✅ Bildirishnoma yoqildi") }); }
+        else { toast({ title: tr("Brauzer ruxsat bermadi yoki xatolik"), variant: "destructive" }); }
       }
     } catch (e: any) {
-      toast({ title: e.message || "Xatolik", variant: "destructive" });
+      toast({ title: e.message || tr("Xatolik"), variant: "destructive" });
     } finally {
       setPushBusy(false);
     }
@@ -90,7 +93,7 @@ export default function AdminSettings() {
   const sendTestPush = async () => {
     try {
       const r = await fetch("/api/push/test", { method: "POST", headers });
-      if (r.ok) toast({ title: "Test xabar yuborildi" });
+      if (r.ok) toast({ title: tr("Test xabar yuborildi") });
     } catch { /* ignore */ }
   };
 
@@ -106,9 +109,9 @@ export default function AdminSettings() {
         headers,
         body: JSON.stringify({ chatId: Number(tgChatId) }),
       });
-      if (r.ok) toast({ title: "✅ Telegram bog'landi" });
-      else { const d = await r.json(); toast({ title: d.detail || "Xatolik", variant: "destructive" }); }
-    } catch { toast({ title: "Xatolik", variant: "destructive" }); }
+      if (r.ok) toast({ title: tr("✅ Telegram bog'landi") });
+      else { const d = await r.json(); toast({ title: d.detail || tr("Xatolik"), variant: "destructive" }); }
+    } catch { toast({ title: tr("Xatolik"), variant: "destructive" }); }
     finally { setTgBusy(false); }
   };
 
@@ -117,7 +120,7 @@ export default function AdminSettings() {
     enabled: !!venueId && !!token,
     queryFn: async () => {
       const r = await fetch(`/api/venues/${venueId}/settings`, { headers });
-      if (!r.ok) throw new Error("Failed");
+      if (!r.ok) throw new Error(tr("Failed"));
       return r.json();
     },
   });
@@ -127,17 +130,22 @@ export default function AdminSettings() {
       const r = await fetch(`/api/venues/${venueId}/settings`, {
         method: "PATCH", headers, body: JSON.stringify(patch),
       });
-      if (!r.ok) throw new Error("Failed");
+      if (!r.ok) throw new Error(tr("Failed"));
       return r.json();
     },
     onSuccess: (data) => {
       qc.setQueryData(["venue-settings", venueId], data);
-      toast({ title: "Saqlandi" });
+      toast({ title: tr("Saqlandi") });
     },
-    onError: () => toast({ title: "Xatolik", variant: "destructive" }),
+    onError: () => toast({ title: tr("Xatolik"), variant: "destructive" }),
   });
 
-  const toggle = (key: keyof VenueSettings) => {
+  const [serviceText, setServiceText] = useState<string | null>(null); // null: hali o'zgartirilmagan
+  const percentText = (serviceText ?? String(settings?.servicePercent ?? 0)).trim().replace(",", ".");
+  const percent = Number(percentText);
+  const percentOk = /^\d{1,3}(\.\d{1,2})?$/.test(percentText) && percent <= 100;
+
+  const toggle = (key: SettingItem["key"]) => {
     if (!settings) return;
     updateSetting.mutate({ [key]: !settings[key] });
   };
@@ -149,42 +157,42 @@ export default function AdminSettings() {
     return acc;
   }, {} as Record<string, SettingItem[]>);
 
-  const enabledCount = settings ? Object.values(settings).filter(Boolean).length : 0;
+  const enabledCount = settings ? SETTINGS_CONFIG.filter((i) => settings[i.key]).length : 0;
   const totalCount = SETTINGS_CONFIG.length;
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
+    <div className="space-y-6">
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-foreground flex items-center gap-2">
             <Settings2 className="h-5 w-5 sm:h-6 sm:w-6 text-primary" />
-            Funksiyalar
+            {tr("Funksiyalar")}
           </h1>
           <p className="text-muted-foreground text-sm mt-1">
-            Tizim funksiyalarini yoqish/o'chirish
+            {tr("Tizim funksiyalarini yoqish/o'chirish")}
           </p>
         </div>
         <Badge variant="outline" className="text-xs border-border shrink-0">
-          {enabledCount}/{totalCount} faol
+          {tr("{0}/{1} faol", enabledCount, totalCount)}
         </Badge>
       </div>
 
       {isLoading ? (
-        <div className="text-muted-foreground text-center py-16">Yuklanmoqda...</div>
+        <div className="text-muted-foreground text-center py-16">{tr("Yuklanmoqda...")}</div>
       ) : !settings ? (
-        <div className="text-muted-foreground text-center py-16">Sozlamalar topilmadi</div>
+        <div className="text-muted-foreground text-center py-16">{tr("Sozlamalar topilmadi")}</div>
       ) : (
-        <div className="space-y-6">
+        <div className="gap-6 space-y-6 xl:columns-2 [&>*]:break-inside-avoid">
           {/* Push bildirishnomalar */}
           <div className="bg-card border border-border rounded-2xl overflow-hidden">
             <div className="px-4 sm:px-5 py-3 border-b border-border bg-muted/30 flex items-center gap-2">
               <Bell className="h-4 w-4 text-muted-foreground" />
-              <h2 className="font-semibold text-foreground text-sm">Telefonga bildirishnoma</h2>
+              <h2 className="font-semibold text-foreground text-sm">{tr("Telefonga bildirishnoma")}</h2>
             </div>
             <div className="px-4 sm:px-5 py-4">
               {!pushSupp ? (
-                <p className="text-sm text-muted-foreground">Brauzer push bildirishnomalarni qo'llab-quvvatlamaydi. Chrome, Firefox yoki Safari (iOS 16.4+) ishlating.</p>
+                <p className="text-sm text-muted-foreground">{tr("Brauzer push bildirishnomalarni qo'llab-quvvatlamaydi. Chrome, Firefox yoki Safari (iOS 16.4+) ishlating.")}</p>
               ) : (
                 <div className="space-y-3">
                   <div className="flex items-center gap-3">
@@ -192,8 +200,8 @@ export default function AdminSettings() {
                       {pushSubbed ? <Bell className="h-5 w-5 text-green-500" /> : <BellOff className="h-5 w-5 text-muted-foreground" />}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="font-medium text-foreground text-sm">Yangi sotuv bildirishnomasi</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">Har bir yangi sotuv bo'lganda telefoningizga push xabar keladi</p>
+                      <p className="font-medium text-foreground text-sm">{tr("Yangi sotuv bildirishnomasi")}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">{tr("Har bir yangi sotuv bo'lganda telefoningizga push xabar keladi")}</p>
                     </div>
                     <Switch
                       checked={pushSubbed}
@@ -205,9 +213,9 @@ export default function AdminSettings() {
                   {pushSubbed && (
                     <div className="flex items-center gap-2 pt-2 border-t border-border">
                       <Button size="sm" variant="outline" onClick={sendTestPush}>
-                        <Bell className="h-3.5 w-3.5 mr-1.5" /> Test xabar yuborish
+                        <Bell className="h-3.5 w-3.5 mr-1.5" />{" "}{tr("Test xabar yuborish")}
                       </Button>
-                      <span className="text-xs text-muted-foreground">— ishlayotganini sinab ko'rish uchun</span>
+                      <span className="text-xs text-muted-foreground">{tr("— ishlayotganini sinab ko'rish uchun")}</span>
                     </div>
                   )}
                 </div>
@@ -215,34 +223,59 @@ export default function AdminSettings() {
             </div>
           </div>
 
+          <TelegramBotTab venueId={venueId} cafe />
+
           {/* Telegram bildirishnoma */}
           <div className="bg-card border border-border rounded-2xl overflow-hidden">
             <div className="px-4 sm:px-5 py-3 border-b border-border bg-muted/30 flex items-center gap-2">
               <Send className="h-4 w-4 text-muted-foreground" />
-              <h2 className="font-semibold text-foreground text-sm">Telegram bildirishnoma</h2>
+              <h2 className="font-semibold text-foreground text-sm">{tr("Telegram bildirishnoma")}</h2>
             </div>
             <div className="px-4 sm:px-5 py-4 space-y-3">
-              <p className="text-xs text-muted-foreground">Botga <code className="text-primary bg-muted px-1 rounded">/myid</code> yozib olingan ID ni kiriting:</p>
+              <p className="text-xs text-muted-foreground">{tr("Botga")}{" "}<code className="text-primary bg-muted px-1 rounded">{tr("/myid")}</code>{" "}{tr("yozib olingan ID ni kiriting:")}</p>
               <div className="flex items-center gap-2">
                 <input
                   type="number"
                   value={tgChatId}
                   onChange={(e) => setTgChatId(e.target.value)}
-                  placeholder="Chat ID"
+                  placeholder={tr("Chat ID")}
                   className="flex-1 bg-muted border border-input rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
                 />
                 <Button size="sm" onClick={linkTelegram} disabled={tgBusy || !tgChatId}>
-                  <Send className="h-3.5 w-3.5 mr-1.5" /> Bog'lash
+                  <Send className="h-3.5 w-3.5 mr-1.5" />{" "}{tr("Bog'lash")}
                 </Button>
               </div>
             </div>
           </div>
 
+          {/* Xizmat haqi */}
+          <div className="bg-card border border-border rounded-2xl overflow-hidden">
+            <div className="px-4 sm:px-5 py-3 border-b border-border bg-muted/30 flex items-center gap-2">
+              <Percent className="h-4 w-4 text-muted-foreground" />
+              <h2 className="font-semibold text-foreground text-sm">{tr("Xizmat haqi")}</h2>
+            </div>
+            <form
+              className="px-4 sm:px-5 py-4 space-y-3"
+              onSubmit={(e) => { e.preventDefault(); if (percentOk) updateSetting.mutate({ servicePercent: percent }, { onSuccess: () => setServiceText(null) }); }}
+            >
+              <label htmlFor="service-percent" className="block text-sm text-muted-foreground">
+                {tr("Stolga yozilgan hisobga avtomatik qo'shiladi, chekda alohida ko'rinadi. Olib ketish va yetkazib berishga qo'shilmaydi. 0 bo'lsa olinmaydi.")}
+              </label>
+              <div className="flex items-center gap-2">
+                <Input id="service-percent" inputMode="decimal" className="w-28" value={serviceText ?? String(settings.servicePercent)} onChange={(e) => setServiceText(e.target.value)} />
+                <span className="text-foreground">%</span>
+                <Button type="submit" size="sm" disabled={!percentOk || percent === settings.servicePercent || updateSetting.isPending}>{tr("Saqlash")}</Button>
+              </div>
+              {!percentOk && <p className="text-xs text-red-500">{tr("0 dan 100 gacha son yozing, masalan 10 yoki 12,5")}</p>}
+              <p className="text-xs text-muted-foreground">{tr("Foiz o'zgarsa, faqat yangi buyurtmalarga ta'sir qiladi. Hozir ochiq hisoblar eski foizda qoladi.")}</p>
+            </form>
+          </div>
+
           {Object.entries(groups).map(([groupName, items]) => {
-            const groupIcon = groupName === "Chek sozlamalari" ? QrCode
-              : groupName === "Kassir huquqlari" ? ShieldCheck
-              : groupName === "Afitsiant huquqlari" ? UserCog
-              : groupName === "Buyurtma sozlamalari" ? Globe
+            const groupIcon = groupName === tr("Chek sozlamalari") ? QrCode
+              : groupName === tr("Kassir huquqlari") ? ShieldCheck
+              : groupName === tr("Afitsiant huquqlari") ? UserCog
+              : groupName === tr("Buyurtma sozlamalari") ? Globe
               : Settings2;
             const GroupIcon = groupIcon;
 

@@ -2,6 +2,7 @@ import { useState, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { tr } from "@/lib/i18n";
 
 const PAGE_SIZE_OPTIONS = [15, 30, 50];
 
@@ -50,9 +51,9 @@ export function TablePagination({ page, setPage, pageSize, setPageSize, totalPag
     <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border">
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
         <span className="font-medium text-foreground tabular-nums">{start}–{end} / {totalItems}</span>
-        <span className="ml-2">Qator:</span>
+        <span className="ml-2">{tr("Qator:")}</span>
         <Select value={String(pageSize)} onValueChange={(v) => { setPageSize(Number(v)); setPage(1); }}>
-          <SelectTrigger className="h-8 w-[4.5rem] text-xs" aria-label="Sahifadagi qatorlar soni">
+          <SelectTrigger className="h-8 w-[4.5rem] text-xs" aria-label={tr("Sahifadagi qatorlar soni")}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -62,8 +63,8 @@ export function TablePagination({ page, setPage, pageSize, setPageSize, totalPag
           </SelectContent>
         </Select>
       </div>
-      <nav className="flex items-center gap-1" aria-label="Sahifalar">
-        <Button variant="outline" size="icon" className="h-8 w-8" aria-label="Oldingi sahifa" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+      <nav className="flex items-center gap-1" aria-label={tr("Sahifalar")}>
+        <Button variant="outline" size="icon" className="h-8 w-8" aria-label={tr("Oldingi sahifa")} disabled={page <= 1} onClick={() => setPage(page - 1)}>
           <ChevronLeft className="h-4 w-4" />
         </Button>
         {pageNumbers.map((p) => (
@@ -78,7 +79,7 @@ export function TablePagination({ page, setPage, pageSize, setPageSize, totalPag
             {p}
           </Button>
         ))}
-        <Button variant="outline" size="icon" className="h-8 w-8" aria-label="Keyingi sahifa" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
+        <Button variant="outline" size="icon" className="h-8 w-8" aria-label={tr("Keyingi sahifa")} disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
           <ChevronRight className="h-4 w-4" />
         </Button>
       </nav>

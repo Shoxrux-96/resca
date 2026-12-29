@@ -13,6 +13,7 @@ import numpy as np
 from sqlalchemy import Date, case, cast, func, select
 from sqlalchemy.orm import Session
 
+from .i18n import tr
 from . import batches, forecast, models
 from .helpers import exact
 
@@ -111,7 +112,7 @@ def sales_forecast(db: Session, venue_id: int) -> dict:
 
 
 def _model(result: forecast.Forecast) -> dict:
-    return {"name": forecast.LABELS[result.model], "isMl": result.is_ml, "tests": result.folds,
+    return {"name": tr(forecast.LABELS[result.model]), "isMl": result.is_ml, "tests": result.folds,
             "errorPct": None if result.error is None else round(result.error * 100, 1)}
 
 
@@ -134,7 +135,7 @@ def _usage_rows(db: Session, venue_id: int):
     day = _day(t.created_at)
     return db.execute(
         select(t.item_id, day, func.sum(t.quantity))
-        .where(t.venue_id == venue_id, t.type == "out", t.created_at >= _since(today() - timedelta(days=DEMAND_DAYS)))
+        .where(t.venue_id == venue_id, t.type == "out", t.item_id.is_not(None), t.created_at >= _since(today() - timedelta(days=DEMAND_DAYS)))
         .group_by(t.item_id, day)
     ).all()
 
@@ -345,7 +346,7 @@ def _metrics(db: Session, venue_id: int, begin: datetime, end: datetime, recipe_
     """Foyda = cheklar summasi - tan narx (Hisobotlar sahifasidagi qoida). Tan narxi yozilmagan taomga retsept narxi olinadi."""
     where = (models.Order.venue_id == venue_id, models.Order.status.in_(SOLD),
              models.Order.created_at >= begin, models.Order.created_at < end)
-    count, revenue = db.execute(select(func.count(models.Order.id), func.coalesce(func.sum(models.Order.total_amount), 0)).where(*where)).one()
+    count, revenue = db.execute(select(func.count(models.Order.id).filter(models.Order.return_of_id.is_(None)), func.coalesce(func.sum(models.Order.total_amount), 0)).where(*where)).one()
     cost = db.scalar(
         select(func.coalesce(func.sum(_cost()), 0)).select_from(models.OrderItem)
         .join(models.Order, models.Order.id == models.OrderItem.order_id)
@@ -495,7 +496,7 @@ def recipe_suggestions(db: Session, venue_id: int) -> dict:
             unit_cost = float(item.cost_price) if item else 0
             cost = None if cost is None or not unit_cost else cost + unit_cost * float(r.quantity)
             ingredients.append({
-                "name": item.name if item else "O'chirilgan mahsulot", "unit": item.unit if item else "",
+                "name": item.name if item else tr("O'chirilgan mahsulot"), "unit": item.unit if item else "",
                 "quantity": float(r.quantity), "available": float(item.quantity) if item else 0.0,
                 "sufficient": bool(item) and item.quantity >= r.quantity,
             })

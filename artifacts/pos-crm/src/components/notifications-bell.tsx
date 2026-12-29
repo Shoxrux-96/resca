@@ -3,6 +3,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { useQuery } from "@tanstack/react-query";
 import { Bell, AlertTriangle, Package, X, Check, ChefHat, UtensilsCrossed } from "lucide-react";
 import { useLocation } from "wouter";
+import type { ActiveOrder } from "@workspace/api-client-react";
+import { tr, trv } from "@/lib/i18n";
 
 type InvAlert = { id: number; name: string; unit: string; quantity: number; minQuantity: number };
 
@@ -47,7 +49,7 @@ export function NotificationsBell() {
   const { data: alerts = [] } = useQuery<InvAlert[]>({
     queryKey: ["inventory-alerts", venueId],
     enabled: !!venueId && !!token && allowedInv,
-    refetchInterval: 30_000,
+    refetchInterval: 60_000,
     queryFn: async () => {
       const r = await fetch(`/api/venues/${venueId}/inventory/alerts`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -62,13 +64,13 @@ export function NotificationsBell() {
   const { data: readyNotifs = [] } = useQuery<ReadyBatchNotif[]>({
     queryKey: ["waiter-ready-notifs", venueId],
     enabled: !!venueId && !!token && allowedReady,
-    refetchInterval: 5_000,
+    refetchInterval: 60_000,
     queryFn: async () => {
       const r = await fetch(`/api/venues/${venueId}/open-orders?status_filter=all`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!r.ok) return [];
-      const orders = await r.json();
+      const orders: ActiveOrder[] = await r.json();
       const notifs: ReadyBatchNotif[] = [];
       for (const o of orders) {
         if (o.waiterId !== user?.id) continue;
@@ -140,7 +142,7 @@ export function NotificationsBell() {
       <button
         onClick={() => setOpen((v) => !v)}
         className="relative p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"
-        aria-label="Bildirishnomalar"
+        aria-label={tr("Bildirishnomalar")}
       >
         <Bell className="h-5 w-5" />
         {unreadCount > 0 && (
@@ -156,7 +158,7 @@ export function NotificationsBell() {
           <div className="flex items-center justify-between px-4 py-3 border-b border-border">
             <div className="flex items-center gap-2">
               <Bell className="h-4 w-4 text-foreground" />
-              <h3 className="font-semibold text-foreground text-sm">Bildirishnomalar</h3>
+              <h3 className="font-semibold text-foreground text-sm">{tr("Bildirishnomalar")}</h3>
               {(alerts.length > 0 || readyNotifs.length > 0) && (
                 <span className="text-xs text-muted-foreground">({alerts.length + readyNotifs.length})</span>
               )}
@@ -166,10 +168,10 @@ export function NotificationsBell() {
                 <button
                   onClick={markAllAsRead}
                   className="text-xs text-primary hover:text-primary flex items-center gap-1 px-2 py-1 rounded hover:bg-accent"
-                  title="Barchasini o'qilgan deb belgilash"
+                  title={tr("Barchasini o'qilgan deb belgilash")}
                 >
                   <Check className="h-3 w-3" />
-                  Hammasi
+                  {tr("Hammasi")}
                 </button>
               )}
               <button
@@ -188,8 +190,8 @@ export function NotificationsBell() {
                 <div className="w-12 h-12 mx-auto mb-3 rounded-full bg-green-500/10 flex items-center justify-center">
                   <Check className="h-6 w-6 text-green-500" />
                 </div>
-                <p className="text-sm font-medium text-foreground">Hammasi yaxshi</p>
-                <p className="text-xs text-muted-foreground mt-1">Yangi bildirishnoma yo'q</p>
+                <p className="text-sm font-medium text-foreground">{tr("Hammasi yaxshi")}</p>
+                <p className="text-xs text-muted-foreground mt-1">{tr("Yangi bildirishnoma yo'q")}</p>
               </div>
             ) : (
               <div className="divide-y divide-border">
@@ -199,7 +201,7 @@ export function NotificationsBell() {
                     <div className="px-4 py-2 bg-muted/30">
                       <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
                         <ChefHat className="h-3 w-3 text-emerald-500" />
-                        Tayyor buyurtmalar
+                        {tr("Tayyor buyurtmalar")}
                       </p>
                     </div>
                     {readyNotifs.map((n) => {
@@ -216,11 +218,11 @@ export function NotificationsBell() {
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-medium text-foreground truncate">
-                              {n.roomName ? `${n.roomName} · ` : ""}Stol #{n.tableNumber ?? "?"}
+                              {tr("{0}Stol #{1}", n.roomName ? `${n.roomName} · ` : "", n.tableNumber ?? "?")}
                               {isUnread && <span className="ml-2 inline-block w-1.5 h-1.5 bg-emerald-500 rounded-full" />}
                             </p>
                             <p className="text-xs text-emerald-500 mt-0.5">
-                              #{n.batchNumber} partiya tayyor
+                              {tr("#{0} partiya tayyor", n.batchNumber)}
                             </p>
                             <p className="text-xs text-muted-foreground mt-0.5 truncate">
                               {n.items.join(", ")}
@@ -237,7 +239,7 @@ export function NotificationsBell() {
                     <div className="px-4 py-2 bg-muted/30">
                       <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
                         <AlertTriangle className="h-3 w-3 text-amber-500" />
-                        Ombor ogohlantirishlar
+                        {tr("Ombor ogohlantirishlar")}
                       </p>
                     </div>
                     {alerts.map((a) => {
@@ -263,8 +265,8 @@ export function NotificationsBell() {
                               {isUnread && <span className="ml-2 inline-block w-1.5 h-1.5 bg-primary rounded-full" />}
                             </p>
                             <p className={`text-xs mt-0.5 ${isEmpty ? "text-red-500" : "text-amber-500"}`}>
-                              {isEmpty ? "Tugagan!" : `Faqat ${a.quantity} ${a.unit} qoldi`}
-                              <span className="text-muted-foreground"> · min: {a.minQuantity} {a.unit}</span>
+                              {isEmpty ? tr("Tugagan!") : tr("Faqat {0} {1} qoldi", a.quantity, trv(a.unit))}
+                              <span className="text-muted-foreground">{" "}{tr("· min: {0} {1}", a.minQuantity, trv(a.unit))}</span>
                             </p>
                           </div>
                         </button>
@@ -283,7 +285,7 @@ export function NotificationsBell() {
                 onClick={() => { setOpen(false); setLocation("/admin/inventory"); }}
                 className="w-full text-xs text-primary hover:text-primary font-medium"
               >
-                Omborxona sahifasiga o'tish →
+                {tr("Omborxona sahifasiga o'tish →")}
               </button>
             </div>
           )}

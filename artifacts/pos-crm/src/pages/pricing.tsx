@@ -1,9 +1,9 @@
 import { useLocation } from "wouter";
-import { useAuth } from "@/hooks/use-auth";
 import { useThemeColors } from "@/hooks/use-theme-colors";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { PublicFooter, PublicHeader } from "@/components/landing/public-shell";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
+import { tr } from "@/lib/i18n";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 30 },
@@ -14,73 +14,73 @@ type Billing = "monthly" | "yearly";
 
 const horecaPlans = [
   {
-    name: "Free",
-    desc: "10 kunlik bepul sinov",
+    name: tr("Free"),
+    desc: tr("10 kunlik bepul sinov"),
     monthly: 0,
     yearly: 0,
     trial: 10,
     popular: false,
-    features: ["Barcha funksiyalar ochiq", "10 kun bepul sinov", "POS terminal", "Menyu boshqaruvi", "Qarz daftar"],
-    limits: "Cheklangan muddat",
+    features: [tr("Barcha funksiyalar ochiq"), tr("10 kun bepul sinov"), tr("POS terminal"), tr("Menyu boshqaruvi"), tr("Qarz daftar")],
+    limits: tr("Cheklangan muddat"),
   },
   {
-    name: "Standart",
-    desc: "Kichik va o'rta restoranlar uchun",
-    monthly: 299000,
-    yearly: 2990000,
+    name: tr("Standart"),
+    desc: tr("Kichik va o'rta restoranlar uchun"),
+    monthly: 151000,
+    yearly: 1510000,
     trial: null,
     popular: true,
-    features: ["Barcha funksiyalar ochiq", "15 ta hodim", "100 xil mahsulot", "Telegram bot", "Ombor hisobi", "To'liq hisobotlar"],
-    limits: "15 hodim · 100 mahsulot",
+    features: [tr("Barcha funksiyalar ochiq"), tr("10 ta hodim"), tr("300 xil mahsulot"), tr("Telegram bot"), tr("Ombor hisobi"), tr("To'liq hisobotlar")],
+    limits: tr("10 hodim · 300 mahsulot"),
   },
   {
-    name: "Premium",
-    desc: "Yirik restoranlar va tarmoqlar uchun",
-    monthly: 599000,
-    yearly: 5990000,
+    name: tr("Premium"),
+    desc: tr("Yirik restoranlar va tarmoqlar uchun"),
+    monthly: 303000,
+    yearly: 3030000,
     trial: null,
     popular: false,
-    features: ["Barcha funksiyalar ochiq", "Cheksiz hodimlar", "Cheksiz mahsulotlar", "Telegram bot", "Ombor hisobi", "VIP qo'llab-quvvatlash", "To'liq hisobotlar"],
-    limits: "Cheksiz",
+    features: [tr("Barcha funksiyalar ochiq"), tr("Cheksiz hodimlar"), tr("Cheksiz mahsulotlar"), tr("Telegram bot"), tr("Ombor hisobi"), tr("VIP qo'llab-quvvatlash"), tr("To'liq hisobotlar")],
+    limits: tr("Cheksiz"),
   },
 ];
 
 const retailPlans = [
   {
-    name: "Free",
-    desc: "10 kunlik bepul sinov",
+    name: tr("Free"),
+    desc: tr("10 kunlik bepul sinov"),
     monthly: 0,
     yearly: 0,
     trial: 10,
     popular: false,
-    features: ["Barcha funksiyalar ochiq", "10 kun bepul sinov", "Barcode skanerlash", "Ombor boshqaruvi", "Kassa POS"],
-    limits: "Cheklangan muddat",
+    features: [tr("Barcha funksiyalar ochiq"), tr("10 kun bepul sinov"), tr("Barcode skanerlash"), tr("Ombor boshqaruvi"), tr("Kassa POS")],
+    limits: tr("Cheklangan muddat"),
   },
   {
-    name: "Standart",
-    desc: "Kichik va o'rta do'konlar uchun",
-    monthly: 299000,
-    yearly: 2990000,
+    name: tr("Standart"),
+    desc: tr("Kichik va o'rta do'konlar uchun"),
+    monthly: 151000,
+    yearly: 1510000,
     trial: null,
     popular: true,
-    features: ["Barcode skanerlash", "15 ta hodim", "500 xil mahsulot", "Ombor boshqaruvi", "Ta'minotchilar", "Narx tarixi", "To'liq hisobotlar"],
-    limits: "15 hodim · 500 mahsulot",
+    features: [tr("Barcode skanerlash"), tr("5 ta hodim"), tr("300 xil mahsulot"), tr("Ombor boshqaruvi"), tr("Ta'minotchilar"), tr("Narx tarixi"), tr("To'liq hisobotlar")],
+    limits: tr("5 hodim · 300 mahsulot"),
   },
   {
-    name: "Premium",
-    desc: "Yirik supermarketlar uchun",
-    monthly: 599000,
-    yearly: 5990000,
+    name: tr("Premium"),
+    desc: tr("Yirik supermarketlar uchun"),
+    monthly: 303000,
+    yearly: 3030000,
     trial: null,
     popular: false,
-    features: ["Barcha funksiyalar ochiq", "Cheksiz hodimlar", "Cheksiz mahsulotlar", "Ta'minotchilar", "Narx tarixi", "VIP qo'llab-quvvatlash", "To'liq hisobotlar"],
-    limits: "Cheksiz",
+    features: [tr("Barcha funksiyalar ochiq"), tr("Cheksiz hodimlar"), tr("Cheksiz mahsulotlar"), tr("Ta'minotchilar"), tr("Narx tarixi"), tr("VIP qo'llab-quvvatlash"), tr("To'liq hisobotlar")],
+    limits: tr("Cheksiz"),
   },
 ];
 
 function formatPrice(price: number): string {
-  if (price === 0) return "Bepul";
-  return price.toLocaleString("uz-UZ").replace(/,/g, " ") + " so'm";
+  if (price === 0) return tr("Bepul");
+  return price.toLocaleString("uz-UZ").replace(/,/g, " ") + ` ${tr("so'm")}`;
 }
 
 function CheckIcon({ color }: { color: string }) {
@@ -93,47 +93,15 @@ function CheckIcon({ color }: { color: string }) {
 
 export default function Pricing() {
   useThemeColors();
-  useEffect(() => { document.title = "Tariflar — resca.uz"; }, []);
+  useEffect(() => { document.title = tr("Tariflar — resca.uz"); }, []);
   const [, setLocation] = useLocation();
-  const { isAuthenticated, user } = useAuth();
   const [billing, setBilling] = useState<Billing>("monthly");
 
-  const handleGoToDashboard = () => {
-    const role = user?.role;
-    if (role === "owner") setLocation("/owner/dashboard");
-    else if (role === "shop_admin") setLocation("/retail/dashboard");
-    else setLocation("/login");
-  };
-
-  const yearlyDiscount = Math.round((1 - 2990000 / (299000 * 12)) * 100);
+  const yearlyDiscount = Math.round((1 - 1510000 / (151000 * 12)) * 100);
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      {/* Navbar */}
-      <header className="sticky top-0 z-50 border-b border-border/50 bg-zinc-100/90 dark:bg-zinc-900/95 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <button onClick={() => setLocation("/")} className="flex items-center gap-2.5 hover:opacity-80 transition-opacity">
-            <img src="/logo.svg" alt="resca.uz" className="w-10 h-10" />
-            <span className="font-bold text-xl tracking-tight">resca.uz</span>
-          </button>
-          <nav className="hidden md:flex items-center gap-1">
-            <button onClick={() => setLocation("/")} className="px-4 py-2 text-[18px] font-medium text-muted-foreground hover:text-foreground transition-colors rounded-lg">Bosh sahifa</button>
-            <button onClick={() => setLocation("/#solutions")} className="px-4 py-2 text-[18px] font-medium text-muted-foreground hover:text-foreground transition-colors rounded-lg">Yechimlar</button>
-            <button onClick={() => setLocation("/#features")} className="px-4 py-2 text-[18px] font-medium text-muted-foreground hover:text-foreground transition-colors rounded-lg">Imkoniyatlar</button>
-            <button onClick={() => setLocation("/pricing")} className="px-4 py-2 text-[18px] font-medium text-foreground transition-colors rounded-lg">Tariflar</button>
-            <button onClick={() => setLocation("/contact")} className="px-4 py-2 text-[18px] font-medium text-muted-foreground hover:text-foreground transition-colors rounded-lg">Aloqa</button>
-          </nav>
-          <nav className="flex items-center gap-2">
-            <button
-              onClick={isAuthenticated ? handleGoToDashboard : () => setLocation("/login")}
-              className="px-5 py-2.5 text-[18px] font-semibold bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl transition-all"
-            >
-              {isAuthenticated ? "Boshqaruv paneli" : "Kirish"}
-            </button>
-            <ThemeToggle className="text-muted-foreground" />
-          </nav>
-        </div>
-      </header>
+      <PublicHeader />
 
       {/* Hero */}
       <section className="relative py-16 sm:py-20 overflow-hidden">
@@ -146,13 +114,13 @@ export default function Pricing() {
             initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}
             className="text-4xl sm:text-5xl font-bold mb-4"
           >
-            Oddiy va <span className="text-primary">shaffof</span> tariflar
+            {tr("Oddiy va")}{" "}<span className="text-primary">{tr("shaffof")}</span>{" "}{tr("tariflar")}
           </motion.h1>
           <motion.p
             initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.1 }}
             className="text-lg text-muted-foreground max-w-2xl mx-auto mb-8"
           >
-            Biznesingiz hajmiga mos tarifni tanlang. Barcha rejalarda 10 kunlik bepul sinov mavjud.
+            {tr("Biznesingiz hajmiga mos tarifni tanlang. Barcha rejalarda 10 kunlik bepul sinov mavjud.")}
           </motion.p>
 
           {/* Billing Toggle */}
@@ -169,7 +137,7 @@ export default function Pricing() {
               {billing === "monthly" && (
                 <motion.div layoutId="billingTab" className="absolute inset-0 rounded-full bg-primary" transition={{ type: "spring", bounce: 0.2, duration: 0.5 }} />
               )}
-              <span className="relative z-10">Oylik</span>
+              <span className="relative z-10">{tr("Oylik")}</span>
             </button>
             <button
               onClick={() => setBilling("yearly")}
@@ -180,7 +148,7 @@ export default function Pricing() {
               {billing === "yearly" && (
                 <motion.div layoutId="billingTab" className="absolute inset-0 rounded-full bg-primary" transition={{ type: "spring", bounce: 0.2, duration: 0.5 }} />
               )}
-              <span className="relative z-10">Yillik</span>
+              <span className="relative z-10">{tr("Yillik")}</span>
               {billing !== "yearly" && (
                 <span className="relative z-10 ml-1.5 text-xs text-primary font-semibold">-{yearlyDiscount}%</span>
               )}
@@ -195,8 +163,8 @@ export default function Pricing() {
           <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} custom={0} variants={fadeUp} className="flex items-center gap-3 mb-8">
             <span className="text-2xl">🍽️</span>
             <div>
-              <h2 className="text-xl sm:text-2xl font-bold">Restoran & Kafe tariflari</h2>
-              <p className="text-sm text-muted-foreground">HoReCa yo'nalishi uchun</p>
+              <h2 className="text-xl sm:text-2xl font-bold">{tr("Restoran & Kafe tariflari")}</h2>
+              <p className="text-sm text-muted-foreground">{tr("HoReCa yo'nalishi uchun")}</p>
             </div>
           </motion.div>
 
@@ -213,15 +181,15 @@ export default function Pricing() {
               >
                 {plan.popular && (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                    <span className="px-4 py-1 rounded-full bg-primary text-primary-foreground text-xs font-semibold shadow-lg">Mashhur</span>
+                    <span className="px-4 py-1 rounded-full bg-primary text-primary-foreground text-xs font-semibold shadow-lg">{tr("Mashhur")}</span>
                   </div>
                 )}
                 <h3 className="text-lg font-bold mb-1">{plan.name}</h3>
                 <p className="text-sm text-muted-foreground mb-4">{plan.desc}</p>
                 <div className="mb-5">
                   <span className="text-3xl font-bold">{formatPrice(billing === "yearly" ? plan.yearly : plan.monthly)}</span>
-                  {plan.monthly > 0 && <span className="text-sm text-muted-foreground ml-1">/ {billing === "yearly" ? "yil" : "oy"}</span>}
-                  {plan.trial && <div className="text-xs text-primary font-medium mt-1">{plan.trial} kun bepul sinov</div>}
+                  {plan.monthly > 0 && <span className="text-sm text-muted-foreground ml-1">/ {billing === "yearly" ? tr("yil") : tr("oy")}</span>}
+                  {plan.trial && <div className="text-xs text-primary font-medium mt-1">{tr("{0} kun bepul sinov", plan.trial)}</div>}
                 </div>
                 <div className="text-xs text-muted-foreground mb-4 px-3 py-1.5 rounded-lg bg-muted/50 inline-block">{plan.limits}</div>
                 <ul className="space-y-2.5 mb-6">
@@ -240,7 +208,7 @@ export default function Pricing() {
                       : "bg-muted hover:bg-muted/80 text-foreground"
                   }`}
                 >
-                  {plan.trial ? "Bepul boshlash" : "Tanlash"}
+                  {plan.trial ? tr("Bepul boshlash") : tr("Tanlash")}
                 </button>
               </motion.div>
             ))}
@@ -254,8 +222,8 @@ export default function Pricing() {
           <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} custom={0} variants={fadeUp} className="flex items-center gap-3 mb-8">
             <span className="text-2xl">🛒</span>
             <div>
-              <h2 className="text-xl sm:text-2xl font-bold">Supermarket & Do'kon tariflari</h2>
-              <p className="text-sm text-muted-foreground">Retail yo'nalishi uchun</p>
+              <h2 className="text-xl sm:text-2xl font-bold">{tr("Supermarket & Do'kon tariflari")}</h2>
+              <p className="text-sm text-muted-foreground">{tr("Retail yo'nalishi uchun")}</p>
             </div>
           </motion.div>
 
@@ -272,15 +240,15 @@ export default function Pricing() {
               >
                 {plan.popular && (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                    <span className="px-4 py-1 rounded-full bg-primary text-primary-foreground text-xs font-semibold shadow-lg">Mashhur</span>
+                    <span className="px-4 py-1 rounded-full bg-primary text-primary-foreground text-xs font-semibold shadow-lg">{tr("Mashhur")}</span>
                   </div>
                 )}
                 <h3 className="text-lg font-bold mb-1">{plan.name}</h3>
                 <p className="text-sm text-muted-foreground mb-4">{plan.desc}</p>
                 <div className="mb-5">
                   <span className="text-3xl font-bold">{formatPrice(billing === "yearly" ? plan.yearly : plan.monthly)}</span>
-                  {plan.monthly > 0 && <span className="text-sm text-muted-foreground ml-1">/ {billing === "yearly" ? "yil" : "oy"}</span>}
-                  {plan.trial && <div className="text-xs text-primary font-medium mt-1">{plan.trial} kun bepul sinov</div>}
+                  {plan.monthly > 0 && <span className="text-sm text-muted-foreground ml-1">/ {billing === "yearly" ? tr("yil") : tr("oy")}</span>}
+                  {plan.trial && <div className="text-xs text-primary font-medium mt-1">{tr("{0} kun bepul sinov", plan.trial)}</div>}
                 </div>
                 <div className="text-xs text-muted-foreground mb-4 px-3 py-1.5 rounded-lg bg-muted/50 inline-block">{plan.limits}</div>
                 <ul className="space-y-2.5 mb-6">
@@ -299,7 +267,7 @@ export default function Pricing() {
                       : "bg-muted hover:bg-muted/80 text-foreground"
                   }`}
                 >
-                  {plan.trial ? "Bepul boshlash" : "Tanlash"}
+                  {plan.trial ? tr("Bepul boshlash") : tr("Tanlash")}
                 </button>
               </motion.div>
             ))}
@@ -311,13 +279,13 @@ export default function Pricing() {
       <section className="py-16 sm:py-20 border-t border-border/50 bg-card/30">
         <div className="max-w-3xl mx-auto px-4 sm:px-6">
           <motion.h2 initial="hidden" whileInView="visible" viewport={{ once: true }} custom={0} variants={fadeUp} className="text-2xl sm:text-3xl font-bold text-center mb-10">
-            Ko'p so'raladigan savollar
+            {tr("Ko'p so'raladigan savollar")}
           </motion.h2>
           {[
-            { q: "Bepul sinov muddatida to'lov talab qilinadimi?", a: "Yo'q. 10 kunlik bepul sinov davomida hech qanday to'lov olinmaydi. Sinov muddati tugagach, o'zingizga mos tarifni tanlaysiz." },
-            { q: "Tarifni keyinroq o'zgartirish mumkinmi?", a: "Ha. Istalgan vaqtda tarifingizni oshirish yoki pasaytirish mumkin. O'zgarish keyingi to'lov davridan boshlab amal qiladi." },
-            { q: "Yillik to'lovda qanday chegirma bor?", a: `Yillik to'lov tanlasangiz, ${yearlyDiscount}% gacha tejaysiz. Oylik narxga nisbatan 2 oy bepul chiqadi.` },
-            { q: "Ikkala yo'nalishni bir vaqtda ishlatish mumkinmi?", a: "Ha. Bitta hisobda restoran va do'kon korxonalarini yaratishingiz mumkin. Har biri uchun alohida tarif tanlanadi." },
+            { q: tr("Bepul sinov muddatida to'lov talab qilinadimi?"), a: tr("Yo'q. 10 kunlik bepul sinov davomida hech qanday to'lov olinmaydi. Sinov muddati tugagach, o'zingizga mos tarifni tanlaysiz.") },
+            { q: tr("Tarifni keyinroq o'zgartirish mumkinmi?"), a: tr("Ha. Istalgan vaqtda tarifingizni oshirish yoki pasaytirish mumkin. O'zgarish keyingi to'lov davridan boshlab amal qiladi.") },
+            { q: tr("Yillik to'lovda qanday chegirma bor?"), a: tr("Yillik to'lov tanlasangiz, {0}% gacha tejaysiz. Oylik narxga nisbatan 2 oy bepul chiqadi.", yearlyDiscount) },
+            { q: tr("Ikkala yo'nalishni bir vaqtda ishlatish mumkinmi?"), a: tr("Ha. Bitta hisobda restoran va do'kon korxonalarini yaratishingiz mumkin. Har biri uchun alohida tarif tanlanadi.") },
           ].map((item, i) => (
             <motion.div key={i} initial="hidden" whileInView="visible" viewport={{ once: true }} custom={i + 1} variants={fadeUp} className="mb-5 p-5 rounded-2xl bg-card border border-border">
               <h3 className="font-semibold text-sm mb-2">{item.q}</h3>
@@ -328,79 +296,7 @@ export default function Pricing() {
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-border/50 bg-zinc-50 dark:bg-zinc-900">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-10">
-            <div className="lg:col-span-2">
-              <div className="flex items-center gap-2.5 mb-4">
-                <img src="/logo.svg" alt="resca.uz" className="w-11 h-11" />
-                <span className="font-bold text-xl text-foreground">resca.uz</span>
-              </div>
-              <p className="text-sm text-muted-foreground leading-relaxed mb-5 max-w-sm">
-                Restoran, kafe va supermarket biznesini raqamlashtirish uchun zamonaviy CRM va POS tizimi. O'zbekiston bo'ylab 24/7 xizmat.
-              </p>
-              <div className="flex items-center gap-3">
-                <a href="https://t.me/webtexnogroup" target="_blank" rel="noopener noreferrer" className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center hover:bg-blue-500/20 transition-colors">
-                  <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M11.944 0A12 12 0 1 0 24 12 12.017 12.017 0 0 0 11.944 0Zm4.96 8.284-2.085 9.818c-.157.709-.57.88-1.154.548l-3.18-2.34-1.534 1.476c-.169.17-.312.311-.64.311l.228-3.221 5.879-5.313c.256-.228-.055-.354-.397-.126L8.29 14.5l-3.099-.97c-.674-.21-.686-.674.14-.998l12.09-4.665c.562-.204 1.054.138.483 1.417Z" /></svg>
-                </a>
-                <a href="tel:+998999649695" className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center hover:bg-primary/20 transition-colors">
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>
-                </a>
-                <a href="mailto:webtexnogroup@gmail.com" className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-500 flex items-center justify-center hover:bg-purple-500/20 transition-colors">
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
-                </a>
-              </div>
-            </div>
-
-            <div>
-              <h4 className="font-semibold text-sm mb-4 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-primary" /> Restoran & Kafe
-              </h4>
-              <ul className="space-y-2.5 text-sm text-muted-foreground">
-                {["POS Terminal", "Menyu boshqaruvi", "Zal va stollar", "Qarz daftar", "Hisobotlar"].map((item) => (
-                  <li key={item} className="hover:text-foreground transition-colors cursor-default">{item}</li>
-                ))}
-              </ul>
-            </div>
-
-            <div>
-              <h4 className="font-semibold text-sm mb-4 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-primary" /> Supermarket
-              </h4>
-              <ul className="space-y-2.5 text-sm text-muted-foreground">
-                {["Barcode skanerlash", "Ombor boshqaruvi", "Ta'minotchilar", "Narx tarixi", "Kassa POS"].map((item) => (
-                  <li key={item} className="hover:text-foreground transition-colors cursor-default">{item}</li>
-                ))}
-              </ul>
-            </div>
-
-            <div>
-              <h4 className="font-semibold text-sm mb-4">Sahifalar</h4>
-              <ul className="space-y-2.5 text-sm text-muted-foreground">
-                <li><button onClick={() => setLocation("/")} className="hover:text-foreground transition-colors">Bosh sahifa</button></li>
-                <li><button onClick={() => setLocation("/pricing")} className="hover:text-foreground transition-colors">Tariflar</button></li>
-                <li><button onClick={() => setLocation("/contact")} className="hover:text-foreground transition-colors">Aloqa</button></li>
-                <li><button onClick={() => setLocation("/login")} className="hover:text-foreground transition-colors">Tizimga kirish</button></li>
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        <div className="border-t border-border/50">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted-foreground">
-            <span>&copy; 2026 resca.uz. Barcha huquqlar himoyalangan.</span>
-            <div className="flex items-center gap-4">
-              <span>O'zbek tilida</span>
-              <span className="w-1 h-1 rounded-full bg-border" />
-              <span className="text-primary font-medium">Restoran</span>
-              <span>+</span>
-              <span className="text-primary font-medium">Do'kon</span>
-              <span className="w-1 h-1 rounded-full bg-border" />
-              <span>v3.0</span>
-            </div>
-          </div>
-        </div>
-      </footer>
+      <PublicFooter />
     </div>
   );
 }

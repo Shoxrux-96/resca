@@ -4,9 +4,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
-import { Settings, Plus, Trash2, Copy, Tag, Store, CreditCard, X, RefreshCw } from "lucide-react";
+import { Settings, Plus, Trash2, Copy, Tag, Store, CreditCard, X, RefreshCw, Send } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import TariffTab from "./tariff-tab";
+import TelegramBotTab from "@/components/telegram-bot-tab";
+import { tr, place } from "@/lib/i18n";
 
 type VenueDetail = {
   id: number;
@@ -27,13 +29,13 @@ type VenueDetail = {
   latitude: number | null;
   longitude: number | null;
   telegramBotConnected: boolean;
-  admins: { name: string; username: string; phone: string | null }[];
+  admins: { name: string; phone: string | null }[];
   createdAt: string;
 };
 
 export const VENUE_TYPES: Record<string, string> = {
-  supermarket: "Supermarket", grocery: "Do'kon", minimarket: "Minimarket",
-  cafe: "Kafe", restaurant: "Restoran", fastfood: "Fastfood",
+  supermarket: tr("Supermarket"), grocery: tr("Do'kon"), minimarket: tr("Minimarket"),
+  cafe: tr("Kafe"), restaurant: tr("Restoran"), fastfood: tr("Fastfood"),
 };
 
 type PromoCode = {
@@ -52,7 +54,7 @@ type PromoCode = {
 };
 
 function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ", { maximumFractionDigits: 2 }).format(n);
+  return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(n);
 }
 
 function generateCode(): string {
@@ -70,7 +72,7 @@ export default function RetailSettings() {
   const [venue, setVenue] = useState<VenueDetail | null>(null);
   const [promos, setPromos] = useState<PromoCode[]>([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<"info" | "promo" | "tariff">("info");
+  const [tab, setTab] = useState<"info" | "promo" | "bot" | "tariff">("info");
   const [showPromoForm, setShowPromoForm] = useState(false);
   const [promoForm, setPromoForm] = useState({
     code: "", discountPercent: "", discountAmount: "", minOrder: "", maxUses: "",
@@ -112,10 +114,10 @@ export default function RetailSettings() {
         }),
       });
       setPromos(prev => [created, ...prev]);
-      toast({ title: "Promo kod yaratildi", description: created.code });
+      toast({ title: tr("Promo kod yaratildi"), description: created.code });
       resetPromoForm();
     } catch (err: any) {
-      toast({ title: "Xato", description: err.message, variant: "destructive" });
+      toast({ title: tr("Xato"), description: err.message, variant: "destructive" });
     } finally {
       setPromoSaving(false);
     }
@@ -127,24 +129,24 @@ export default function RetailSettings() {
       const updated = await apiFetch<PromoCode>(`/api/venues/${venueId}/promo-codes/${id}/toggle`, { method: "PATCH" });
       setPromos(prev => prev.map(p => p.id === id ? updated : p));
     } catch (err: any) {
-      toast({ title: "Xato", description: err.message, variant: "destructive" });
+      toast({ title: tr("Xato"), description: err.message, variant: "destructive" });
     }
   };
 
   const deletePromo = async (id: number) => {
-    if (!venueId || !confirm("Promo kodni o'chirmoqchimisiz?")) return;
+    if (!venueId || !confirm(tr("Promo kodni o'chirmoqchimisiz?"))) return;
     try {
       await apiFetch(`/api/venues/${venueId}/promo-codes/${id}`, { method: "DELETE" });
       setPromos(prev => prev.filter(p => p.id !== id));
-      toast({ title: "Promo kod o'chirildi" });
+      toast({ title: tr("Promo kod o'chirildi") });
     } catch (err: any) {
-      toast({ title: "Xato", description: err.message, variant: "destructive" });
+      toast({ title: tr("Xato"), description: err.message, variant: "destructive" });
     }
   };
 
   const copyCode = (code: string) => {
     navigator.clipboard.writeText(code);
-    toast({ title: "Nusxalandi", description: code });
+    toast({ title: tr("Nusxalandi"), description: code });
   };
 
   if (loading) return <div className="flex items-center justify-center h-64"><div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" /></div>;
@@ -153,66 +155,66 @@ export default function RetailSettings() {
   const created = venue ? new Date(venue.createdAt) : null;
   const venueSections: { title: string; items: { label: string; value: ReactNode }[] }[] = !venue ? [] : [
     {
-      title: "Asosiy",
+      title: tr("Asosiy"),
       items: [
-        { label: "Nomi", value: venue.name },
-        { label: "Yo'nalish", value: venue.vertical === "retail" ? "Do'kon (Retail)" : "HoReCa" },
-        { label: "Turi", value: VENUE_TYPES[venue.type] ?? venue.type },
-        { label: "INN (STIR)", value: venue.inn },
-        { label: "Qo'shilgan", value: created && `${String(created.getDate()).padStart(2, "0")}.${String(created.getMonth() + 1).padStart(2, "0")}.${created.getFullYear()}` },
+        { label: tr("Nomi"), value: venue.name },
+        { label: tr("Yo'nalish"), value: venue.vertical === "retail" ? tr("Do'kon (Retail)") : "HoReCa" },
+        { label: tr("Turi"), value: VENUE_TYPES[venue.type] ?? venue.type },
+        { label: tr("INN (STIR)"), value: venue.inn },
+        { label: tr("Qo'shilgan"), value: created && `${String(created.getDate()).padStart(2, "0")}.${String(created.getMonth() + 1).padStart(2, "0")}.${created.getFullYear()}` },
       ],
     },
     {
-      title: "Manzil",
+      title: tr("Manzil"),
       items: [
-        { label: "Viloyat", value: venue.region },
-        { label: "Tuman", value: venue.district },
-        { label: "Mahalla", value: venue.mahalla },
-        { label: "Manzil", value: venue.address },
+        { label: tr("Viloyat"), value: place(venue.region) },
+        { label: tr("Tuman"), value: venue.district },
+        { label: tr("Mahalla"), value: venue.mahalla },
+        { label: tr("Manzil"), value: venue.address },
         {
-          label: "Lokatsiya",
+          label: tr("Lokatsiya"),
           value: coords && (
             <a href={`https://www.google.com/maps?q=${venue.latitude},${venue.longitude}`} target="_blank" rel="noreferrer" className="text-primary hover:underline">
-              {coords} (xaritada ochish)
+              {tr("{0} (xaritada ochish)", coords)}
             </a>
           ),
         },
       ],
     },
     {
-      title: "Aloqa",
+      title: tr("Aloqa"),
       items: [
-        { label: "Telefon", value: venue.phone },
-        { label: "Email", value: venue.email },
-        { label: "Instagram", value: venue.instagram },
-        { label: "Telegram", value: venue.telegram },
-        { label: "Facebook", value: venue.facebook },
-        { label: "Telegram bot", value: venue.telegramBotConnected ? "Token kiritilgan" : null },
+        { label: tr("Telefon"), value: venue.phone },
+        { label: tr("Email"), value: venue.email },
+        { label: tr("Instagram"), value: venue.instagram },
+        { label: tr("Telegram"), value: venue.telegram },
+        { label: tr("Facebook"), value: venue.facebook },
+        { label: tr("Telegram bot"), value: venue.telegramBotConnected ? tr("Token kiritilgan") : null },
       ],
     },
     {
-      title: "Administrator",
+      title: tr("Administrator"),
       items: venue.admins.length > 0
         ? venue.admins.flatMap(a => [
-            { label: "Ismi", value: a.name },
-            { label: "Login", value: a.username },
-            { label: "Telefon", value: a.phone },
+            { label: tr("Ismi"), value: a.name },
+            { label: tr("Telefon (login)"), value: a.phone },
           ])
-        : [{ label: "Administrator", value: null }],
+        : [{ label: tr("Administrator"), value: null }],
     },
   ];
 
   return (
-    <div className="space-y-6 p-4 md:p-6 max-w-4xl">
+    <div className="space-y-6 p-4 md:p-6">
       <h1 className="text-2xl font-bold flex items-center gap-2">
-        <Settings className="h-6 w-6" /> Do'kon sozlamalari
+        <Settings className="h-6 w-6" />{" "}{tr("Do'kon sozlamalari")}
       </h1>
 
       <div className="flex gap-1 border-b overflow-x-auto" role="tablist">
         {([
-          ["info", "Do'kon ma'lumotlari", Store],
-          ["promo", "Promo kodlar va aksiyalar", Tag],
-          ["tariff", "Tarif reja", CreditCard],
+          ["info", tr("Do'kon ma'lumotlari"), Store],
+          ["promo", tr("Promo kodlar va aksiyalar"), Tag],
+          ["bot", tr("Telegram bot"), Send],
+          ["tariff", tr("Tarif reja"), CreditCard],
         ] as const).map(([key, label, Icon]) => (
           <button
             key={key}
@@ -227,27 +229,28 @@ export default function RetailSettings() {
         ))}
       </div>
 
+      {tab === "bot" && venueId && <TelegramBotTab venueId={venueId} />}
       {tab === "tariff" && venueId && <TariffTab venueId={venueId} />}
 
       {/* Venue Info */}
       {tab === "info" && !venue && (
-        <Card><CardContent className="p-8 text-center text-muted-foreground">Do'kon ma'lumotlarini yuklab bo'lmadi</CardContent></Card>
+        <Card><CardContent className="p-8 text-center text-muted-foreground">{tr("Do'kon ma'lumotlarini yuklab bo'lmadi")}</CardContent></Card>
       )}
       {tab === "info" && venue && (
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2"><Store className="h-5 w-5" /> Do'kon ma'lumotlari</CardTitle>
+            <CardTitle className="flex items-center gap-2"><Store className="h-5 w-5" />{" "}{tr("Do'kon ma'lumotlari")}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex items-center gap-4 mb-6">
               <div className="h-20 w-20 shrink-0 rounded-xl border bg-muted flex items-center justify-center overflow-hidden">
                 {venue.logoUrl
-                  ? <img src={venue.logoUrl} alt="Do'kon logosi" className="h-full w-full object-cover" />
+                  ? <img src={venue.logoUrl} alt={tr("Do'kon logosi")} className="h-full w-full object-cover" />
                   : <Store className="h-8 w-8 text-muted-foreground" />}
               </div>
               <div className="min-w-0">
                 <div className="text-xl font-bold break-words">{venue.name}</div>
-                {!venue.logoUrl && <div className="text-sm text-muted-foreground">Logo kiritilmagan</div>}
+                {!venue.logoUrl && <div className="text-sm text-muted-foreground">{tr("Logo kiritilmagan")}</div>}
               </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6">
@@ -258,7 +261,7 @@ export default function RetailSettings() {
                     {section.items.map((item, i) => (
                       <div key={i} className="flex justify-between gap-4 py-2 border-b border-dashed text-sm">
                         <dt className="text-muted-foreground shrink-0">{item.label}</dt>
-                        <dd className={`text-right min-w-0 break-words ${item.value ? "font-medium" : "text-muted-foreground"}`}>{item.value || "Kiritilmagan"}</dd>
+                        <dd className={`text-right min-w-0 break-words ${item.value ? "font-medium" : "text-muted-foreground"}`}>{item.value || tr("Kiritilmagan")}</dd>
                       </div>
                     ))}
                   </dl>
@@ -273,9 +276,9 @@ export default function RetailSettings() {
       {tab === "promo" && <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
-            <CardTitle className="flex items-center gap-2"><Tag className="h-5 w-5" /> Promo kodlar va aksiyalar</CardTitle>
+            <CardTitle className="flex items-center gap-2"><Tag className="h-5 w-5" />{" "}{tr("Promo kodlar va aksiyalar")}</CardTitle>
             <Button size="sm" onClick={() => setShowPromoForm(true)}>
-              <Plus className="h-4 w-4 mr-1" /> Yaratish
+              <Plus className="h-4 w-4 mr-1" />{" "}{tr("Yaratish")}
             </Button>
           </div>
         </CardHeader>
@@ -285,53 +288,53 @@ export default function RetailSettings() {
               <div className="absolute inset-0 bg-black/60" onClick={resetPromoForm} />
               <div className="relative bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4">
                 <div className="flex items-center justify-between p-4 border-b">
-                  <h3 className="font-bold text-lg">Yangi promo kod</h3>
+                  <h3 className="font-bold text-lg">{tr("Yangi promo kod")}</h3>
                   <Button size="icon" variant="ghost" className="h-8 w-8" onClick={resetPromoForm}><X className="h-4 w-4" /></Button>
                 </div>
                 <div className="p-4 space-y-3">
                   <div>
-                    <label className="text-sm font-medium mb-1 block">Promo kod</label>
+                    <label className="text-sm font-medium mb-1 block">{tr("Promo kod")}</label>
                     <div className="flex gap-2">
-                      <Input value={promoForm.code} onChange={e => setPromoForm(f => ({ ...f, code: e.target.value.toUpperCase() }))} placeholder="Avtomatik generatsiya" className="bg-input border-input font-mono" />
+                      <Input value={promoForm.code} onChange={e => setPromoForm(f => ({ ...f, code: e.target.value.toUpperCase() }))} placeholder={tr("Avtomatik generatsiya")} className="bg-input border-input font-mono" />
                       <Button size="icon" variant="outline" onClick={() => setPromoForm(f => ({ ...f, code: generateCode() }))}><RefreshCw className="h-4 w-4" /></Button>
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="text-sm font-medium mb-1 block">Chegirma %</label>
-                      <Input type="number" value={promoForm.discountPercent} onChange={e => setPromoForm(f => ({ ...f, discountPercent: e.target.value }))} placeholder="10" className="bg-input border-input" />
+                      <label className="text-sm font-medium mb-1 block">{tr("Chegirma %")}</label>
+                      <Input type="number" value={promoForm.discountPercent} onChange={e => setPromoForm(f => ({ ...f, discountPercent: e.target.value, discountAmount: "" }))} placeholder="10" className="bg-input border-input" />
                     </div>
                     <div>
-                      <label className="text-sm font-medium mb-1 block">Chegirma (so'm)</label>
-                      <Input type="number" value={promoForm.discountAmount} onChange={e => setPromoForm(f => ({ ...f, discountAmount: e.target.value }))} placeholder="5000" className="bg-input border-input" />
+                      <label className="text-sm font-medium mb-1 block">{tr("yoki so'mda")}</label>
+                      <Input type="number" value={promoForm.discountAmount} onChange={e => setPromoForm(f => ({ ...f, discountAmount: e.target.value, discountPercent: "" }))} placeholder="5000" className="bg-input border-input" />
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="text-sm font-medium mb-1 block">Min. buyurtma</label>
+                      <label className="text-sm font-medium mb-1 block">{tr("Min. buyurtma")}</label>
                       <Input type="number" value={promoForm.minOrder} onChange={e => setPromoForm(f => ({ ...f, minOrder: e.target.value }))} placeholder="0" className="bg-input border-input" />
                     </div>
                     <div>
-                      <label className="text-sm font-medium mb-1 block">Maks. foydalanish</label>
-                      <Input type="number" value={promoForm.maxUses} onChange={e => setPromoForm(f => ({ ...f, maxUses: e.target.value }))} placeholder="0 = cheksiz" className="bg-input border-input" />
+                      <label className="text-sm font-medium mb-1 block">{tr("Maks. foydalanish")}</label>
+                      <Input type="number" value={promoForm.maxUses} onChange={e => setPromoForm(f => ({ ...f, maxUses: e.target.value }))} placeholder={tr("0 = cheksiz")} className="bg-input border-input" />
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="text-sm font-medium mb-1 block">Boshlanish</label>
+                      <label className="text-sm font-medium mb-1 block">{tr("Boshlanish")}</label>
                       <Input type="date" value={promoForm.startDate} onChange={e => setPromoForm(f => ({ ...f, startDate: e.target.value }))} className="bg-input border-input" />
                     </div>
                     <div>
-                      <label className="text-sm font-medium mb-1 block">Tugash</label>
+                      <label className="text-sm font-medium mb-1 block">{tr("Tugash")}</label>
                       <Input type="date" value={promoForm.endDate} onChange={e => setPromoForm(f => ({ ...f, endDate: e.target.value }))} className="bg-input border-input" />
                     </div>
                   </div>
                   <div>
-                    <label className="text-sm font-medium mb-1 block">Izoh</label>
-                    <Input value={promoForm.description} onChange={e => setPromoForm(f => ({ ...f, description: e.target.value }))} placeholder="Aksiya tavsifi..." className="bg-input border-input" />
+                    <label className="text-sm font-medium mb-1 block">{tr("Izoh")}</label>
+                    <Input value={promoForm.description} onChange={e => setPromoForm(f => ({ ...f, description: e.target.value }))} placeholder={tr("Aksiya tavsifi...")} className="bg-input border-input" />
                   </div>
                   <Button onClick={handlePromoSave} className="w-full bg-primary hover:bg-primary/90" disabled={promoSaving || (!promoForm.discountPercent && !promoForm.discountAmount)}>
-                    {promoSaving ? "Saqlanmoqda..." : "Yaratish"}
+                    {promoSaving ? tr("Saqlanmoqda...") : tr("Yaratish")}
                   </Button>
                 </div>
               </div>
@@ -339,18 +342,18 @@ export default function RetailSettings() {
           )}
 
           {promos.length === 0 ? (
-            <div className="text-center text-muted-foreground py-6">Promo kodlar yo'q</div>
+            <div className="text-center text-muted-foreground py-6">{tr("Promo kodlar yo'q")}</div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b bg-muted/50">
-                    <th className="text-left p-3 font-medium">Kod</th>
-                    <th className="text-left p-3 font-medium">Chegirma</th>
-                    <th className="text-left p-3 font-medium">Muddat</th>
-                    <th className="text-center p-3 font-medium">Foydalanish</th>
-                    <th className="text-center p-3 font-medium">Holat</th>
-                    <th className="text-right p-3 font-medium">Amallar</th>
+                    <th className="text-left p-3 font-medium">{tr("Kod")}</th>
+                    <th className="text-left p-3 font-medium">{tr("Chegirma")}</th>
+                    <th className="text-left p-3 font-medium">{tr("Muddat")}</th>
+                    <th className="text-center p-3 font-medium">{tr("Foydalanish")}</th>
+                    <th className="text-center p-3 font-medium">{tr("Holat")}</th>
+                    <th className="text-right p-3 font-medium">{tr("Amallar")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -366,13 +369,13 @@ export default function RetailSettings() {
                       <td className="p-3">
                         {p.discountPercent > 0 && <span className="text-green-600 font-medium">{p.discountPercent}%</span>}
                         {p.discountPercent > 0 && p.discountAmount > 0 && " + "}
-                        {p.discountAmount > 0 && <span className="font-medium">{fmt(p.discountAmount)} so'm</span>}
-                        {p.minOrder > 0 && <div className="text-xs text-muted-foreground">min: {fmt(p.minOrder)}</div>}
+                        {p.discountAmount > 0 && <span className="font-medium">{tr("{0} so'm", fmt(p.discountAmount))}</span>}
+                        {p.minOrder > 0 && <div className="text-xs text-muted-foreground">{tr("min: {0}", fmt(p.minOrder))}</div>}
                       </td>
                       <td className="p-3 text-xs text-muted-foreground">
                         {p.startDate && <div>{p.startDate}</div>}
                         {p.endDate && <div>→ {p.endDate}</div>}
-                        {!p.startDate && !p.endDate && "Cheksiz"}
+                        {!p.startDate && !p.endDate && tr("Cheksiz")}
                       </td>
                       <td className="p-3 text-center">
                         <span className="font-medium">{p.usedCount}</span>
@@ -380,7 +383,7 @@ export default function RetailSettings() {
                       </td>
                       <td className="p-3 text-center">
                         <button onClick={() => togglePromo(p.id)} className={`text-xs px-2 py-0.5 rounded-full font-medium ${p.isActive ? "bg-green-100 text-green-800" : "bg-muted text-muted-foreground"}`}>
-                          {p.isActive ? "Faol" : "Nofaol"}
+                          {p.isActive ? tr("Faol") : tr("Nofaol")}
                         </button>
                       </td>
                       <td className="p-3 text-right">

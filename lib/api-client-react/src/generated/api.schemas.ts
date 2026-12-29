@@ -10,7 +10,7 @@ export interface HealthStatus {
 }
 
 export interface LoginInput {
-  username: string;
+  phone: string;
   password: string;
 }
 
@@ -24,11 +24,16 @@ export const UserRole = {
   waiter: 'waiter',
   oshpaz: 'oshpaz',
   dastavkachi: 'dastavkachi',
+  shop_admin: 'shop_admin',
+  shop_kassir: 'shop_kassir',
+  warehouse_manager: 'warehouse_manager',
+  warehouse_delivery: 'warehouse_delivery',
+  shop_worker: 'shop_worker',
+  supplier: 'supplier',
 } as const;
 
 export interface User {
   id: number;
-  username: string;
   /** @nullable */
   name?: string | null;
   /** @nullable */
@@ -56,13 +61,17 @@ export const UserInputRole = {
   waiter: 'waiter',
   oshpaz: 'oshpaz',
   dastavkachi: 'dastavkachi',
+  shop_admin: 'shop_admin',
+  shop_kassir: 'shop_kassir',
+  warehouse_manager: 'warehouse_manager',
+  warehouse_delivery: 'warehouse_delivery',
+  shop_worker: 'shop_worker',
 } as const;
 
 export interface UserInput {
-  username: string;
   password: string;
   name?: string;
-  phone?: string;
+  phone: string;
   role: UserInputRole;
   /** @nullable */
   venueId?: number | null;
@@ -74,6 +83,18 @@ export type VenueType = typeof VenueType[keyof typeof VenueType];
 export const VenueType = {
   cafe: 'cafe',
   restaurant: 'restaurant',
+  fastfood: 'fastfood',
+  supermarket: 'supermarket',
+  grocery: 'grocery',
+  minimarket: 'minimarket',
+} as const;
+
+export type VenueVertical = typeof VenueVertical[keyof typeof VenueVertical];
+
+
+export const VenueVertical = {
+  horeca: 'horeca',
+  retail: 'retail',
 } as const;
 
 export interface Venue {
@@ -99,6 +120,13 @@ export interface Venue {
   /** @nullable */
   adminName?: string | null;
   createdAt?: string;
+  vertical?: VenueVertical;
+  /** @nullable */
+  telegramBotToken?: string | null;
+  /** @nullable */
+  latitude?: number | null;
+  /** @nullable */
+  longitude?: number | null;
 }
 
 export type VenueInputType = typeof VenueInputType[keyof typeof VenueInputType];
@@ -107,6 +135,18 @@ export type VenueInputType = typeof VenueInputType[keyof typeof VenueInputType];
 export const VenueInputType = {
   cafe: 'cafe',
   restaurant: 'restaurant',
+  fastfood: 'fastfood',
+  supermarket: 'supermarket',
+  grocery: 'grocery',
+  minimarket: 'minimarket',
+} as const;
+
+export type VenueInputVertical = typeof VenueInputVertical[keyof typeof VenueInputVertical];
+
+
+export const VenueInputVertical = {
+  horeca: 'horeca',
+  retail: 'retail',
 } as const;
 
 export interface VenueInput {
@@ -119,6 +159,13 @@ export interface VenueInput {
   instagram?: string;
   telegram?: string;
   facebook?: string;
+  vertical?: VenueInputVertical;
+  /** @nullable */
+  telegramBotToken?: string | null;
+  /** @nullable */
+  latitude?: number | null;
+  /** @nullable */
+  longitude?: number | null;
 }
 
 export type VenueUpdateType = typeof VenueUpdateType[keyof typeof VenueUpdateType];
@@ -127,6 +174,18 @@ export type VenueUpdateType = typeof VenueUpdateType[keyof typeof VenueUpdateTyp
 export const VenueUpdateType = {
   cafe: 'cafe',
   restaurant: 'restaurant',
+  fastfood: 'fastfood',
+  supermarket: 'supermarket',
+  grocery: 'grocery',
+  minimarket: 'minimarket',
+} as const;
+
+export type VenueUpdateVertical = typeof VenueUpdateVertical[keyof typeof VenueUpdateVertical];
+
+
+export const VenueUpdateVertical = {
+  horeca: 'horeca',
+  retail: 'retail',
 } as const;
 
 export interface VenueUpdate {
@@ -146,6 +205,13 @@ export interface VenueUpdate {
   telegram?: string | null;
   /** @nullable */
   facebook?: string | null;
+  vertical?: VenueUpdateVertical;
+  /** @nullable */
+  telegramBotToken?: string | null;
+  /** @nullable */
+  latitude?: number | null;
+  /** @nullable */
+  longitude?: number | null;
 }
 
 export interface AdminAssignInput {
@@ -170,6 +236,11 @@ export interface Product {
   description?: string | null;
   /** @nullable */
   imageUrl?: string | null;
+  /** @nullable */
+  barcode?: string | null;
+  unit?: string;
+  /** Tarozida o'lchab sotiladi: miqdori kasr bo'lishi mumkin */
+  isScale?: boolean;
   /** @nullable */
   stock?: number | null;
   isAvailable?: boolean;

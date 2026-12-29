@@ -1,0 +1,168 @@
+dona
+porsiya
+stakan
+shisha
+quti
+kg
+gr
+gram
+litr
+ml
+metr
+sm
+kosa
+tarelka
+piyola
+lagan
+pachka
+blok
+paket
+qop
+dasta
+o'ram
+komplekt
+boshqa
+1 PORSIYA
+1.5 PORSIYA
+KG
+GR
+LITR
+BAKAL
+CHOYNAK
+IDISH (TOVOQ)
+Barchasi
+Boshqa
+Taomlar
+Sho'rvalar
+Kaboblar
+Salatlar
+Lavashlar
+Gamburgerlar
+Pizzalar
+Sushilar
+Fastfood
+Ichimliklar
+Mazzalar
+Souvslar
+Nonlar
+Pishiriqlar
+Issiq ichimliklar
+Spirtli ichimliklar
+Pivolar
+Shirinliklar
+Muzqaymoqlar
+Tort va pirojniylar
+Tayyor mahsulot
+go'sht
+sabzavot
+meva
+ichimlik
+spirtli
+sut-mahsulot
+un-mahsulot
+don
+ziravor
+yog'
+shirinlik
+muzqaymoq
+non
+sous
+konserva
+Tovar xaridi
+Kommunal xizmatlar
+Ijara
+Maosh
+Transport
+Reklama
+Ta'mir
+Jihozlar
+Mijozga yoqmadi
+Yaroqsiz yoki singan
+Muddati o'tgan
+Adashib sotilgan
+Ta'minotchi qaytarib oldi
+Boshlang'ich
+Barcha funksiyalar ochiq
+10 kun bepul
+10 ta hodim
+5 ta hodim
+300 xil mahsulot
+Telegram bot
+Ombor hisobi
+To'liq hisobotlar
+Cheksiz hodimlar
+Cheksiz mahsulotlar
+VIP qo'llab-quvvatlash
+AI tahlil
+Savdo prognozi
+Ombor AI
+Retsept AI
+Barcode skanerlash
+Ombor boshqaruvi
+Ta'minotchilar
+Batch tracking
+Narx tarixi
+10 kunlik bepul sinov muddati bilan barcha funksiyalar ochiq
+10 ta hodim va 300 xil mahsulot bilan barcha funksiyalar
+Barcha funksiyalar ochiq va cheksiz
+10 kunlik bepul sinov — do'kon uchun barcha funksiyalar ochiq
+5 ta hodim va 300 xil mahsulot — do'kon uchun to'liq tizim
+Cheksiz — do'kon uchun barcha funksiyalar
+Meva va sabzavotlar
+Sut va sut mahsulotlari
+Go'sht va go'sht mahsulotlari
+Baliq va dengiz mahsulotlari
+Non va non mahsulotlari
+Don va yorma mahsulotlari
+Yog', sous va ziravorlar
+Shirinliklar va qandolat mahsulotlari
+Gazaklar (Snacks)
+Ichimliklar
+Spirtli ichimliklar
+Konserva va yarim tayyor mahsulotlar
+Muzlatilgan mahsulotlar
+Choy va qahva
+Kiyim-kechak
+Oyoq kiyimlar
+Sumka va aksessuarlar
+Maishiy texnika
+Elektronika va gadjetlar
+Uy-ro'zg'or buyumlari
+Tozalash va yuvish vositalari
+Shaxsiy gigiyena vositalari
+Kosmetika va parfyumeriya
+Bolalar mahsulotlari
+Kantselyariya va ofis buyumlari
+O'yinchoqlar
+Xo'jalik va qurilish mollari
+Avtomobil mahsulotlari
+Sport va dam olish mahsulotlari
+Uy hayvonlari mahsulotlari
+Sovg'alar, suvenirlar va bezaklar
+Qoraqalpog‘iston Respublikasi
+Andijon viloyati
+Buxoro viloyati
+Jizzax viloyati
+Qashqadaryo viloyati
+Navoiy viloyati
+Namangan viloyati
+Samarqand viloyati
+Surxandaryo viloyati
+Sirdaryo viloyati
+Toshkent viloyati
+Farg‘ona viloyati
+Xorazm viloyati
+Toshkent shahri
+Milliy taomlar
+Baliq taomlari
+Garnirlar
+Nonushta
+Desertlar
+Gazli ichimliklar
+Sharbatlar
+Suv
+Energetik ichimliklar
+Sut mahsulotlari
+Mevalar
+Gazaklar
+Tamaki mahsulotlari

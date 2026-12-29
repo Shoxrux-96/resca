@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDateTime24 } from "@/lib/datetime";
 import { useTablePagination, TablePagination } from "@/components/table-pagination";
+import { tr } from "@/lib/i18n";
 
 type RoomBooking = {
   id: number;
@@ -34,12 +35,12 @@ export default function WaiterBookings() {
   const { data: bookings = [], isLoading } = useQuery<RoomBooking[]>({
     queryKey: bookingQueryKey,
     enabled: !!venueId && !!token,
-    refetchInterval: 15_000,
+    refetchInterval: 60_000,
     queryFn: async () => {
       const res = await fetch(`/api/venues/${venueId}/room-bookings`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (!res.ok) throw new Error("Failed to load bookings");
+      if (!res.ok) throw new Error(tr("Failed to load bookings"));
       return res.json();
     },
   });
@@ -47,12 +48,12 @@ export default function WaiterBookings() {
   const { data: rooms = [] } = useQuery<Room[]>({
     queryKey: roomQueryKey,
     enabled: !!venueId && !!token,
-    refetchInterval: 30_000,
+    refetchInterval: 60_000,
     queryFn: async () => {
       const res = await fetch(`/api/venues/${venueId}/rooms`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (!res.ok) throw new Error("Failed to load rooms");
+      if (!res.ok) throw new Error(tr("Xonalar yuklanmadi"));
       return res.json();
     },
   });
@@ -60,12 +61,12 @@ export default function WaiterBookings() {
   const { data: tables = [] } = useQuery<Table[]>({
     queryKey: tableQueryKey,
     enabled: !!venueId && !!token,
-    refetchInterval: 30_000,
+    refetchInterval: 60_000,
     queryFn: async () => {
       const res = await fetch(`/api/venues/${venueId}/tables`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (!res.ok) throw new Error("Failed to load tables");
+      if (!res.ok) throw new Error(tr("Stollar yuklanmadi"));
       return res.json();
     },
   });
@@ -77,7 +78,7 @@ export default function WaiterBookings() {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify(data),
       });
-      if (!res.ok) throw new Error("Update failed");
+      if (!res.ok) throw new Error(tr("Bron o'zgartirilmadi"));
       return res.json();
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: bookingQueryKey }),
@@ -92,51 +93,51 @@ export default function WaiterBookings() {
 
   const { paginated: paginatedActive, ...pagActive } = useTablePagination(activeBookings);
 
-  const roomName = (id: number) => rooms.find((r) => r.id === id)?.name ?? "Xona";
+  const roomName = (id: number) => rooms.find((r) => r.id === id)?.name ?? tr("Xona");
   const tableLabel = (id?: number | null) => {
     if (!id) return "";
     const t = tables.find((x) => x.id === id);
-    return t ? `Stol #${t.number}` : `Stol #${id}`;
+    return t ? tr("Stol #{0}", t.number) : tr("Stol #{0}", id);
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-4">
+    <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Bronlar</h1>
-        <p className="text-sm text-muted-foreground mt-1">Afitsiantlar uchun xonalar/stollar bron holati</p>
+        <h1 className="text-2xl font-bold text-foreground">{tr("Bronlar")}</h1>
+        <p className="text-sm text-muted-foreground mt-1">{tr("Afitsiantlar uchun xonalar/stollar bron holati")}</p>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <div className="bg-card border border-border rounded-xl p-3">
-          <p className="text-xs text-muted-foreground">Aktiv bronlar</p>
+          <p className="text-xs text-muted-foreground">{tr("Aktiv bronlar")}</p>
           <p className="text-lg font-semibold text-red-400">{activeBookings.length}</p>
         </div>
         <div className="bg-card border border-border rounded-xl p-3">
-          <p className="text-xs text-muted-foreground">Kelasi bronlar</p>
+          <p className="text-xs text-muted-foreground">{tr("Kelasi bronlar")}</p>
           <p className="text-lg font-semibold text-primary">{upcomingBookings.length}</p>
         </div>
         <div className="bg-card border border-border rounded-xl p-3">
-          <p className="text-xs text-muted-foreground">Jami bronlar</p>
+          <p className="text-xs text-muted-foreground">{tr("Jami bronlar")}</p>
           <p className="text-lg font-semibold text-foreground">{bookings.length}</p>
         </div>
         <div className="bg-card border border-border rounded-xl p-3">
-          <p className="text-xs text-muted-foreground">Yakunlangan</p>
+          <p className="text-xs text-muted-foreground">{tr("Yakunlangan")}</p>
           <p className="text-lg font-semibold text-emerald-500">{bookings.filter((b) => b.status === "completed").length}</p>
         </div>
       </div>
 
       <div className="bg-card border border-border rounded-xl p-4">
         <div className="flex items-center justify-between gap-2 mb-3">
-          <h2 className="text-sm font-semibold text-foreground">Aktiv bronlar ro'yxati</h2>
+          <h2 className="text-sm font-semibold text-foreground">{tr("Aktiv bronlar ro'yxati")}</h2>
           <Badge variant="outline" className="text-xs border-border text-muted-foreground">
-            {activeBookings.length} ta
+            {tr("{0} ta", activeBookings.length)}
           </Badge>
         </div>
 
         {isLoading ? (
-          <p className="text-sm text-muted-foreground">Yuklanmoqda...</p>
+          <p className="text-sm text-muted-foreground">{tr("Yuklanmoqda...")}</p>
         ) : activeBookings.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Hozir aktiv bron yo'q.</p>
+          <p className="text-sm text-muted-foreground">{tr("Hozir aktiv bron yo'q.")}</p>
         ) : (
           <div className="space-y-2">
             {paginatedActive.map((b) => (
@@ -161,7 +162,7 @@ export default function WaiterBookings() {
                     className="h-7 px-2 text-xs shrink-0"
                     onClick={() => updateBooking.mutate({ id: b.id, data: { status: "completed" } })}
                   >
-                    Yakunlash
+                    {tr("Yakunlash")}
                   </Button>
                 </div>
               </div>

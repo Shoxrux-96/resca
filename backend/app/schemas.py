@@ -1,11 +1,30 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Generic, List, Optional, Literal, Dict, Any, TypeVar
+from typing import Annotated, Generic, List, Optional, Literal, Dict, Any, TypeVar
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
+from .i18n import tr
 T = TypeVar("T")
+
+# Kiruvchi son chegaralari: manfiy narx yoki miqdor hisobni buzmasin (NUMERIC(12,2) ga ham sig'adi)
+Money = Annotated[float, Field(ge=0, lt=1e10, allow_inf_nan=False)]
+
+
+def _new_password(value: str) -> str:
+    if len(value) < 8:
+        raise ValueError(tr("Parol kamida 8 ta belgi bo'lsin"))
+    if len(value.encode()) > 72:
+        raise ValueError(tr("Parol juda uzun"))
+    return value
+
+
+NewPassword = Annotated[str, AfterValidator(_new_password)]
+Quantity = Annotated[float, Field(gt=0, lt=1e9, allow_inf_nan=False)]
+# Taom soni; kasr faqat tarozida sotiladiganida bo'ladi (orders.recalc_open_order_total)
+DishQuantity = Annotated[float, Field(gt=0, le=100_000, allow_inf_nan=False)]
+Percent = Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]
 
 
 class ApiResponse(BaseModel, Generic[T]):
@@ -29,40 +48,108 @@ class LoginInput(BaseModel):
 
 class User(BaseModel):
     id: int
-    username: str
     role: Literal["owner", "admin", "kassir", "waiter", "oshpaz", "dastavkachi", "shop_admin", "shop_kassir", "warehouse_manager", "warehouse_delivery", "shop_worker", "supplier"]
     name: Optional[str] = None
     phone: Optional[str] = None
     venueId: Optional[int] = None
     venueName: Optional[str] = None
     createdAt: datetime
+    language: Optional[str] = None  # uz | uz-new | ru | en
 
 
-ALL_ROLES = Literal["owner", "admin", "kassir", "waiter", "oshpaz", "dastavkachi", "shop_admin", "shop_kassir", "warehouse_manager", "shop_worker"]
+class LanguageInput(BaseModel):
+    language: Literal["uz", "uz-new", "ru", "en"]
+
+
+ALL_ROLES = Literal["owner", "admin", "kassir", "waiter", "oshpaz", "dastavkachi", "shop_admin", "shop_kassir", "warehouse_manager", "warehouse_delivery", "shop_worker"]
 
 
 class UserInput(BaseModel):
-    username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_.@-]+$")
-    password: str
+    password: NewPassword
     name: Optional[str] = None
-    phone: Optional[str] = None
+    phone: str  # tizimga kirish logini
     role: ALL_ROLES
     venueId: Optional[int] = None
     salary: Optional[float] = None
 
 
 class UserUpdate(BaseModel):
-    username: Optional[str] = Field(default=None, min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_.@-]+$")
-    password: Optional[str] = None
+    password: Optional[NewPassword] = None
     name: Optional[str] = None
     phone: Optional[str] = None
-    role: Optional[ALL_ROLES] = None
+    role: Optional[ALL_ROLES] = None  # ta'minotchida o'zgarmaydi
     venueId: Optional[int] = None
 
 
 class ChangePasswordInput(BaseModel):
     currentPassword: str = Field(min_length=1, max_length=256)
     newPassword: str = Field(min_length=8, max_length=72)
+
+
+class Message(BaseModel):
+    detail: str
+
+
+class Ok(BaseModel):
+    ok: bool = True
+
+
+class Count(BaseModel):
+    count: int
+
+
+class RoleOption(BaseModel):
+    value: str
+    label: str
+
+
+class TopProduct(BaseModel):
+    productId: int
+    productName: str
+    totalSold: float
+    revenue: float
+    unit: Optional[str] = None
+
+
+class VenueDashboard(BaseModel):
+    todayRevenue: float
+    todayOrderCount: int
+    totalDebt: float
+    unpaidDebtCount: int
+    lowStockCount: int
+    topProducts: list[TopProduct]
+    recentOrders: list[dict]
+
+
+class ProductProfit(BaseModel):
+    productId: int
+    productName: str
+    quantitySold: float
+    revenue: float
+    costTotal: float
+    profit: float
+    profitMargin: float
+
+
+class ProductAnalytics(BaseModel):
+    topProfit: list[ProductProfit]
+    bottomProfit: list[ProductProfit]
+    topSold: list[ProductProfit]
+    bottomSold: list[ProductProfit]
+
+
+class ProductExpense(BaseModel):
+    itemName: Optional[str] = None
+    quantity: float
+    unit: str
+    costPrice: float
+    totalCost: float
+
+
+class ProductExpenses(BaseModel):
+    total: float
+    totalExact: str
+    details: list[ProductExpense]
 
 
 class AuthResponse(BaseModel):
@@ -156,22 +243,27 @@ class ProductBase(BaseModel):
 
 
 class ProductInput(ProductBase):
-    pass
+    price: Money
+    costPrice: Optional[Money] = 0
+    stock: Optional[Money] = None
+    packSize: Optional[Money] = 1
+    packPrice: Optional[Money] = None
+    minQuantity: Optional[Money] = None  # kafeda: ombordagi eng kam miqdor
 
 
 class ProductUpdate(BaseModel):
     name: Optional[str] = None
-    price: Optional[float] = None
-    costPrice: Optional[float] = None
+    price: Optional[Money] = None
+    costPrice: Optional[Money] = None
     category: Optional[str] = None
     description: Optional[str] = None
     imageUrl: Optional[str] = None
     barcode: Optional[str] = None
-    stock: Optional[float] = None
+    stock: Optional[Money] = None
     unit: Optional[str] = None
     packUnit: Optional[str] = None
-    packSize: Optional[float] = None
-    packPrice: Optional[float] = None
+    packSize: Optional[Money] = None
+    packPrice: Optional[Money] = None
     manufacturer: Optional[str] = None
     country: Optional[str] = None
     productionDate: Optional[str] = None
@@ -179,6 +271,11 @@ class ProductUpdate(BaseModel):
     expiryDate: Optional[str] = None
     isScale: Optional[bool] = None
     isAvailable: Optional[bool] = None
+    minQuantity: Optional[Money] = None  # kafeda: ombordagi eng kam miqdor
+
+
+class ProductImageInput(BaseModel):
+    image: str = Field(max_length=1_000_000, description="data:image/jpeg;base64,... (JPEG, PNG yoki WebP)")
 
 
 class Product(ProductBase):
@@ -237,8 +334,8 @@ class Customer(CustomerBase):
 
 class OrderItemInput(BaseModel):
     productId: int
-    quantity: int
-    discountPct: Optional[float] = 0
+    quantity: DishQuantity
+    discountPct: Optional[float] = Field(default=0, ge=0, le=100)
 
 
 class OrderItem(BaseModel):
@@ -251,10 +348,10 @@ class OrderItem(BaseModel):
 
 
 class PaymentSplit(BaseModel):
-    cash: Optional[float] = 0
-    card: Optional[float] = 0
-    transfer: Optional[float] = 0
-    debt: Optional[float] = 0
+    cash: Optional[Money] = 0
+    card: Optional[Money] = 0
+    transfer: Optional[Money] = 0
+    debt: Optional[Money] = 0
 
 
 class OrderBase(BaseModel):
@@ -271,7 +368,7 @@ class OrderBase(BaseModel):
 
 
 class OrderInput(OrderBase):
-    items: List[OrderItemInput]
+    items: List[OrderItemInput] = Field(min_length=1)
 
 
 class Order(BaseModel):
@@ -283,8 +380,9 @@ class Order(BaseModel):
     cashierName: Optional[str] = None
     totalAmount: float
     discountAmount: float = 0
+    serviceAmount: float = 0  # xizmat haqi, totalAmount ichida
     promoCode: Optional[str] = None
-    paymentType: Literal["cash", "card", "transfer", "debt"]
+    paymentType: Literal["cash", "card", "transfer", "debt", "mixed"]
     paymentSplit: Optional[PaymentSplit] = None
     status: Literal["open", "preparing", "ready", "completed", "debt", "cancelled"]
     source: str = "pos"
@@ -302,6 +400,7 @@ class OpenOrderItem(OrderItem):
     id: int
     batchNumber: Optional[int] = None
     itemStatus: str = "draft"
+    sentAt: Optional[datetime] = None
 
 
 class ActiveOrder(BaseModel):
@@ -314,6 +413,8 @@ class ActiveOrder(BaseModel):
     waiterId: Optional[int] = None
     waiterName: Optional[str] = None
     totalAmount: float
+    servicePct: float = 0
+    serviceAmount: float = 0  # xizmat haqi, totalAmount ichida
     notes: Optional[str] = None
     source: str = "pos"
     status: str = "open"
@@ -335,12 +436,11 @@ class UpdateBatchStatusInput(BaseModel):
 
 
 class StornoItemInput(BaseModel):
-    quantity: int
+    quantity: DishQuantity
 
 
 class WaiterUser(BaseModel):
     id: int
-    username: str
     name: Optional[str] = None
     phone: Optional[str] = None
     role: Optional[str] = None
@@ -350,17 +450,15 @@ class WaiterUser(BaseModel):
 
 
 class CreateWaiterInput(BaseModel):
-    username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_.@-]+$")
-    password: str = Field(min_length=1, max_length=256)
+    password: NewPassword
     name: Optional[str] = None
-    phone: Optional[str] = None
+    phone: str  # tizimga kirish logini
     role: Optional[Literal["admin", "kassir", "waiter", "oshpaz", "dastavkachi", "shop_admin", "shop_kassir", "warehouse_manager", "warehouse_delivery", "shop_worker"]] = "waiter"
     salary: Optional[float] = None
 
 
 class UpdateWaiterInput(BaseModel):
-    username: Optional[str] = Field(default=None, min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_.@-]+$")
-    password: Optional[str] = None
+    password: Optional[NewPassword] = None
     name: Optional[str] = None
     phone: Optional[str] = None
     role: Optional[Literal["admin", "kassir", "waiter", "oshpaz", "dastavkachi", "shop_admin", "shop_kassir", "warehouse_manager", "warehouse_delivery", "shop_worker"]] = None
@@ -369,32 +467,46 @@ class UpdateWaiterInput(BaseModel):
 
 class CreateOpenOrderItemInput(BaseModel):
     productId: int
-    quantity: int
-    discountPct: Optional[float] = 0
+    quantity: DishQuantity
+    discountPct: Optional[float] = Field(default=0, ge=0, le=100)
 
 
 class CreateOpenOrderInput(BaseModel):
+    sendToKitchen: bool = False  # saqlash va oshxonaga yuborish bitta amalda
     tableId: Optional[int] = None
     tableNumber: Optional[int] = None
     roomId: Optional[int] = None
     roomName: Optional[str] = None
-    items: List[CreateOpenOrderItemInput]
+    items: List[CreateOpenOrderItemInput] = Field(min_length=1)
     notes: Optional[str] = None
 
 
 class UpdateOpenOrderInput(BaseModel):
-    items: List[CreateOpenOrderItemInput]
+    sendToKitchen: bool = False
+    items: List[CreateOpenOrderItemInput] = Field(min_length=1)
     notes: Optional[str] = None
     waiterClosed: Optional[bool] = None
 
 
+class BillPart(BaseModel):
+    itemId: int
+    quantity: DishQuantity
+
+
+class MoveOrderInput(BaseModel):
+    tableId: int
+    merge: bool = False  # yangi stolda ochiq hisob bo'lsa, unga qo'shishga rozilik
+
+
 class PayOpenOrderInput(BaseModel):
     paymentType: Literal["cash", "card", "transfer", "debt"]
-    paymentSplit: Optional[Dict[str, float]] = None
+    paymentSplit: Optional[PaymentSplit] = None
     customerId: Optional[int] = None
     notes: Optional[str] = None
-    items: Optional[List[CreateOpenOrderItemInput]] = None
+    items: Optional[List[CreateOpenOrderItemInput]] = Field(default=None, min_length=1)
     tableId: Optional[int] = None  # agar berilsa, shu stoldagi barcha yopiq buyurtmalarni birlashtirib to'lash
+    parts: Optional[List[BillPart]] = Field(default=None, min_length=1, max_length=500,
+                                            description="Hisobning faqat shu taomlarini to'lash; qolgani ochiq qoladi")
 
 
 class PayOpenOrderResult(BaseModel):
@@ -498,7 +610,7 @@ class Debt(BaseModel):
 
 
 class DebtPayInput(BaseModel):
-    amount: float
+    amount: Quantity
     method: Optional[Literal["cash", "card", "transfer"]] = None
 
 
@@ -615,14 +727,6 @@ class SalesReport(BaseModel):
     allOrders: List[OrderDetail]
 
 
-class TopProduct(BaseModel):
-    productId: int
-    productName: str
-    totalSold: float
-    unit: Optional[str] = None
-    revenue: float
-
-
 class DashboardSummary(BaseModel):
     todayRevenue: float
     todayOrderCount: int
@@ -668,6 +772,7 @@ class PublicProduct(BaseModel):
     category: str
     description: Optional[str] = None
     imageUrl: Optional[str] = None
+    weightUnit: Optional[str] = None  # tarozida sotilsa, narxi shu birlikning 1 tasi uchun
 
 
 class PublicMenu(BaseModel):
@@ -693,10 +798,19 @@ class InventoryItemBase(BaseModel):
     barcode: Optional[str] = None
     expiryDate: Optional[str] = None
     supplierId: Optional[int] = None
+    isScale: Optional[bool] = False
+    manufacturer: Optional[str] = None
+    country: Optional[str] = None
+    productionDate: Optional[str] = None
+    lotNumber: Optional[str] = None
 
 
 class InventoryItemInput(InventoryItemBase):
-    pass
+    packSize: Quantity = 1
+    quantity: Money = 0
+    minQuantity: Money = 0
+    costPrice: Money = 0
+    sellPrice: Money = 0
 
 
 class InventoryItemUpdate(BaseModel):
@@ -706,14 +820,19 @@ class InventoryItemUpdate(BaseModel):
     imageUrl: Optional[str] = None
     unit: Optional[str] = None
     packUnit: Optional[str] = None
-    packSize: Optional[float] = None
-    quantity: Optional[float] = None
-    minQuantity: Optional[float] = None
-    costPrice: Optional[float] = None
-    sellPrice: Optional[float] = None
+    packSize: Optional[Quantity] = None
+    quantity: Optional[Money] = None
+    minQuantity: Optional[Money] = None
+    costPrice: Optional[Money] = None
+    sellPrice: Optional[Money] = None
     barcode: Optional[str] = None
     expiryDate: Optional[str] = None
     supplierId: Optional[int] = None
+    isScale: Optional[bool] = None
+    manufacturer: Optional[str] = None
+    country: Optional[str] = None
+    productionDate: Optional[str] = None
+    lotNumber: Optional[str] = None
 
 
 class InventoryItem(InventoryItemBase):
@@ -725,14 +844,14 @@ class InventoryItem(InventoryItemBase):
 class InventoryTransactionInput(BaseModel):
     itemId: int
     type: Literal["in", "out"]
-    quantity: float
+    quantity: Quantity
     note: Optional[str] = None
 
 
 class InventoryTransaction(BaseModel):
     id: int
     venueId: int
-    itemId: int
+    itemId: Optional[int] = None  # mahsulot ombordan o'chirilgan bo'lsa bo'sh
     itemName: Optional[str] = None
     type: Literal["in", "out"]
     quantity: float
@@ -754,7 +873,7 @@ class InventoryAlert(BaseModel):
 
 class RecipeItemInput(BaseModel):
     inventoryItemId: int
-    quantity: float  # bitta taom uchun ketadigan miqdor
+    quantity: Quantity  # bitta taom uchun ketadigan miqdor
 
 
 class RecipeItem(BaseModel):
@@ -777,6 +896,7 @@ class VenueSettingsSchema(BaseModel):
     waiterCancelOrder: bool = False
     waiterGiveDiscount: bool = False
     kitchenAutoAccept: bool = False
+    servicePercent: float = Field(0, description="Stol hisobiga qo'shiladigan xizmat haqi, foizda")
     inventoryLowAlert: bool = True
     barcodeRequired: bool = False
     expiryTracking: bool = False
@@ -794,6 +914,7 @@ class VenueSettingsUpdate(BaseModel):
     waiterCancelOrder: Optional[bool] = None
     waiterGiveDiscount: Optional[bool] = None
     kitchenAutoAccept: Optional[bool] = None
+    servicePercent: Optional[Percent] = None
     inventoryLowAlert: Optional[bool] = None
     barcodeRequired: Optional[bool] = None
     expiryTracking: Optional[bool] = None
@@ -804,10 +925,10 @@ class VenueSettingsUpdate(BaseModel):
 # --- Expenses (Xarajatlar) ---
 
 class ExpenseInput(BaseModel):
-    category: str
-    amount: float
+    category: str = Field(min_length=1)
+    amount: Annotated[float, Field(gt=0, lt=1e10, allow_inf_nan=False)]
     description: Optional[str] = None
-    date: Optional[str] = None  # ISO date string
+    date: Optional[datetime] = None  # YYYY-MM-DD yoki to'liq ISO vaqt
 
 
 class ExpenseSchema(BaseModel):
@@ -828,6 +949,12 @@ class FinanceSummary(BaseModel):
     totalRevenueExact: str
     totalExpensesExact: str
     netProfitExact: str
+    # totalExpenses = tannarx + boshqa xarajatlar + isrof
+    costExact: str
+    otherExact: str
+    lossExact: str
+    purchasesExact: str  # omborga olingan yuk: pul chiqimi, foydadan sotilgandagina tannarx bo'lib ayiriladi
+    missingCost: list[str]  # tannarxi noma'lum sotilgan mahsulotlar: foyda haqiqiydan katta ko'rinadi
     periodLabel: str
 
 
@@ -836,6 +963,7 @@ class FinanceChartPoint(BaseModel):
     revenue: float
     expenses: float
     profit: float
+    spent: float  # pul chiqimi: ombor xaridi va boshqa xarajatlar
 
 
 # --- Web Push Notifications ---
@@ -844,6 +972,10 @@ class PushSubscriptionInput(BaseModel):
     endpoint: str
     keys: Dict[str, str]  # {p256dh, auth}
     userAgent: Optional[str] = None
+
+
+class DeviceInput(BaseModel):
+    token: str = Field(min_length=20, max_length=4096, pattern=r"^[\x21-\x7e]+$")  # ilovadagi getDevicePushTokenAsync()
 
 
 class VapidPublicKeyResponse(BaseModel):
@@ -855,22 +987,9 @@ class VapidPublicKeyResponse(BaseModel):
 class OnlineOrderItem(BaseModel):
     productId: int
     name: str
-    quantity: int
+    quantity: float
     price: float
     imageUrl: Optional[str] = None
-
-
-class OnlineOrderInput(BaseModel):
-    customerName: str
-    customerPhone: Optional[str] = None
-    customerAddress: Optional[str] = None
-    telegramUserId: Optional[str] = None
-    telegramUsername: Optional[str] = None
-    deliveryType: Literal["pickup", "delivery"] = "pickup"
-    latitude: Optional[float] = None
-    longitude: Optional[float] = None
-    items: List[OnlineOrderItem]
-    notes: Optional[str] = None
 
 
 class OnlineOrder(BaseModel):
@@ -899,6 +1018,7 @@ class OnlineOrder(BaseModel):
 
 class OnlineOrderStatusUpdate(BaseModel):
     status: Literal["new", "accepted", "preparing", "ready", "delivering", "delivered", "cancelled"]
+    paymentType: Literal["cash", "card", "transfer"] = "cash"  # faqat "delivered" uchun: mijoz qanday to'ladi
 
 
 # --- Telegram Customers ---
@@ -920,6 +1040,17 @@ class TelegramCustomer(BaseModel):
 
 class TelegramLinkInput(BaseModel):
     chatId: int
+
+
+class TelegramBotInput(BaseModel):
+    token: str = Field(min_length=20, max_length=100)
+
+
+class TelegramBotStatus(BaseModel):
+    connected: bool  # token kiritilgan
+    working: bool = False  # Telegram xabarlarni shu serverga yuboryapti
+    username: Optional[str] = None
+    problem: Optional[str] = None
 
 
 # --- Tariff / Subscription / Payment ---
@@ -973,6 +1104,13 @@ class VenueSubscriptionInput(BaseModel):
     autoRenew: bool = True
 
 
+class SubscriptionStatus(BaseModel):
+    state: Literal["none", "active", "expiring", "grace", "closed"]
+    endDate: Optional[datetime] = None
+    closesAt: Optional[datetime] = None  # shu vaqtdan keyin faqat ko'rish mumkin
+    isTrial: bool = False  # bepul sinov (demo) tarifi
+
+
 class PaymentSchema(BaseModel):
     id: int
     venueId: int
@@ -991,13 +1129,15 @@ class PaymentSchema(BaseModel):
 class PaymentInput(BaseModel):
     venueId: int
     subscriptionId: Optional[int] = None
-    amount: float
+    amount: Money
     currency: str = "UZS"
     status: str = "paid"
     paymentMethod: Optional[str] = None
     billingCycle: str = "monthly"
     notes: Optional[str] = None
     paidAt: Optional[datetime] = None
+    # Bo'sh bo'lsa: obuna tugagan yoki 7 kundan kam qolgan bo'lsa uzayadi
+    extendSubscription: Optional[bool] = None
 
 
 class OwnerDashboardStats(BaseModel):
@@ -1317,19 +1457,20 @@ class InventoryBatchSchema(BaseModel):
 class RetailSaleItemInput(BaseModel):
     productId: int
     productName: str
-    quantity: float = Field(ge=0)
-    unitPrice: float
-    discountPct: float = 0
+    quantity: Quantity
+    unitPrice: Money
+    discountPct: Percent = 0
 
 class RetailSaleInput(BaseModel):
-    items: List[RetailSaleItemInput]
+    items: List[RetailSaleItemInput] = Field(min_length=1)
     customerId: Optional[int] = None
-    paymentType: str = "cash"
-    discountAmount: float = 0
-    cashAmount: float = 0
-    cardAmount: float = 0
-    transferAmount: float = 0
-    debtAmount: float = 0
+    paymentType: Literal["cash", "card", "transfer", "mixed"] = "cash"
+    discountAmount: Money = 0
+    # Yig'indisi savdo summasiga teng bo'lishi shart; naqddagi ortiqchasi qaytim deb hisoblanadi
+    cashAmount: Money = 0
+    cardAmount: Money = 0
+    transferAmount: Money = 0
+    debtAmount: Money = 0
     debtCustomerName: Optional[str] = None
     debtCustomerPhone: Optional[str] = None
     promoCode: Optional[str] = None
@@ -1343,6 +1484,25 @@ class RetailSaleItem(BaseModel):
     unitPrice: float
     discountPct: float = 0
     total: float
+    # Shu qatordan hozirgacha qaytarilgani
+    returnedQuantity: float = 0
+    returnedAmount: float = 0
+
+class RetailReturnItem(BaseModel):
+    itemId: int
+    quantity: Quantity
+    restock: bool = True  # False: yaroqsiz, omborga qaytmaydi
+
+class RetailReturnInput(BaseModel):
+    items: List[RetailReturnItem] = Field(min_length=1)
+    method: Literal["cash", "card", "transfer"] = "cash"  # shu savdoning qarzi yopilgandan keyin qolgan pul uchun
+    reason: str = Field(max_length=500)
+
+class PromoCheck(BaseModel):
+    code: str
+    discountPercent: float
+    discountAmount: float
+    minOrder: float
 
 class RetailSale(BaseModel):
     id: int
@@ -1364,6 +1524,8 @@ class RetailSale(BaseModel):
     debtCustomerPhone: Optional[str] = None
     notes: Optional[str] = None
     items: List[RetailSaleItem] = []
+    # Vozvrat cheki bo'lsa, asl savdo raqami; summalari manfiy
+    returnOf: Optional[int] = None
     createdAt: datetime
 
 # ---------------------------------------------------------------------------
@@ -1372,7 +1534,6 @@ class RetailSale(BaseModel):
 
 class VenueAdminInfo(BaseModel):
     name: str
-    username: str
     phone: Optional[str] = None
 
 
@@ -1415,13 +1576,13 @@ class PromoCodeOut(BaseModel):
 
 
 class PromoCodeInput(BaseModel):
-    code: str
-    discountPercent: float = 0
-    discountAmount: float = 0
-    minOrder: float = 0
-    maxUses: int = 0
-    startDate: Optional[str] = None
-    endDate: Optional[str] = None
+    code: str = Field("", max_length=30, description="Bo'sh bo'lsa, o'zi yasaladi")
+    discountPercent: Percent = 0
+    discountAmount: Money = 0
+    minOrder: Money = 0
+    maxUses: int = Field(0, ge=0, le=1_000_000_000, description="0: cheksiz")
+    startDate: Optional[date] = None
+    endDate: Optional[date] = None
     description: Optional[str] = None
 
 
@@ -1432,6 +1593,7 @@ class PublicShopProduct(BaseModel):
     id: int
     name: str
     category: str
+    description: Optional[str] = None
     imageUrl: Optional[str] = None
     price: float
     unit: str
@@ -1445,6 +1607,7 @@ class PublicShopProduct(BaseModel):
 class PublicShop(BaseModel):
     id: int
     name: str
+    cafe: bool
     logoUrl: Optional[str] = None
     address: Optional[str] = None
     phone: Optional[str] = None
@@ -1473,6 +1636,22 @@ class PublicShopOrderDone(BaseModel):
     totalAmount: float
 
 
+class PublicShopMyOrder(BaseModel):
+    id: int
+    status: str
+    totalAmount: float
+    createdAt: datetime
+    items: List[CustomerOrderItem]
+
+
+class PublicShopVisitor(BaseModel):
+    """Botdan kirgan mijoz: Telegram imzosi bilan aniqlanadi."""
+    name: str
+    phone: Optional[str] = None
+    address: Optional[str] = None
+    orders: List[PublicShopMyOrder]
+
+
 class CustomerOrderItem(BaseModel):
     name: str
     quantity: float
@@ -1492,7 +1671,7 @@ class CustomerOrder(BaseModel):
     deliveryType: str
     notes: Optional[str] = None
     status: str
-    source: str  # online — mijoz o'zi bergan, phone — xodim yozib olgan
+    source: str  # online — saytdan, telegram — botdan, phone — xodim yozib olgan
     courierName: Optional[str] = None
     totalAmount: float
     createdAt: datetime
@@ -1519,6 +1698,14 @@ class CustomerOrderStatus(BaseModel):
     paymentType: Literal["cash", "card", "transfer"] = "cash"
 
 
+class CafeWork(BaseModel):
+    orders: int  # ofitsiant: to'langan buyurtmalari, oshpaz: pishirgan buyurtmalari
+    total: str  # shu buyurtmalar summasi, aniq yozuvda (oshpazda "0")
+    service: str = "0"  # shundan xizmat haqi
+    byPayment: dict[str, str] = {}  # to'lov turi bo'yicha: dastavkachi qancha naqd olgani
+    dishes: list[TopProduct]
+
+
 class MyDelivery(BaseModel):
     id: int
     name: str
@@ -1540,3 +1727,18 @@ class MyIntake(BaseModel):
 class MyWork(BaseModel):
     deliveries: List[MyDelivery]
     added: List[MyIntake]
+
+
+def _store_link(host: str, store: str):
+    """Bo'sh matn havolani o'chiradi. Bosh sahifaga faqat do'konning o'z manzili chiqadi."""
+    def check(value: str | None) -> str | None:
+        value = (value or "").strip()
+        if value and not (value.startswith(f"https://{host}/") and not any(c.isspace() for c in value)):
+            raise ValueError(tr("{0} havolasi https://{1}/ bilan boshlanishi kerak", store, host))
+        return value or None
+    return AfterValidator(check)
+
+
+class AppLinks(BaseModel):
+    googlePlay: Annotated[Optional[str], Field(max_length=500), _store_link("play.google.com", "Google Play")] = None
+    appStore: Annotated[Optional[str], Field(max_length=500), _store_link("apps.apple.com", "App Store")] = None

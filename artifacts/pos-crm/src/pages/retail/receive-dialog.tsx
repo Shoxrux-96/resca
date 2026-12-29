@@ -6,6 +6,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from "@/lib/api";
 import { exactSum, formatMoney, formatNumber } from "@/lib/money";
 import { isCountUnit, stockText } from "@/lib/stock";
+import { tr, trv } from "@/lib/i18n";
 
 type Product = {
   id: number; name: string; price: number; costPrice?: number | null; lastCostPrice?: number | null; stock: number | null;
@@ -23,10 +24,10 @@ export function ReceiveDialog({ product: p, canPrice, onClose, onSaved }: { prod
   const set = (patch: Partial<typeof form>) => setForm(f => ({ ...f, ...patch }));
 
   const base = Number(exactSum([[form.quantity || 0, form.byPack ? p.packSize : 1]]));
-  const problem = !(base > 0) ? "Kelgan miqdorni yozing"
-    : isCountUnit(p.unit) && !p.isScale && !Number.isInteger(base) ? `Miqdor butun ${p.unit} bo'lsin`
-    : form.cost === "" ? "Tan narxni yozing"
-    : canPrice && !(Number(form.price) > 0) ? "Sotuv narxini yozing" : null;
+  const problem = !(base > 0) ? tr("Kelgan miqdorni yozing")
+    : isCountUnit(p.unit) && !p.isScale && !Number.isInteger(base) ? tr("Miqdor butun {0} bo'lsin", trv(p.unit))
+    : form.cost === "" ? tr("Tan narxni yozing")
+    : canPrice && !(Number(form.price) > 0) ? tr("Sotuv narxini yozing") : null;
 
   const save = async () => {
     setSaving(true);
@@ -35,10 +36,10 @@ export function ReceiveDialog({ product: p, canPrice, onClose, onSaved }: { prod
         method: "POST",
         body: JSON.stringify({ quantity: base, unitCost: Number(form.cost), expiryDate: form.expiry || null, requestId, ...(canPrice && { price: Number(form.price) }) }),
       });
-      toast({ title: "Kirim yozildi", description: `${p.name}: +${formatNumber(base)} ${p.unit}` });
+      toast({ title: tr("Kirim yozildi"), description: `${p.name}: +${formatNumber(base)} ${p.unit}` });
       onSaved();
     } catch (e) {
-      toast({ title: "Xato", description: (e as Error).message, variant: "destructive" });
+      toast({ title: tr("Xato"), description: (e as Error).message, variant: "destructive" });
       setSaving(false);
     }
   };
@@ -46,33 +47,33 @@ export function ReceiveDialog({ product: p, canPrice, onClose, onSaved }: { prod
   return (
     <Dialog open onOpenChange={o => { if (!o && !saving) onClose(); }}>
       <DialogContent className="max-h-[92dvh] max-w-sm overflow-y-auto">
-        <DialogTitle>Kirim: {p.name}</DialogTitle>
-        <DialogDescription>Hozirgi qoldiq: {p.stock == null ? "yuritilmaydi" : stockText(p)}</DialogDescription>
+        <DialogTitle>{tr("Kirim: {0}", p.name)}</DialogTitle>
+        <DialogDescription>{tr("Hozirgi qoldiq: {0}", p.stock == null ? tr("yuritilmaydi") : stockText(p))}</DialogDescription>
         <form className="space-y-3" onSubmit={e => { e.preventDefault(); if (!problem && !saving) save(); }}>
-          <label className="block space-y-1 text-sm"><span>Kelgan miqdor *</span>
+          <label className="block space-y-1 text-sm"><span>{tr("Kelgan miqdor *")}</span>
             <span className="flex gap-2">
               <Input autoFocus type="number" min="0" step="any" value={form.quantity} onChange={e => set({ quantity: e.target.value })} placeholder="0" />
               {hasPack
-                ? <select aria-label="Birlik" value={form.byPack ? "pack" : "unit"} onChange={e => set({ byPack: e.target.value === "pack" })} className="h-9 rounded-md border border-input bg-input px-2 text-sm">
-                    <option value="unit">{p.unit}</option><option value="pack">{p.packUnit}</option>
+                ? <select aria-label={tr("Birlik")} value={form.byPack ? "pack" : "unit"} onChange={e => set({ byPack: e.target.value === "pack" })} className="h-9 rounded-md border border-input bg-input px-2 text-sm">
+                    <option value="unit">{trv(p.unit)}</option><option value="pack">{trv(p.packUnit)}</option>
                   </select>
-                : <span className="self-center text-muted-foreground">{p.unit}</span>}
+                : <span className="self-center text-muted-foreground">{trv(p.unit)}</span>}
             </span>
           </label>
-          {form.byPack && base > 0 && <p className="text-xs text-muted-foreground">= {formatNumber(base)} {p.unit}</p>}
-          <label className="block space-y-1 text-sm"><span>Tan narx (1 {p.unit}) *</span>
+          {form.byPack && base > 0 && <p className="text-xs text-muted-foreground">= {formatNumber(base)} {trv(p.unit)}</p>}
+          <label className="block space-y-1 text-sm"><span>{tr("Tan narx (1 {0}) *", trv(p.unit))}</span>
             <Input type="number" min="0" step="any" value={form.cost} onChange={e => set({ cost: e.target.value })} placeholder="0" />
           </label>
           {canPrice
-            ? <label className="block space-y-1 text-sm"><span>Sotuv narxi (1 {p.unit}) *</span>
+            ? <label className="block space-y-1 text-sm"><span>{tr("Sotuv narxi (1 {0}) *", trv(p.unit))}</span>
                 <Input type="number" min="0" step="any" value={form.price} onChange={e => set({ price: e.target.value })} />
               </label>
-            : <p className="text-sm text-muted-foreground">Sotuv narxi: {formatMoney(p.price)}</p>}
-          <label className="block space-y-1 text-sm"><span>Yaroqlilik muddati</span>
+            : <p className="text-sm text-muted-foreground">{tr("Sotuv narxi: {0}", formatMoney(p.price))}</p>}
+          <label className="block space-y-1 text-sm"><span>{tr("Yaroqlilik muddati")}</span>
             <Input type="date" value={form.expiry} onChange={e => set({ expiry: e.target.value })} />
           </label>
-          {base > 0 && form.cost !== "" && <p className="text-sm font-medium">Jami: {formatMoney(exactSum([[base, form.cost]]))}</p>}
-          <Button type="submit" className="w-full" disabled={!!problem || saving}>{saving ? "Saqlanmoqda..." : problem ?? "Qo'shish"}</Button>
+          {base > 0 && form.cost !== "" && <p className="text-sm font-medium">{tr("Jami: {0}", formatMoney(exactSum([[base, form.cost]])))}</p>}
+          <Button type="submit" className="w-full" disabled={!!problem || saving}>{saving ? tr("Saqlanmoqda...") : problem ?? tr("Qo'shish")}</Button>
         </form>
       </DialogContent>
     </Dialog>

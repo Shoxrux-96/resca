@@ -8,9 +8,10 @@ from fastapi import Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import ai_data, auth, models, schemas
+from ..i18n import tr
+from .. import ai_data, auth, models, schemas, subscription
 from ..db import get_db
-from ..helpers import now_utc, require_venue_access
+from ..helpers import require_venue_access
 from ..routing import APIRouter
 from ..utils import success_response
 
@@ -24,30 +25,26 @@ def require_ai(venue_id: int, db: Session, user: schemas.User) -> None:
     """Faqat admin/egasi va AI bor tarif (yoki sinov davri)."""
     require_venue_access(user, venue_id)
     if user.role not in AI_ROLES:
-        raise HTTPException(403, "Ruxsat yo'q")
-    sub = db.scalar(
-        select(models.VenueSubscription)
-        .where(models.VenueSubscription.venue_id == venue_id, models.VenueSubscription.status != "cancelled")
-        .order_by(models.VenueSubscription.end_date.desc()).limit(1)
-    )
+        raise HTTPException(403, tr("Ruxsat yo'q"))
+    sub = subscription.latest(db, venue_id)
     if not sub:
-        raise HTTPException(403, "Obuna topilmadi. AI funksiyalardan foydalanish uchun tarif rejaga obuna bo'ling.")
-    if sub.end_date < now_utc():
-        raise HTTPException(403, "Obuna muddati tugagan. AI funksiyalardan foydalanish uchun tarif rejani yangilang.")
+        raise HTTPException(403, tr("Obuna topilmadi. AI funksiyalardan foydalanish uchun tarif rejaga obuna bo'ling."))
+    if subscription.state(sub) == "closed":
+        raise HTTPException(403, tr("Obuna muddati tugagan. AI funksiyalardan foydalanish uchun tarif rejani yangilang."))
     plan = db.get(models.TariffPlan, sub.tariff_plan_id)
     if not plan:
-        raise HTTPException(404, "Tarif reja topilmadi")
+        raise HTTPException(404, tr("Tarif reja topilmadi"))
     try:
         features = json.loads(plan.features_json or "[]")
     except json.JSONDecodeError:
         features = []
-    if not (any(str(f).lower() in AI_FEATURES for f in features) or plan.monthly_price >= 599000 or plan.trial_days):
-        raise HTTPException(403, "AI funksiyalari sizning tarif rejangizda mavjud emas. Premium rejaga o'ting.")
+    if not (any(str(f).lower() in AI_FEATURES for f in features) or plan.monthly_price >= 303000 or plan.trial_days):
+        raise HTTPException(403, tr("AI funksiyalari sizning tarif rejangizda mavjud emas. Premium rejaga o'ting."))
 
 
 def check_day(on: date | None) -> None:
     if on and not date(2000, 1, 1) <= on <= ai_data.today():
-        raise HTTPException(400, "Sana kelajakda yoki juda eski")
+        raise HTTPException(400, tr("Sana kelajakda yoki juda eski"))
 
 
 # Oddiy def: model o'rgatish server oqimini to'xtatmasin (threadpool'da ishlaydi)

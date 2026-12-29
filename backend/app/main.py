@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select, func, inspect, text, or_
 from sqlalchemy.orm import Session, joinedload
 
-from . import auth, models, schemas
+from . import i18n, auth, errors, models, schemas
 from .db import engine, get_db, session_scope
 from .settings import settings
 
@@ -60,17 +60,26 @@ app = FastAPI(
         "Barcha himoyalangan endpointlar JWT Bearer token talab qiladi.\n"
         "`Authorization: Bearer <token>` headerida yuboriladi.\n"
         "Token `POST /api/auth/login` orqali olinadi.\n\n"
+        "Muddati yaqinlashgan token `POST /api/auth/refresh` bilan yangilanadi. Parol almashsa eski tokenlar 401 qaytaradi.\n\n"
+        "### Ro'yxatlar\n"
+        "`?limit=50&offset=0` bilan bo'lib olinadi, jami soni `X-Total-Count` sarlavhasida. `limit` berilmasa to'liq ro'yxat keladi.\n\n"
+        "### Qayta yuborish\n"
+        "Yozadigan so'rovga `Idempotency-Key` (UUID) qo'shing. Javob kelmasa, so'rovni AYNAN shu kalit bilan qayta yuboring: "
+        "amal ikki marta bajarilmaydi, birinchi javob qaytadi.\n\n"
+        "### Xatolar\n"
+        '`{"detail": "foydalanuvchiga matn", "code": "conflict", "errors": [{"field": "price", "message": "..."}]}`. '
+        "`errors` faqat 422 da keladi.\n\n"
         "### Rollar\n"
         "- **owner** — tizim egasi, barcha korxonalarga kirish\n"
         "- **admin** — korxona administratori\n"
         "- **kassir** — kassa xodimi\n"
         "- **waiter** — afitsiant (faqat HoReCa)\n"
         "- **oshpaz** — oshpaz (faqat HoReCa)\n"
-        "- **dastavkachi** — dastavkachi (faqat HoReCa)\n"
+        "- **dastavkachi** — kuryer (faqat HoReCa)\n"
         "- **shop_admin** — do'kon admin (faqat Retail)\n"
         "- **shop_kassir** — do'kon kassir (faqat Retail)\n"
         "- **warehouse_manager** — ombor mudiri (faqat Retail)\n"
-        "- **warehouse_delivery** — do'kon dastavkachisi (faqat Retail)\n"
+        "- **warehouse_delivery** — kuryer (faqat Retail)\n"
         "- **shop_worker** — do'kon ishchisi (faqat Retail)\n\n"
         "### Telefon raqam formati\n"
         "Telefon raqamlar quyidagi formatlarda qabul qilinadi:\n"
@@ -95,13 +104,16 @@ app = FastAPI(
 app.add_middleware(LimitConcurrency)
 app.add_middleware(LiveUpdates)
 app.add_middleware(ResponseCache)
+app.add_middleware(i18n.Language)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.CORS_ORIGINS.split(",")] if settings.CORS_ORIGINS else ["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Total-Count", "Idempotency-Status", "Retry-After"],
 )
+errors.install(app)
 
 
 @app.on_event("startup")
@@ -129,7 +141,6 @@ def prepare_database() -> None:
     models.RoomBooking.__table__.create(bind=engine, checkfirst=True)
     _ensure_schema_migrations()
     _ensure_default_owner()
-    _seed_sample_users()
     _ensure_users_have_phones()
 
 
@@ -141,6 +152,8 @@ def _ensure_schema_migrations() -> None:
             for table in ("products", "product_batches"):
                 conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS created_by INTEGER"))
                 conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table}_created_by ON {table} (created_by)"))
+            conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0"))
+            conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS language VARCHAR"))
     inspector = inspect(engine)
     venue_columns = {col["name"] for col in inspector.get_columns("venues")}
     if "logo_url" not in venue_columns:
@@ -224,12 +237,14 @@ def _ensure_schema_migrations() -> None:
     if "salary" not in user_columns:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE users ADD COLUMN salary DOUBLE PRECISION"))
+    _phone_is_login(user_columns)
     # Inventory tables
     existing_tables = set(inspector.get_table_names())
     # Eng avval: quyidagi backfill'lar OrderItem'ni o'qiydi, model esa bu ustunni kutadi
     if "order_items" in existing_tables:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE order_items ADD COLUMN IF NOT EXISTS cost_total NUMERIC(24,7)"))
+            conn.execute(text("ALTER TABLE order_items ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ"))
     if "products" in existing_tables:
         with engine.begin() as conn:
             for column in ("manufacturer VARCHAR", "country VARCHAR", "production_date DATE", "lot_number VARCHAR"):
@@ -266,6 +281,12 @@ def _ensure_schema_migrations() -> None:
         if "supplier_id" not in inv_cols:
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE inventory_items ADD COLUMN supplier_id INTEGER"))
+        with engine.begin() as conn:
+            for column in ("is_scale BOOLEAN NOT NULL DEFAULT FALSE", "manufacturer VARCHAR", "country VARCHAR", "production_date DATE", "lot_number VARCHAR"):
+                conn.execute(text(f"ALTER TABLE inventory_items ADD COLUMN IF NOT EXISTS {column}"))
+            # Tarozida sotilgan 0,0525 kg yaxlitlanib qolmasin
+            conn.execute(text("ALTER TABLE inventory_items ALTER COLUMN quantity TYPE NUMERIC(18,7)"))
+            conn.execute(text("ALTER TABLE inventory_transactions ALTER COLUMN quantity TYPE NUMERIC(18,7)"))
         # order_items jadvaliga batch_number va item_status ustunlarini backfill'dan oldin qo'shamiz
         if "order_items" in existing_tables:
             oi_cols = {col["name"] for col in inspector.get_columns("order_items")}
@@ -289,8 +310,10 @@ def _ensure_schema_migrations() -> None:
             with engine.begin() as conn:
                 conn.execute(text("ALTER TABLE order_items ALTER COLUMN quantity TYPE NUMERIC(18,7) USING quantity::NUMERIC(18,7)"))
         # Eski mahsulotlar uchun boshlang'ich kirim tranzaksiyasi yaratish (xarajat hisobi uchun)
-        _backfill_initial_transactions()
-        _backfill_recipe_deductions()
+        if not _prepare_stock_history():
+            _backfill_initial_transactions()
+            _backfill_recipe_deductions()
+            _price_old_income()
     with engine.begin() as conn:
         conn.execute(text("ALTER TABLE debt_payments ADD COLUMN IF NOT EXISTS method VARCHAR"))
     if "venue_settings" not in existing_tables:
@@ -431,6 +454,18 @@ def _ensure_schema_migrations() -> None:
             ORDER BY p.id
         """))
 
+    # Vozvrat: app/returns.py
+    with engine.begin() as conn:
+        for table in ("orders", "order_items"):
+            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS return_of_id INTEGER"))
+            conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table}_return_of_id ON {table} (return_of_id)"))
+
+    # Kafe: stol hisobiga xizmat haqi
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE venue_settings ADD COLUMN IF NOT EXISTS service_percent NUMERIC(5,2) NOT NULL DEFAULT 0"))
+        conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS service_pct NUMERIC(5,2) NOT NULL DEFAULT 0"))
+        conn.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS service_amount NUMERIC(12,2) NOT NULL DEFAULT 0"))
+
     # Ko'p ishlatiladigan bog'lanishlar: indekssiz har bir so'rov butun jadvalni o'qiydi
     existing = set(inspect(engine).get_table_names())
     with engine.begin() as conn:
@@ -450,6 +485,29 @@ def _ensure_schema_migrations() -> None:
                 conn.execute(text(f"CREATE INDEX IF NOT EXISTS {name} ON {table} ({columns})"))
 
     _seed_tariff_plans()
+
+
+def _prepare_stock_history() -> bool:
+    """Ombor tarixiga xarajat va buyurtma ustunlarini qo'shadi. Oldin qo'shilgan bo'lsa True.
+
+    Pastdagi to'ldirishlar shu bilan bir marta ishlaydi: har safar takrorlansa, o'zgargan retsept
+    o'tgan savdolarga ham qo'llanib, ombor qoldig'i kamayib ketardi."""
+    done = "total_cost" in {c["name"] for c in inspect(engine).get_columns("inventory_transactions")}
+    with engine.begin() as conn:
+        for column in ("item_name TEXT", "order_id INTEGER", "total_cost NUMERIC"):
+            conn.execute(text(f"ALTER TABLE inventory_transactions ADD COLUMN IF NOT EXISTS {column}"))
+        conn.execute(text("ALTER TABLE inventory_transactions ALTER COLUMN item_id DROP NOT NULL"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_inventory_transactions_order_id ON inventory_transactions (order_id)"))
+    return done
+
+
+def _price_old_income() -> None:
+    """Eski kirimlar narxi saqlanmagan: hozirgi tan narx bilan muhrlanadi va boshqa o'zgarmaydi."""
+    with engine.begin() as conn:
+        conn.execute(text("""
+            UPDATE inventory_transactions t SET total_cost = t.quantity * COALESCE(NULLIF(i.pack_size, 0), 1) * i.cost_price
+            FROM inventory_items i WHERE i.id = t.item_id AND t.type = 'in' AND t.total_cost IS NULL
+        """))
 
 
 def _backfill_initial_transactions() -> None:
@@ -511,7 +569,7 @@ def _backfill_initial_transactions() -> None:
                 venue_id=item.venue_id,
                 item_id=item.id,
                 type="in",
-                quantity=initial_qty,
+                quantity=initial_qty / (float(item.pack_size or 1) or 1),  # kirim qadoqda yoziladi
                 note=f"Boshlang'ich kirim: {item.name}",
                 created_by=None,
                 created_at=item.created_at,
@@ -586,6 +644,22 @@ def _backfill_recipe_deductions() -> None:
             db.commit()
 
 
+def _phone_is_login(user_columns: set[str]) -> None:
+    """Login endi telefon raqami. Eski `username` ustuni o'qilmaydi: ismi yo'q hodimga faqat ism bo'lib o'tadi."""
+    with engine.begin() as conn:
+        if "username" in user_columns:
+            conn.execute(text("""
+                UPDATE users SET name = username
+                WHERE COALESCE(name, '') = '' AND username ~ '[A-Za-z]' AND username !~ '^(supplier|user|staff)_'"""))
+            conn.execute(text("ALTER TABLE users ALTER COLUMN username DROP NOT NULL"))
+        # Hamma raqam bir xil ko'rinishda: +998 va 9 ta raqam
+        conn.execute(text("""
+            UPDATE users u SET phone = '+998' || u.phone
+            WHERE u.phone ~ '^[0-9]{9}$' AND NOT EXISTS (SELECT 1 FROM users o WHERE o.phone = '+998' || u.phone)"""))
+        if not conn.scalar(text("SELECT 1 FROM users WHERE phone IS NOT NULL GROUP BY phone HAVING count(*) > 1 LIMIT 1")):
+            conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS users_phone_key ON users (phone)"))
+
+
 def _ensure_default_owner() -> None:
     """Owner bo'lmasa yaratadi. Mavjud owner paroliga hech qachon tegmaydi."""
     with session_scope() as db:
@@ -598,56 +672,12 @@ def _ensure_default_owner() -> None:
                 "Owner yaratildi. Telefon: +998900000000, bir martalik parol: %s (kirgach almashtiring)", password
             )
         db.add(models.User(
-            username="OwnerCrm",
             password_hash=auth.hash_password(password),
             name="Owner",
             phone="+998900000000",
             role="owner",
             venue_id=None,
         ))
-
-
-def _seed_sample_users() -> None:
-    """Namuna foydalanuvchilarni yaratadi (faqat rivojlantirish uchun)."""
-    HORECA_ROLES = ("admin", "kassir", "waiter", "oshpaz", "dastavkachi")
-    with session_scope() as db:
-        horeca_venue = db.scalar(
-            select(models.Venue).where(models.Venue.vertical == "horeca").limit(1)
-        )
-        retail_venue = db.scalar(
-            select(models.Venue).where(models.Venue.vertical == "retail").limit(1)
-        )
-        if not horeca_venue and not retail_venue:
-            return
-        sample_users = [
-            ("Waiter1", "waiter123", "Afitsiant 1", "waiter", "+998901111001"),
-            ("Waiter2", "waiter123", "Afitsiant 2", "waiter", "+998901111002"),
-            ("Oshpaz1", "oshpaz123", "Oshpaz 1", "oshpaz", "+998901111003"),
-            ("Oshpaz2", "oshpaz123", "Oshpaz 2", "oshpaz", "+998901111004"),
-            ("Dastavkachi1", "dastavkachi123", "Dastavkachi 1", "dastavkachi", "+998901111005"),
-            ("Dastavkachi2", "dastavkachi123", "Dastavkachi 2", "dastavkachi", "+998901111006"),
-        ]
-        for username, password, name, role, phone in sample_users:
-            existing = db.scalar(select(models.User).where(models.User.username == username))
-            if existing:
-                if not existing.phone:
-                    existing.phone = phone
-                venue_target = horeca_venue if role in HORECA_ROLES else retail_venue
-                if venue_target and existing.venue_id != venue_target.id:
-                    existing.venue_id = venue_target.id
-                continue
-            venue_target = horeca_venue if role in HORECA_ROLES else retail_venue
-            if not venue_target:
-                continue
-            db.add(models.User(
-                username=username,
-                password_hash=auth.hash_password(password),
-                name=name,
-                phone=phone,
-                role=role,
-                venue_id=venue_target.id,
-            ))
-        db.commit()
 
 
 def _ensure_users_have_phones() -> None:
@@ -690,12 +720,12 @@ def _seed_tariff_plans() -> None:
             ),
             dict(
                 name="Standart",
-                description="15 ta hodim va 100 xil mahsulot bilan barcha funksiyalar",
-                monthly_price=299000,
-                yearly_price=2990000,
-                max_products=100,
-                max_staff=15,
-                features_json='["Barcha funksiyalar ochiq", "15 ta hodim", "100 xil mahsulot", "Telegram bot", "Ombor hisobi", "To\'liq hisobotlar"]',
+                description="10 ta hodim va 300 xil mahsulot bilan barcha funksiyalar",
+                monthly_price=151000,
+                yearly_price=1510000,
+                max_products=300,
+                max_staff=10,
+                features_json='["Barcha funksiyalar ochiq", "10 ta hodim", "300 xil mahsulot", "Telegram bot", "Ombor hisobi", "To\'liq hisobotlar"]',
                 vertical="horeca",
                 trial_days=None,
                 is_active=True,
@@ -703,8 +733,8 @@ def _seed_tariff_plans() -> None:
             dict(
                 name="Premium",
                 description="Barcha funksiyalar ochiq va cheksiz",
-                monthly_price=599000,
-                yearly_price=5990000,
+                monthly_price=303000,
+                yearly_price=3030000,
                 max_products=None,
                 max_staff=None,
                 features_json='["Barcha funksiyalar ochiq", "Cheksiz hodimlar", "Cheksiz mahsulotlar", "Telegram bot", "Ombor hisobi", "VIP qo\'llab-quvvatlash", "To\'liq hisobotlar", "AI tahlil", "Savdo prognozi", "Ombor AI", "Retsept AI"]',
@@ -727,12 +757,12 @@ def _seed_tariff_plans() -> None:
             ),
             dict(
                 name="Retail Standart",
-                description="15 ta hodim va 500 xil mahsulot — do'kon uchun to'liq tizim",
-                monthly_price=299000,
-                yearly_price=2990000,
-                max_products=500,
-                max_staff=15,
-                features_json='["Barcode skanerlash", "15 ta hodim", "500 xil mahsulot", "Ombor boshqaruvi", "Ta\'minotchilar", "Narx tarixi", "To\'liq hisobotlar"]',
+                description="5 ta hodim va 300 xil mahsulot — do'kon uchun to'liq tizim",
+                monthly_price=151000,
+                yearly_price=1510000,
+                max_products=300,
+                max_staff=5,
+                features_json='["Barcode skanerlash", "5 ta hodim", "300 xil mahsulot", "Ombor boshqaruvi", "Ta\'minotchilar", "Narx tarixi", "To\'liq hisobotlar"]',
                 vertical="retail",
                 trial_days=None,
                 is_active=True,
@@ -740,8 +770,8 @@ def _seed_tariff_plans() -> None:
             dict(
                 name="Retail Premium",
                 description="Cheksiz — do'kon uchun barcha funksiyalar",
-                monthly_price=599000,
-                yearly_price=5990000,
+                monthly_price=303000,
+                yearly_price=3030000,
                 max_products=None,
                 max_staff=None,
                 features_json='["Barcode skanerlash", "Cheksiz hodimlar", "Cheksiz mahsulotlar", "Ombor boshqaruvi", "Ta\'minotchilar", "Batch tracking", "Narx tarixi", "VIP qo\'llab-quvvatlash", "To\'liq hisobotlar", "AI tahlil", "Savdo prognozi", "Ombor AI", "Retsept AI"]',
@@ -750,6 +780,15 @@ def _seed_tariff_plans() -> None:
                 is_active=True,
             ),
         ]
+        old_standart = {
+            ("horeca", "15 ta hodim va 100 xil mahsulot bilan barcha funksiyalar", 100, 15),
+            ("retail", "15 ta hodim va 500 xil mahsulot — do'kon uchun to'liq tizim", 500, 15),
+        }
+        # 2026-12-27: Standart va Premium arzonlashdi. Bir marta bajariladi, keyin narxni owner boshqaradi
+        old_price = {299000: 2990000, 599000: 5990000}
+        reprice = db.get(models.SiteSetting, "tariff_prices_2026_12") is None
+        if reprice:
+            db.add(models.SiteSetting(key="tariff_prices_2026_12", value="done"))
         for pd in plans_data:
             vertical = pd.get("vertical", "horeca")
             plan = db.scalar(select(models.TariffPlan).where(
@@ -764,8 +803,13 @@ def _seed_tariff_plans() -> None:
                         models.TariffPlan.name == old_name
                     ).limit(1))
             if plan:
-                for k, v in pd.items():
-                    setattr(plan, k, v)
+                plan.name = pd["name"]  # narx, cheklov va demo kunlarini owner o'zgartirgan bo'lishi mumkin
+                # 2026-12-27: Standart cheklovlari yangilandi. Eski holicha turgan tarif bir marta yangisiga o'tadi, owner tahrirlagani qoladi
+                if (vertical, plan.description, plan.max_products, plan.max_staff) in old_standart:
+                    for field in ("description", "max_products", "max_staff", "features_json"):
+                        setattr(plan, field, pd[field])
+                if reprice and old_price.get(int(plan.monthly_price)) == int(plan.yearly_price):
+                    plan.monthly_price, plan.yearly_price = pd["monthly_price"], pd["yearly_price"]
             else:
                 db.add(models.TariffPlan(**pd))
         # Delete any remaining old-named plans not in the new set
@@ -782,6 +826,6 @@ def _seed_tariff_plans() -> None:
 from .routers import ALL_ROUTERS
 
 for _router in ALL_ROUTERS:
-    app.include_router(_router)
+    app.include_router(_router, responses=errors.RESPONSES)
 app.include_router(live_router)
 

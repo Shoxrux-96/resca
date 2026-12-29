@@ -11,6 +11,7 @@ import {
   Truck, Plus, Search, Edit2, Trash2, Phone, MapPin, X, KeyRound, Lock, LockOpen,
 } from "lucide-react";
 import { apiFetch, formatId } from "@/lib/api";
+import { tr } from "@/lib/i18n";
 
 
 
@@ -77,9 +78,9 @@ export default function RetailSuppliers() {
   };
 
   const handleSubmit = async () => {
-    const problem = !form.name.trim() ? "Ta'minotchi nomini yozing"
+    const problem = !form.name.trim() ? tr("Ta'minotchi nomini yozing")
       : !(editingId ? phoneValid(form.phone) : phoneReady(form.phone)) ? PHONE_ERROR
-      : (form.password || !editingId) && !/^\S{8}$/.test(form.password) ? "Parol 8 ta belgidan iborat bo'lsin, bo'sh joysiz"
+      : (form.password || !editingId) && !/^\S{8}$/.test(form.password) ? tr("Parol 8 ta belgidan iborat bo'lsin, bo'sh joysiz")
       : null;
     if (problem) { toast({ title: problem, variant: "destructive" }); return; }
     const body = {
@@ -96,43 +97,43 @@ export default function RetailSuppliers() {
           method: "PATCH",
           body: JSON.stringify(body),
         });
-        toast({ title: "Ta'minotchi yangilandi" });
+        toast({ title: tr("Ta'minotchi yangilandi") });
       } else {
         const created = await apiFetch<Supplier>("/api/retail/suppliers", {
           method: "POST",
           body: JSON.stringify(body),
         });
         toast(created.sharedLogin
-          ? { title: "Ta'minotchi qo'shildi", description: "Bu raqam tizimda bor ekan: u o'zining avvalgi paroli bilan kiradi." }
-          : { title: "Ta'minotchi qo'shildi", description: `Login: ${created.phone}. Parolni unga yetkazing.` });
+          ? { title: tr("Ta'minotchi qo'shildi"), description: tr("Bu raqam tizimda bor ekan: u o'zining avvalgi paroli bilan kiradi.") }
+          : { title: tr("Ta'minotchi qo'shildi"), description: tr("Login: {0}. Parolni unga yetkazing.", created.phone) });
       }
       resetForm();
       loadSuppliers();
     } catch (err: any) {
-      toast({ title: "Xato", description: err.message, variant: "destructive" });
+      toast({ title: tr("Xato"), description: err.message, variant: "destructive" });
     }
   };
 
   const toggleActive = async (s: Supplier) => {
-    if (s.isActive && !confirm(`${s.name} endi do'koningizga yuk xati yubora olmaydi. Kirishi to'xtatilsinmi?`)) return;
+    if (s.isActive && !confirm(tr("{0} endi do'koningizga yuk xati yubora olmaydi. Kirishi to'xtatilsinmi?", s.name))) return;
     try {
       await apiFetch(`/api/retail/suppliers/${s.id}`, { method: "PATCH", body: JSON.stringify({ isActive: !s.isActive }) });
       loadSuppliers();
     } catch (err: any) {
-      toast({ title: "Xato", description: err.message, variant: "destructive" });
+      toast({ title: tr("Xato"), description: err.message, variant: "destructive" });
     }
   };
 
   const editing = suppliers.find(s => s.id === editingId);
 
   const handleDelete = async (id: number) => {
-    if (!confirm("Ta'minotchini o'chirmoqchimisiz?")) return;
+    if (!confirm(tr("Ta'minotchini o'chirmoqchimisiz?"))) return;
     try {
       await apiFetch(`/api/retail/suppliers/${id}`, { method: "DELETE" });
-      toast({ title: "Ta'minotchi o'chirildi" });
+      toast({ title: tr("Ta'minotchi o'chirildi") });
       loadSuppliers();
     } catch (err: any) {
-      toast({ title: "Xato", description: err.message, variant: "destructive" });
+      toast({ title: tr("Xato"), description: err.message, variant: "destructive" });
     }
   };
 
@@ -150,17 +151,17 @@ export default function RetailSuppliers() {
     <div className="space-y-4 p-4 md:p-6">
       <div className="flex justify-between items-center">
         <h1 className="text-2xl font-bold flex items-center gap-2">
-          <Truck className="h-6 w-6" /> Ta'minotchilar
+          <Truck className="h-6 w-6" />{" "}{tr("Ta'minotchilar")}
         </h1>
         {canEdit && <Button onClick={() => { resetForm(); setShowForm(true); }}>
-          <Plus className="h-4 w-4 mr-1" /> Qo'shish
+          <Plus className="h-4 w-4 mr-1" />{" "}{tr("Qo'shish")}
         </Button>}
       </div>
 
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
-          placeholder="Nomi, kompaniya yoki telefon bo'yicha qidiring..."
+          placeholder={tr("Nomi, kompaniya yoki telefon bo'yicha qidiring...")}
           value={search}
           onChange={e => setSearch(e.target.value)}
           className="pl-10"
@@ -170,21 +171,21 @@ export default function RetailSuppliers() {
       <Card>
         <CardContent className="p-0">
           {filtered.length === 0 ? (
-            <div className="p-8 text-center text-muted-foreground">Ta'minotchi topilmadi</div>
+            <div className="p-8 text-center text-muted-foreground">{tr("Ta'minotchi topilmadi")}</div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b bg-muted/50">
-                    <th className="text-left p-3 font-medium">ID</th>
-                    <th className="text-left p-3 font-medium">Nomi</th>
-                    <th className="text-left p-3 font-medium">Kompaniya</th>
-                    <th className="text-left p-3 font-medium">Telefon</th>
-                    <th className="text-left p-3 font-medium">Manzil</th>
-                    <th className="text-left p-3 font-medium">Izoh</th>
-                    <th className="text-left p-3 font-medium">Kabineti</th>
-                    <th className="text-left p-3 font-medium">Holati</th>
-                    <th className="text-left p-3 font-medium">Qo'shilgan</th>
+                    <th className="text-left p-3 font-medium">{tr("ID")}</th>
+                    <th className="text-left p-3 font-medium">{tr("Nomi")}</th>
+                    <th className="text-left p-3 font-medium">{tr("Kompaniya")}</th>
+                    <th className="text-left p-3 font-medium">{tr("Telefon")}</th>
+                    <th className="text-left p-3 font-medium">{tr("Manzil")}</th>
+                    <th className="text-left p-3 font-medium">{tr("Izoh")}</th>
+                    <th className="text-left p-3 font-medium">{tr("Kabineti")}</th>
+                    <th className="text-left p-3 font-medium">{tr("Holati")}</th>
+                    <th className="text-left p-3 font-medium">{tr("Qo'shilgan")}</th>
                     <th className="text-right p-3 font-medium"></th>
                   </tr>
                 </thead>
@@ -197,19 +198,19 @@ export default function RetailSuppliers() {
                       <td className="p-3">{s.phone ? <a href={`tel:${s.phone}`} className="text-primary hover:underline">{s.phone}</a> : "—"}</td>
                       <td className="p-3 max-w-[200px] truncate">{s.address || "—"}</td>
                       <td className="p-3 max-w-[200px] truncate">{s.notes || "—"}</td>
-                      <td className="p-3 whitespace-nowrap">{s.hasLogin ? "Ochilgan" : !canEdit ? "—" : <button className="text-primary hover:underline" onClick={() => startEdit(s)}>Parol berish</button>}</td>
+                      <td className="p-3 whitespace-nowrap">{s.hasLogin ? tr("Ochilgan") : !canEdit ? "—" : <button className="text-primary hover:underline" onClick={() => startEdit(s)}>{tr("Parol berish")}</button>}</td>
                       <td className="p-3">
                         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${s.isActive ? "bg-green-100 text-green-800" : "bg-muted text-muted-foreground"}`}>
-                          {s.isActive ? "Faol" : "Nofaol"}
+                          {s.isActive ? tr("Faol") : tr("Nofaol")}
                         </span>
                       </td>
                       <td className="p-3 text-xs text-muted-foreground whitespace-nowrap">{new Date(s.createdAt).toLocaleDateString("uz-UZ")}</td>
                       <td className="p-3 text-right">
                         {canEdit && <div className="flex items-center justify-end gap-1">
-                          <Button size="icon" variant="ghost" className="h-7 w-7" title={s.isActive ? "Kirishini to'xtatish" : "Kirishini ochish"} onClick={() => toggleActive(s)}>
+                          <Button size="icon" variant="ghost" className="h-7 w-7" title={s.isActive ? tr("Kirishini to'xtatish") : tr("Kirishini ochish")} onClick={() => toggleActive(s)}>
                             {s.isActive ? <LockOpen className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5 text-amber-600" />}
                           </Button>
-                          <Button size="icon" variant="ghost" className="h-7 w-7" title="Tahrirlash" onClick={() => startEdit(s)}>
+                          <Button size="icon" variant="ghost" className="h-7 w-7" title={tr("Tahrirlash")} onClick={() => startEdit(s)}>
                             <Edit2 className="h-3.5 w-3.5" />
                           </Button>
                           <Button size="icon" variant="ghost" className="h-7 w-7 text-red-500" onClick={() => handleDelete(s.id)}>
@@ -232,46 +233,46 @@ export default function RetailSuppliers() {
           <div className="absolute inset-0 bg-black/60" onClick={resetForm} />
           <div className="relative bg-card border border-border rounded-xl shadow-2xl w-full max-w-md mx-4">
             <div className="flex items-center justify-between p-4 border-b">
-              <h3 className="font-bold text-lg">{editingId ? "Ta'minotchini tahrirlash" : "Yangi ta'minotchi"}</h3>
+              <h3 className="font-bold text-lg">{editingId ? tr("Ta'minotchini tahrirlash") : tr("Yangi ta'minotchi")}</h3>
               <Button size="icon" variant="ghost" className="h-8 w-8" onClick={resetForm}>
                 <X className="h-4 w-4" />
               </Button>
             </div>
             <div className="p-4 space-y-3">
               <div>
-                <label className="text-sm font-medium flex items-center gap-1 mb-1"><Truck className="h-3.5 w-3.5" /> Nomi *</label>
-                <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Ta'minotchi nomi" className="bg-input border-input" />
+                <label className="text-sm font-medium flex items-center gap-1 mb-1"><Truck className="h-3.5 w-3.5" />{" "}{tr("Nomi *")}</label>
+                <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder={tr("Ta'minotchi nomi")} className="bg-input border-input" />
               </div>
               <div>
-                <label className="text-sm font-medium mb-1 block">Kompaniya nomi</label>
-                <Input value={form.companyName} onChange={e => setForm(f => ({ ...f, companyName: e.target.value }))} placeholder="Kompaniya nomi" className="bg-input border-input" />
+                <label className="text-sm font-medium mb-1 block">{tr("Kompaniya nomi")}</label>
+                <Input value={form.companyName} onChange={e => setForm(f => ({ ...f, companyName: e.target.value }))} placeholder={tr("Kompaniya nomi")} className="bg-input border-input" />
               </div>
               <div>
-                <label className="text-sm font-medium flex items-center gap-1 mb-1"><Phone className="h-3.5 w-3.5" /> Telefon (login) *</label>
+                <label className="text-sm font-medium flex items-center gap-1 mb-1"><Phone className="h-3.5 w-3.5" />{" "}{tr("Telefon (login) *")}</label>
                 <PhoneInput value={form.phone} onChange={phone => setForm(f => ({ ...f, phone }))} disabled={editing?.sharedLogin} />
               </div>
               {editing?.sharedLogin ? (
-                <p className="text-xs text-muted-foreground">Bu ta'minotchi boshqa do'kon bilan ham ishlaydi: login va parolini faqat o'zi almashtira oladi.</p>
+                <p className="text-xs text-muted-foreground">{tr("Bu ta'minotchi boshqa do'kon bilan ham ishlaydi: login va parolini faqat o'zi almashtira oladi.")}</p>
               ) : (
                 <div>
-                  <label className="text-sm font-medium flex items-center gap-1 mb-1"><KeyRound className="h-3.5 w-3.5" /> {editing?.hasLogin ? "Yangi parol (bo'sh = o'zgarmaydi)" : "Parol, 8 ta belgi *"}</label>
+                  <label className="text-sm font-medium flex items-center gap-1 mb-1"><KeyRound className="h-3.5 w-3.5" /> {editing?.hasLogin ? tr("Yangi parol (bo'sh = o'zgarmaydi)") : tr("Parol, 8 ta belgi *")}</label>
                   <div className="flex gap-2">
-                    <Input value={form.password} maxLength={8} autoComplete="off" onChange={e => setForm(f => ({ ...f, password: e.target.value.replace(/\s/g, "") }))} placeholder="8 ta belgi" className="bg-input border-input font-mono" />
-                    <Button type="button" variant="outline" onClick={() => setForm(f => ({ ...f, password: randomPassword() }))}>Yaratish</Button>
+                    <Input value={form.password} maxLength={8} autoComplete="off" onChange={e => setForm(f => ({ ...f, password: e.target.value.replace(/\s/g, "") }))} placeholder={tr("8 ta belgi")} className="bg-input border-input font-mono" />
+                    <Button type="button" variant="outline" onClick={() => setForm(f => ({ ...f, password: randomPassword() }))}>{tr("Yaratish")}</Button>
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">Ta'minotchi shu raqam va parol bilan kirib, do'koningizga yuk xati yuboradi.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{tr("Ta'minotchi shu raqam va parol bilan kirib, do'koningizga yuk xati yuboradi.")}</p>
                 </div>
               )}
               <div>
-                <label className="text-sm font-medium flex items-center gap-1 mb-1"><MapPin className="h-3.5 w-3.5" /> Manzil</label>
-                <Input value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} placeholder="Manzil" className="bg-input border-input" />
+                <label className="text-sm font-medium flex items-center gap-1 mb-1"><MapPin className="h-3.5 w-3.5" />{" "}{tr("Manzil")}</label>
+                <Input value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} placeholder={tr("Manzil")} className="bg-input border-input" />
               </div>
               <div>
-                <label className="text-sm font-medium mb-1 block">Izoh</label>
-                <textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Izoh..." className="w-full rounded-md border border-input bg-input px-3 py-2 text-sm resize-none h-16" />
+                <label className="text-sm font-medium mb-1 block">{tr("Izoh")}</label>
+                <textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder={tr("Izoh...")} className="w-full rounded-md border border-input bg-input px-3 py-2 text-sm resize-none h-16" />
               </div>
               <Button onClick={handleSubmit} className="w-full bg-primary hover:bg-primary/90">
-                {editingId ? "Saqlash" : "Qo'shish"}
+                {editingId ? tr("Saqlash") : tr("Qo'shish")}
               </Button>
             </div>
           </div>

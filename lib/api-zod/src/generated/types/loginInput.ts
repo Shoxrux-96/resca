@@ -7,6 +7,6 @@
  */
 
 export interface LoginInput {
-  username: string;
+  phone: string;
   password: string;
 }

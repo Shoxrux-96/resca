@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { useLive } from "@/lib/live";
 import { exactDivide } from "@/lib/money";
+import { tr } from "@/lib/i18n";
 
 export type Stats = {
   sentCount: number; acceptedCount: number; pendingCount: number; rejectedCount: number; withdrawnCount: number;
@@ -28,7 +29,7 @@ export function useReport(year: number, month?: number, venueId?: number) {
     const query = new URLSearchParams({ year: String(year), ...(month && { month: String(month) }), ...(venueId && { venueId: String(venueId) }) });
     apiFetch<Report>(`/api/supplier/report?${query}`)
       .then(r => { if (!stale) { setReport(r); setError(""); } })
-      .catch((err: Error) => { if (!stale) setError(err.message || "Hisobot yuklanmadi"); });
+      .catch((err: Error) => { if (!stale) setError(err.message || tr("Hisobot yuklanmadi")); });
     return () => { stale = true; };
   }, [year, month, venueId, live]);
   return { report, error };

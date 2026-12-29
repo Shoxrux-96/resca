@@ -1,4 +1,5 @@
 import { formatNumber } from "./money";
+import { trv } from "./i18n";
 
 /** Qoldiq shu songa yetsa yoki undan kamaysa "Kam" hisoblanadi. Serverdagi LOW_STOCK_LIMIT (ai_data.py) bilan bir xil bo'lsin. */
 export const LOW_STOCK_LIMIT = 10;
@@ -17,7 +18,7 @@ export function splitPacks(p: Packed) {
 }
 /** "22 blok 2 dona"; qadoqsiz mahsulotda "7,1993 kg". */
 export function stockText(p: Packed) {
-  const unit = p.unit || "dona", split = splitPacks(p);
+  const unit = trv(p.unit || "dona"), split = splitPacks(p);
   if (!split) return `${formatNumber(p.stock ?? 0)} ${unit}`;
-  return [split.packs && `${formatNumber(split.packs)} ${p.packUnit}`, (split.loose || !split.packs) && `${formatNumber(split.loose)} ${unit}`].filter(Boolean).join(" ");
+  return [split.packs && `${formatNumber(split.packs)} ${trv(p.packUnit)}`, (split.loose || !split.packs) && `${formatNumber(split.loose)} ${unit}`].filter(Boolean).join(" ");
 }

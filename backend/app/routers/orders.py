@@ -2,24 +2,133 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Optional
 
-from fastapi import Depends, HTTPException, status, Response
-from sqlalchemy import select, or_, text
+from fastapi import Depends, HTTPException, status, Response, Query
+from sqlalchemy import func, select, or_, text
 from sqlalchemy.orm import Session, joinedload
 
-from .. import auth, models, schemas
+from ..i18n import tr, trn
+from .. import auth, batches, models, schemas, stock
+from ..paging import Page
 from ..routing import APIRouter
 from ..db import get_db
 from ..helpers import (
+    SOLD, customer_names, exact,
+    local_day_range, money_text,
     require_venue_access, order_item_to_open_item,
     send_push_notification, send_telegram_notification,
     ws_broadcast, ws_notify_role,
 )
-from .settings import require_setting_enabled
+from .settings import get_or_create_settings, require_setting_enabled
 
 router = APIRouter(tags=["Orders"])
+
+ACTIVE = ("open", "preparing", "ready")
+
+
+def lock_order(db: Session, venue_id: int, order_id: int) -> models.Order | None:
+    """Buyurtmani o'zgartirishdan oldin qulflaydi: ikki marta bosilgan to'lov yoki birdan qo'shilgan taom hisobni buzmasin."""
+    return db.scalar(select(models.Order).where(models.Order.id == order_id, models.Order.venue_id == venue_id)
+                     .with_for_update().execution_options(populate_existing=True))
+
+
+def money(value) -> Decimal:
+    return Decimal(str(value)).quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+
+def order_total(items) -> Decimal:
+    return sum((money(i.total) for i in items), Decimal(0))
+
+
+def set_total(order: models.Order, lines) -> None:
+    """Buyurtma summasi: taomlar va stolga yozilgan bo'lsa xizmat haqi."""
+    dishes = order_total(lines)
+    order.service_amount = money(dishes * Decimal(str(order.service_pct or 0)) / 100)
+    order.total_amount = dishes + order.service_amount
+
+
+def service_pct(db: Session, venue_id: int, table_id: int | None) -> Decimal:
+    return Decimal(get_or_create_settings(db, venue_id).service_percent) if table_id else Decimal(0)
+
+
+def active_order(db: Session, order: models.Order, items: list[models.OrderItem] | None = None) -> schemas.ActiveOrder:
+    waiter = db.get(models.User, order.waiter_id) if order.waiter_id else None
+    return schemas.ActiveOrder(
+        id=order.id, venueId=order.venue_id, tableId=order.table_id, tableNumber=order.table_number, roomId=order.room_id, roomName=order.room_name,
+        waiterId=order.waiter_id, waiterName=(waiter.name or waiter.phone) if waiter else None, totalAmount=float(order.total_amount),
+        servicePct=float(order.service_pct), serviceAmount=float(order.service_amount), source=order.source, status=order.status,
+        waiterClosed=bool(order.waiter_closed), notes=trn(order.notes), createdAt=order.created_at,
+        items=[order_item_to_open_item(i) for i in (order.items if items is None else items)])
+
+
+def check_customer(db: Session, venue_id: int, customer_id: int | None, payment_type: str) -> None:
+    if payment_type == "debt" and not customer_id:
+        raise HTTPException(status_code=422, detail=tr("Qarzga sotish uchun mijozni tanlang"))
+    if customer_id:
+        customer = db.get(models.Customer, customer_id)
+        if not customer or customer.venue_id != venue_id:
+            raise HTTPException(status_code=404, detail=tr("Mijoz topilmadi"))
+
+
+def split_payment(payment_type: str, split: schemas.PaymentSplit | None, total: Decimal) -> dict[str, Decimal]:
+    """To'lov qismlari. Yig'indisi buyurtma summasiga teng bo'lishi shart."""
+    if split is None:
+        parts = {payment_type: total}
+    else:
+        parts = {k: money(v) for k, v in split.model_dump().items() if v}
+        if sum(parts.values(), Decimal(0)) != total:
+            raise HTTPException(status_code=422, detail=tr("To'lovlar yig'indisi {0} so'm, buyurtma esa {1} so'm", sum(parts.values(), Decimal(0)), total))
+        if (payment_type == "debt") != ("debt" in parts):
+            raise HTTPException(status_code=422, detail=tr("To'lov turi va qarz summasi bir-biriga mos emas"))
+    if payment_type == "debt" and parts["debt"] <= 0:
+        raise HTTPException(status_code=422, detail=tr("Qarz summasi 0 dan katta bo'lishi kerak"))
+    return parts
+
+
+def split_json(parts: dict[str, Decimal]) -> str | None:
+    """Pul bir turda to'langan bo'lsa, bo'linma yozilmaydi: to'lov turining o'zi yetadi."""
+    if len(parts) < 2:
+        return None
+    return json.dumps({k: float(v) for k, v in parts.items()})
+
+
+def place_text(order: models.Order) -> str:
+    if not order.table_number:
+        return order.room_name or tr("Buyurtma № {0}", order.id)
+    table = tr("Stol {0}", order.table_number)
+    return tr("{0} · {1}", order.room_name, table) if order.room_name else table
+
+
+def to_kitchen(db: Session, order: models.Order) -> tuple[int, str] | None:
+    """Yuborilmagan taomlarni bitta tur qilib oshxonaga beradi va oshpazlarga xabar qiladi."""
+    drafts = [i for i in order.items if i.item_status == "draft" and i.batch_number is None]
+    if not drafts:
+        return None
+    batch = max((i.batch_number for i in order.items if i.batch_number is not None), default=0) + 1
+    for item in drafts:
+        item.batch_number, item.item_status, item.sent_at = batch, "sent", datetime.now(timezone.utc)
+    names = ", ".join(f"{i.product_name} x{i.quantity:g}" for i in drafts)
+    send_push_notification(db, order.venue_id, title=tr("Yangi buyurtma: {0}", place_text(order)), body=names, url="/oshpaz/orders", roles=("oshpaz",))
+    return batch, names
+
+
+async def tell_kitchen(order: models.Order, sent: tuple[int, str]) -> None:
+    await ws_broadcast(order.venue_id, "kitchen", "new_batch", {
+        "orderId": order.id, "batchNumber": sent[0], "tableNumber": order.table_number, "items": sent[1]})
+    await ws_broadcast(order.venue_id, "orders", "batch_sent", {"orderId": order.id, "batchNumber": sent[0]})
+
+
+def taken_by(order: models.Order, user: schemas.User) -> None:
+    """Pulni kim olgani: kassir va kuryerning kunlik hisobi shundan chiqadi."""
+    order.cashier_id, order.cashier_name = user.id, user.name or user.phone
+
+
+def add_debt(db: Session, order: models.Order, customer_id: int, amount: Decimal) -> None:
+    db.add(models.Debt(venue_id=order.venue_id, customer_id=customer_id, order_id=order.id,
+                       amount=amount, paid_amount=0, status="unpaid", paid_at=None))
 
 
 @router.get(
@@ -62,10 +171,6 @@ async def list_open_orders(
     orders = db.scalars(q).unique().all()
     result: list[schemas.ActiveOrder] = []
     for o in orders:
-        waiter_name = None
-        if o.waiter_id:
-            w = db.get(models.User, o.waiter_id)
-            waiter_name = (w.name or w.username) if w else None
         # Oshpaz faqat oshxonaga yuborilgan item'larni ko'radi (draft emas)
         items = o.items
         if current_user.role == "oshpaz":
@@ -73,25 +178,7 @@ async def list_open_orders(
         # Agar oshpaz uchun hech qanday item qolmasa, buyurtmani ko'rsatmaymiz
         if current_user.role == "oshpaz" and not items:
             continue
-        result.append(
-            schemas.ActiveOrder(
-                id=o.id,
-                venueId=o.venue_id,
-                tableId=o.table_id,
-                tableNumber=o.table_number,
-                roomId=o.room_id,
-                roomName=o.room_name,
-                waiterId=o.waiter_id,
-                waiterName=waiter_name,
-                totalAmount=float(o.total_amount),
-                source=o.source,
-                status=o.status,
-                waiterClosed=bool(o.waiter_closed) if o.waiter_closed is not None else False,
-                notes=o.notes,
-                createdAt=o.created_at,
-                items=[order_item_to_open_item(i) for i in items],
-            )
-        )
+        result.append(active_order(db, o, items))
     return result
 
 
@@ -121,7 +208,7 @@ async def create_open_order(
         check_table_not_booked(db, venueId, payload.tableId)
         if current_user.role == "waiter":
             check_table_waiter_exclusivity(db, venueId, payload.tableId, current_user.id)
-    total_amount, model_items = recalc_open_order_total(db, venueId, payload.items)
+    _, model_items = recalc_open_order_total(db, venueId, payload.items)
     order = models.Order(
         venue_id=venueId,
         customer_id=None,
@@ -131,45 +218,29 @@ async def create_open_order(
         table_id=payload.tableId,
         table_number=payload.tableNumber,
         room_name=payload.roomName,
-        total_amount=total_amount,
+        total_amount=0,
+        service_pct=service_pct(db, venueId, payload.tableId),
         payment_type="cash",
         payment_split=None,
         status="open",
         notes=payload.notes,
     )
+    set_total(order, model_items)
     db.add(order)
     db.flush()
-    for mi in model_items:
-        mi.order_id = order.id
-        db.add(mi)
+    order.items.extend(model_items)
+    db.flush()
+    sent = to_kitchen(db, order) if payload.sendToKitchen else None
     db.flush()
     db.refresh(order)
     order = db.scalar(select(models.Order).options(joinedload(models.Order.items)).where(models.Order.id == order.id))
     assert order
-    waiter_name = None
-    if order.waiter_id:
-        wu = db.get(models.User, order.waiter_id)
-        if wu:
-            waiter_name = wu.name or wu.username
-    result = schemas.ActiveOrder(
-        id=order.id,
-        venueId=order.venue_id,
-        tableId=order.table_id,
-        tableNumber=order.table_number,
-        roomId=order.room_id,
-        roomName=order.room_name,
-        waiterId=order.waiter_id,
-        waiterName=waiter_name,
-        totalAmount=float(order.total_amount),
-        source=order.source,
-        status=order.status,
-        notes=order.notes,
-        createdAt=order.created_at,
-        items=[order_item_to_open_item(i) for i in order.items],
-    )
+    result = active_order(db, order)
     db.commit()  # xabar tarqatilguncha qulf ushlab turilmasin
     await ws_broadcast(venueId, "orders", "new_order", result.model_dump(mode="json"))
     await ws_broadcast(venueId, "tables", "table_occupied", {"tableId": order.table_id, "orderId": order.id})
+    if sent:
+        await tell_kitchen(order, sent)
     return result
 
 
@@ -186,7 +257,7 @@ async def get_order_detail(
     require_venue_access(current_user, venueId)
     o = db.scalar(select(models.Order).options(joinedload(models.Order.items)).where(models.Order.id == orderId, models.Order.venue_id == venueId))
     if not o:
-        raise HTTPException(status_code=404, detail="Order not found")
+        raise HTTPException(status_code=404, detail=tr("Buyurtma topilmadi"))
     customer_name = None
     if o.customer_id:
         c = db.get(models.Customer, o.customer_id)
@@ -196,11 +267,15 @@ async def get_order_detail(
         venueId=o.venue_id,
         customerId=o.customer_id,
         customerName=customer_name,
+        cashierId=o.cashier_id,
+        cashierName=o.cashier_name,
         totalAmount=float(o.total_amount),
+        serviceAmount=float(o.service_amount),
         paymentType=o.payment_type,
+        paymentSplit=schemas.PaymentSplit(**json.loads(o.payment_split)) if o.payment_split else None,
         status=o.status,
         source=o.source,
-        notes=o.notes,
+        notes=trn(o.notes),
         createdAt=o.created_at,
         items=[
             schemas.OrderItem(
@@ -231,15 +306,15 @@ async def update_open_order(
     current_user: schemas.User = Depends(auth.get_current_user),
 ) -> schemas.ActiveOrder:
     require_venue_access(current_user, venueId)
-    order = db.scalar(
-        select(models.Order).options(joinedload(models.Order.items)).where(models.Order.id == orderId, models.Order.venue_id == venueId)
-    )
+    order = lock_order(db, venueId, orderId)
     if not order or order.status != "open":
-        raise HTTPException(status_code=404, detail="Open order not found")
+        raise HTTPException(status_code=404, detail=tr("Ochiq buyurtma topilmadi"))
+    if any(i.batch_number is not None for i in order.items):  # ro'yxat almashtirilsa, oshxonadagi taomlar yo'qoladi
+        raise HTTPException(status_code=409, detail=tr("Oshxonaga yuborilgan buyurtmaga faqat yangi taom qo'shish mumkin"))
     if current_user.role == "waiter" and order.waiter_id and order.waiter_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Bu buyurtma sizga tegishli emas")
+        raise HTTPException(status_code=403, detail=tr("Bu buyurtma sizga tegishli emas"))
     if current_user.role == "waiter" and order.waiter_closed:
-        raise HTTPException(status_code=403, detail="Buyurtma allaqachon yopilgan, kassirga topshirilgan")
+        raise HTTPException(status_code=403, detail=tr("Buyurtma allaqachon yopilgan, kassirga topshirilgan"))
     # Chegirma ruxsatlarini tekshirish
     has_discount = any((it.discountPct or 0) > 0 for it in payload.items)
     if has_discount:
@@ -248,8 +323,8 @@ async def update_open_order(
         if current_user.role == "kassir":
             require_setting_enabled(db, venueId, "kassirGiveDiscount")
 
-    total_amount, model_items = recalc_open_order_total(db, venueId, payload.items)
-    order.total_amount = total_amount
+    _, model_items = recalc_open_order_total(db, venueId, payload.items)
+    set_total(order, model_items)
     order.notes = payload.notes
     # Afitsiant buyurtmani yopmoqchi bo'lsa
     if payload.waiterClosed and current_user.role == "waiter" and order.waiter_id == current_user.id:
@@ -265,26 +340,7 @@ async def update_open_order(
     db.refresh(order)
     order = db.scalar(select(models.Order).options(joinedload(models.Order.items)).where(models.Order.id == order.id))
     assert order
-    waiter_name = None
-    if order.waiter_id:
-        w = db.get(models.User, order.waiter_id)
-        waiter_name = (w.name or w.username) if w else None
-    return schemas.ActiveOrder(
-        id=order.id,
-        venueId=order.venue_id,
-        tableId=order.table_id,
-        tableNumber=order.table_number,
-        roomId=order.room_id,
-        roomName=order.room_name,
-        waiterId=order.waiter_id,
-        waiterName=waiter_name,
-        totalAmount=float(order.total_amount),
-        source=order.source,
-        status=order.status,
-        notes=order.notes,
-        createdAt=order.created_at,
-        items=[order_item_to_open_item(i) for i in order.items],
-    )
+    return active_order(db, order)
 
 
 @router.post(
@@ -304,15 +360,13 @@ async def add_items_to_open_order(
 ) -> schemas.ActiveOrder:
     """Afitsiant mavjud buyurtmaga yangi mahsulotlar qo'shishi (avvalgilariga qo'shiladi, almashtirilmaydi)."""
     require_venue_access(current_user, venueId)
-    order = db.scalar(
-        select(models.Order).options(joinedload(models.Order.items)).where(models.Order.id == orderId, models.Order.venue_id == venueId)
-    )
+    order = lock_order(db, venueId, orderId)
     if not order or order.status not in ("open", "preparing", "ready"):
-        raise HTTPException(status_code=404, detail="Open order not found")
+        raise HTTPException(status_code=404, detail=tr("Ochiq buyurtma topilmadi"))
     if current_user.role == "waiter" and order.waiter_id and order.waiter_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Bu buyurtma sizga tegishli emas")
+        raise HTTPException(status_code=403, detail=tr("Bu buyurtma sizga tegishli emas"))
     if order.waiter_closed:
-        raise HTTPException(status_code=403, detail="Buyurtma allaqachon yopilgan, kassirga topshirilgan")
+        raise HTTPException(status_code=403, detail=tr("Buyurtma allaqachon yopilgan, kassirga topshirilgan"))
     # Chegirma ruxsatlarini tekshirish
     has_discount = any((it.discountPct or 0) > 0 for it in payload.items)
     if has_discount:
@@ -322,54 +376,21 @@ async def add_items_to_open_order(
             require_setting_enabled(db, venueId, "kassirGiveDiscount")
 
     # Yangi mahsulotlarni qo'shish (avvalgilarini o'chirmay)
-    for it in payload.items:
-        p = db.get(models.Product, it.productId)
-        if not p or p.venue_id != venueId:
-            raise HTTPException(status_code=404, detail=f"Product {it.productId} not found")
-        unit_price = float(p.price)
-        discount_pct = float(it.discountPct or 0)
-        line_total = unit_price * it.quantity * (1.0 - discount_pct / 100.0)
-        order.total_amount = float(order.total_amount) + line_total
-        order.items.append(
-            models.OrderItem(
-                order_id=order.id,
-                product_id=p.id,
-                product_name=p.name,
-                quantity=it.quantity,
-                unit_price=unit_price,
-                discount_pct=discount_pct,
-                total=line_total,
-                batch_number=None,
-                item_status="draft",
-            )
-        )
+    order.items.extend(recalc_open_order_total(db, venueId, payload.items)[1])
+    set_total(order, order.items)
     if payload.notes:
         order.notes = (order.notes or "") + ("; " + payload.notes if order.notes else payload.notes)
+    db.flush()
+    sent = to_kitchen(db, order) if payload.sendToKitchen else None
     db.flush()
     db.refresh(order)
     order = db.scalar(select(models.Order).options(joinedload(models.Order.items)).where(models.Order.id == order.id))
     assert order
-    waiter_name = None
-    if order.waiter_id:
-        w = db.get(models.User, order.waiter_id)
-        waiter_name = (w.name or w.username) if w else None
-    return schemas.ActiveOrder(
-        id=order.id,
-        venueId=order.venue_id,
-        tableId=order.table_id,
-        tableNumber=order.table_number,
-        roomId=order.room_id,
-        roomName=order.room_name,
-        waiterId=order.waiter_id,
-        waiterName=waiter_name,
-        totalAmount=float(order.total_amount),
-        source=order.source,
-        status=order.status,
-        waiterClosed=bool(order.waiter_closed),
-        notes=order.notes,
-        createdAt=order.created_at,
-        items=[order_item_to_open_item(i) for i in order.items],
-    )
+    result = active_order(db, order)
+    if sent:
+        db.commit()  # xabar tarqatilguncha qulf ushlab turilmasin
+        await tell_kitchen(order, sent)
+    return result
 
 
 @router.post(
@@ -389,57 +410,25 @@ async def send_batch_to_kitchen(
 ) -> schemas.ActiveOrder:
     """Afitsiant draft items'larni oshxonaga yuboradi (batch yaratadi)."""
     require_venue_access(current_user, venueId)
-    order = db.scalar(
-        select(models.Order).options(joinedload(models.Order.items)).where(models.Order.id == orderId, models.Order.venue_id == venueId)
-    )
+    order = lock_order(db, venueId, orderId)
     if not order or order.status not in ("open", "preparing", "ready"):
-        raise HTTPException(status_code=404, detail="Open order not found")
+        raise HTTPException(status_code=404, detail=tr("Ochiq buyurtma topilmadi"))
     if current_user.role == "waiter" and order.waiter_id and order.waiter_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Bu buyurtma sizga tegishli emas")
+        raise HTTPException(status_code=403, detail=tr("Bu buyurtma sizga tegishli emas"))
     if order.waiter_closed:
-        raise HTTPException(status_code=403, detail="Buyurtma allaqachon yopilgan")
+        raise HTTPException(status_code=403, detail=tr("Buyurtma allaqachon yopilgan"))
 
-    draft_items = [i for i in order.items if i.item_status == "draft" and i.batch_number is None]
-    if not draft_items:
-        raise HTTPException(status_code=400, detail="Oshxonaga yuboriladigan mahsulotlar yo'q")
-
-    next_batch = (max((i.batch_number for i in order.items if i.batch_number is not None), default=0)) + 1
-    for item in draft_items:
-        item.batch_number = next_batch
-        item.item_status = "sent"
+    sent = to_kitchen(db, order)
+    if not sent:
+        raise HTTPException(status_code=400, detail=tr("Oshxonaga yuboriladigan mahsulotlar yo'q"))
 
     db.flush()
     db.refresh(order)
     order = db.scalar(select(models.Order).options(joinedload(models.Order.items)).where(models.Order.id == order.id))
     assert order
-    waiter_name = None
-    if order.waiter_id:
-        w = db.get(models.User, order.waiter_id)
-        waiter_name = (w.name or w.username) if w else None
-    batch_items_text = ", ".join(f"{i.product_name} x{i.quantity:g}" for i in draft_items)
     db.commit()  # xabar tarqatilguncha qulf ushlab turilmasin
-    await ws_broadcast(venueId, "kitchen", "new_batch", {
-        "orderId": order.id, "batchNumber": next_batch,
-        "tableNumber": order.table_number, "items": batch_items_text,
-    })
-    await ws_broadcast(venueId, "orders", "batch_sent", {"orderId": order.id, "batchNumber": next_batch})
-    return schemas.ActiveOrder(
-        id=order.id,
-        venueId=order.venue_id,
-        tableId=order.table_id,
-        tableNumber=order.table_number,
-        roomId=order.room_id,
-        roomName=order.room_name,
-        waiterId=order.waiter_id,
-        waiterName=waiter_name,
-        totalAmount=float(order.total_amount),
-        source=order.source,
-        status=order.status,
-        waiterClosed=bool(order.waiter_closed),
-        notes=order.notes,
-        createdAt=order.created_at,
-        items=[order_item_to_open_item(i) for i in order.items],
-    )
+    await tell_kitchen(order, sent)
+    return active_order(db, order)
 
 
 @router.patch(
@@ -460,55 +449,36 @@ async def update_batch_status(
     """Oshpaz batch statusini o'zgartiradi (sent→preparing→ready)."""
     require_venue_access(current_user, venueId)
     if current_user.role not in ("oshpaz", "admin", "owner"):
-        raise HTTPException(status_code=403, detail="Faqat oshpaz va admin batch holatini o'zgartira oladi")
+        raise HTTPException(status_code=403, detail=tr("Faqat oshpaz va admin batch holatini o'zgartira oladi"))
 
-    order = db.scalar(
-        select(models.Order).options(joinedload(models.Order.items)).where(models.Order.id == orderId, models.Order.venue_id == venueId)
-    )
-    if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
+    order = lock_order(db, venueId, orderId)
+    if not order or order.status not in ACTIVE:
+        raise HTTPException(status_code=404, detail=tr("Buyurtma topilmadi"))
 
     batch_items = [i for i in order.items if i.batch_number == batchNumber]
     if not batch_items:
-        raise HTTPException(status_code=404, detail="Batch not found")
+        raise HTTPException(status_code=404, detail=tr("Buyurtmaning bu qismi topilmadi"))
 
     new_status = payload.status
     allowed = {"sent": ["preparing"], "preparing": ["ready"]}
     current_batch_status = batch_items[0].item_status
     if current_batch_status not in allowed or new_status not in allowed[current_batch_status]:
-        raise HTTPException(status_code=400, detail=f"Holatni '{current_batch_status}' dan '{new_status}' ga o'zgartirish mumkin emas")
+        raise HTTPException(status_code=400, detail=tr("Holatni '{0}' dan '{1}' ga o'zgartirish mumkin emas", current_batch_status, new_status))
 
     for item in batch_items:
         item.item_status = new_status
 
     if order.chef_id is None and current_user.role == "oshpaz":
         order.chef_id = current_user.id
+    if new_status == "ready" and order.waiter_id:
+        send_push_notification(db, venueId, title=tr("Tayyor: {0}", place_text(order)), url="/waiter/orders", user_id=order.waiter_id,
+                               body=", ".join(f"{i.product_name} x{i.quantity:g}" for i in batch_items))
 
     db.flush()
     db.refresh(order)
     order = db.scalar(select(models.Order).options(joinedload(models.Order.items)).where(models.Order.id == order.id))
     assert order
-    waiter_name = None
-    if order.waiter_id:
-        w = db.get(models.User, order.waiter_id)
-        waiter_name = (w.name or w.username) if w else None
-    batch_status_result = schemas.ActiveOrder(
-        id=order.id,
-        venueId=order.venue_id,
-        tableId=order.table_id,
-        tableNumber=order.table_number,
-        roomId=order.room_id,
-        roomName=order.room_name,
-        waiterId=order.waiter_id,
-        waiterName=waiter_name,
-        totalAmount=float(order.total_amount),
-        source=order.source,
-        status=order.status,
-        waiterClosed=bool(order.waiter_closed),
-        notes=order.notes,
-        createdAt=order.created_at,
-        items=[order_item_to_open_item(i) for i in order.items],
-    )
+    batch_status_result = active_order(db, order)
     db.commit()  # xabar tarqatilguncha qulf ushlab turilmasin
     await ws_broadcast(venueId, "kitchen", "batch_status_changed", {
         "orderId": orderId, "batchNumber": batchNumber, "status": new_status,
@@ -537,21 +507,19 @@ async def serve_batch(
     """Afitsiant batch'dagi mahsulotlarni yetkazib berganini belgilaydi."""
     require_venue_access(current_user, venueId)
     if current_user.role != "waiter":
-        raise HTTPException(status_code=403, detail="Faqat afitsiant xizmat qilganini belgilay oladi")
+        raise HTTPException(status_code=403, detail=tr("Faqat afitsiant xizmat qilganini belgilay oladi"))
 
-    order = db.scalar(
-        select(models.Order).options(joinedload(models.Order.items)).where(models.Order.id == orderId, models.Order.venue_id == venueId)
-    )
+    order = lock_order(db, venueId, orderId)
     if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
+        raise HTTPException(status_code=404, detail=tr("Buyurtma topilmadi"))
     if order.waiter_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Bu buyurtma sizga tegishli emas")
+        raise HTTPException(status_code=403, detail=tr("Bu buyurtma sizga tegishli emas"))
 
     batch_items = [i for i in order.items if i.batch_number == batchNumber]
     if not batch_items:
-        raise HTTPException(status_code=404, detail="Batch not found")
+        raise HTTPException(status_code=404, detail=tr("Buyurtmaning bu qismi topilmadi"))
     if batch_items[0].item_status != "ready":
-        raise HTTPException(status_code=400, detail="Batch hali tayyor emas")
+        raise HTTPException(status_code=400, detail=tr("Buyurtmaning bu qismi hali tayyor emas"))
 
     for item in batch_items:
         item.item_status = "served"
@@ -560,27 +528,7 @@ async def serve_batch(
     db.refresh(order)
     order = db.scalar(select(models.Order).options(joinedload(models.Order.items)).where(models.Order.id == order.id))
     assert order
-    waiter_name = None
-    if order.waiter_id:
-        w = db.get(models.User, order.waiter_id)
-        waiter_name = (w.name or w.username) if w else None
-    return schemas.ActiveOrder(
-        id=order.id,
-        venueId=order.venue_id,
-        tableId=order.table_id,
-        tableNumber=order.table_number,
-        roomId=order.room_id,
-        roomName=order.room_name,
-        waiterId=order.waiter_id,
-        waiterName=waiter_name,
-        totalAmount=float(order.total_amount),
-        source=order.source,
-        status=order.status,
-        waiterClosed=bool(order.waiter_closed),
-        notes=order.notes,
-        createdAt=order.created_at,
-        items=[order_item_to_open_item(i) for i in order.items],
-    )
+    return active_order(db, order)
 
 
 @router.delete(
@@ -601,65 +549,42 @@ async def storno_order_item(
     """Kassir buyurtma item'ini storno qiladi (miqdorni kamaytiradi yoki butunlay o'chiradi)."""
     require_venue_access(current_user, venueId)
     if current_user.role not in ("kassir", "admin", "owner"):
-        raise HTTPException(status_code=403, detail="Faqat kassir va admin storno qila oladi")
+        raise HTTPException(status_code=403, detail=tr("Faqat kassir va admin storno qila oladi"))
 
-    order = db.scalar(
-        select(models.Order).options(joinedload(models.Order.items)).where(models.Order.id == orderId, models.Order.venue_id == venueId)
-    )
+    if current_user.role == "kassir":
+        require_setting_enabled(db, venueId, "kassirCancelReceipt")
+
+    order = lock_order(db, venueId, orderId)
     if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
+        raise HTTPException(status_code=404, detail=tr("Buyurtma topilmadi"))
+    if order.status not in ACTIVE or order.source == "online":
+        raise HTTPException(status_code=409, detail=tr("Faqat to'lanmagan zal buyurtmasidan olib tashlash mumkin"))
 
     item = db.get(models.OrderItem, itemId)
     if not item or item.order_id != order.id:
-        raise HTTPException(status_code=404, detail="Item not found")
+        raise HTTPException(status_code=404, detail=tr("Mahsulot topilmadi"))
 
     storno_qty = payload.quantity
     if storno_qty <= 0 or storno_qty > item.quantity:
-        raise HTTPException(status_code=422, detail=f"Storno miqdori 1 dan {item.quantity:g} gacha bo'lishi kerak")
+        raise HTTPException(status_code=422, detail=tr("Storno miqdori 1 dan {0} gacha bo'lishi kerak", f"{item.quantity:g}"))
 
+    # Ombor bu yerda o'zgarmaydi: masalliqlar faqat to'lovda ayiriladi
     if storno_qty == item.quantity:
-        # Butunlay o'chirish
-        order.total_amount = float(order.total_amount) - float(item.total)
+        order.items.remove(item)
         db.delete(item)
     else:
-        # Qisman storno
-        per_unit = float(item.total) / item.quantity
-        storno_total = per_unit * storno_qty
-        item.quantity -= storno_qty
-        item.total = float(item.total) - storno_total
-        order.total_amount = float(order.total_amount) - storno_total
-
-    # Omborga qaytarish
-    try:
-        deduct_inventory_on_sale(db, venueId, [item], reverse=True)
-    except Exception:
-        pass
+        left = Decimal(str(item.quantity)) - Decimal(str(storno_qty))
+        if left % 1:  # tortilgan taom bo'linmaydi
+            raise HTTPException(status_code=422, detail=tr("Tarozida tortilgan taom hisobdan butunligicha olib tashlanadi"))
+        item.quantity = left
+        item.total = money(Decimal(str(item.unit_price)) * left * (100 - Decimal(str(item.discount_pct))) / 100)
+    set_total(order, order.items)
 
     db.flush()
     db.refresh(order)
     order = db.scalar(select(models.Order).options(joinedload(models.Order.items)).where(models.Order.id == order.id))
     assert order
-    waiter_name = None
-    if order.waiter_id:
-        w = db.get(models.User, order.waiter_id)
-        waiter_name = (w.name or w.username) if w else None
-    return schemas.ActiveOrder(
-        id=order.id,
-        venueId=order.venue_id,
-        tableId=order.table_id,
-        tableNumber=order.table_number,
-        roomId=order.room_id,
-        roomName=order.room_name,
-        waiterId=order.waiter_id,
-        waiterName=waiter_name,
-        totalAmount=float(order.total_amount),
-        source=order.source,
-        status=order.status,
-        waiterClosed=bool(order.waiter_closed),
-        notes=order.notes,
-        createdAt=order.created_at,
-        items=[order_item_to_open_item(i) for i in order.items],
-    )
+    return active_order(db, order)
 
 
 @router.patch("/api/venues/{venueId}/orders/{orderId}/kitchen-status", tags=["orders"],
@@ -675,15 +600,13 @@ async def update_order_kitchen_status(
 ) -> schemas.ActiveOrder:
     require_venue_access(current_user, venueId)
     if current_user.role not in ("oshpaz", "admin", "owner"):
-        raise HTTPException(status_code=403, detail="Faqat oshpaz va admin buyurtma holatini o'zgartira oladi")
+        raise HTTPException(status_code=403, detail=tr("Faqat oshpaz va admin buyurtma holatini o'zgartira oladi"))
     
-    order = db.scalar(
-        select(models.Order).options(joinedload(models.Order.items)).where(models.Order.id == orderId, models.Order.venue_id == venueId)
-    )
+    order = lock_order(db, venueId, orderId)
     if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
+        raise HTTPException(status_code=404, detail=tr("Buyurtma topilmadi"))
     if order.source not in ("pos",):
-        raise HTTPException(status_code=400, detail="Faqat oflayn buyurtmalar uchun")
+        raise HTTPException(status_code=400, detail=tr("Faqat oflayn buyurtmalar uchun"))
     
     new_status = payload.status
     allowed_transitions = {
@@ -692,7 +615,7 @@ async def update_order_kitchen_status(
         "ready": [],
     }
     if order.status not in allowed_transitions or new_status not in allowed_transitions[order.status]:
-        raise HTTPException(status_code=400, detail=f"Holatni '{order.status}' dan '{new_status}' ga o'zgartirish mumkin emas")
+        raise HTTPException(status_code=400, detail=tr("Holatni '{0}' dan '{1}' ga o'zgartirish mumkin emas", order.status, new_status))
     
     order.status = new_status
     # Oshpaz birinchi marta buyurtmani olganida chef_id ni belgilaymiz
@@ -703,26 +626,7 @@ async def update_order_kitchen_status(
     order = db.scalar(select(models.Order).options(joinedload(models.Order.items)).where(models.Order.id == order.id))
     assert order
     
-    waiter_name = None
-    if order.waiter_id:
-        w = db.get(models.User, order.waiter_id)
-        waiter_name = (w.name or w.username) if w else None
-    return schemas.ActiveOrder(
-        id=order.id,
-        venueId=order.venue_id,
-        tableId=order.table_id,
-        tableNumber=order.table_number,
-        roomId=order.room_id,
-        roomName=order.room_name,
-        waiterId=order.waiter_id,
-        waiterName=waiter_name,
-        totalAmount=float(order.total_amount),
-        source=order.source,
-        status=order.status,
-        notes=order.notes,
-        createdAt=order.created_at,
-        items=[order_item_to_open_item(i) for i in order.items],
-    )
+    return active_order(db, order)
 
 
 @router.delete(
@@ -730,7 +634,7 @@ async def update_order_kitchen_status(
     status_code=status.HTTP_204_NO_CONTENT,
     tags=["orders"],
     summary="Buyurtmani bekor qilish",
-    description="Ochiq buyurtmani to'liq bekor qilish. Barcha ingredientlar qaytariladi.",
+    description="To'lanmagan buyurtmani bekor qilish. Oshxona boshlagan bo'lsa, faqat kassir yoki admin; to'langani uchun 409.",
 )
 async def cancel_open_order(
     venueId: int,
@@ -743,13 +647,20 @@ async def cancel_open_order(
         require_setting_enabled(db, venueId, "kassirCancelReceipt")
     if current_user.role == "waiter":
         require_setting_enabled(db, venueId, "waiterCancelOrder")
-    order = db.get(models.Order, orderId)
-    if not order or order.venue_id != venueId or order.status != "open":
-        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    order = lock_order(db, venueId, orderId)
+    if not order:
+        raise HTTPException(status_code=404, detail=tr("Buyurtma topilmadi"))
     if current_user.role == "waiter" and order.waiter_id and order.waiter_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Bu buyurtma sizga tegishli emas")
-    order.status = "cancelled"
-    db.add(order)
+        raise HTTPException(status_code=403, detail=tr("Bu buyurtma sizga tegishli emas"))
+    if order.status == "cancelled":
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    if order.status not in ACTIVE:
+        raise HTTPException(status_code=409, detail=tr("To'langan buyurtmani bekor qilib bo'lmaydi"))
+    if order.source == "online":
+        raise HTTPException(status_code=409, detail=tr("Onlayn buyurtma \"Onlayn buyurtmalar\" sahifasida bekor qilinadi"))
+    if current_user.role == "waiter" and (order.status != "open" or any(i.item_status not in ("draft", "sent") for i in order.items)):
+        raise HTTPException(status_code=403, detail=tr("Oshxona boshlagan buyurtmani faqat kassir yoki admin bekor qiladi"))
+    order.status = "cancelled"  # ombor hali ayirilmagan: u to'lovda ayiriladi
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -769,31 +680,35 @@ async def waiter_close_order(
     """Afitsiant stoldagi barcha ochiq buyurtmalarini yopadi (davomiy turlar)."""
     require_venue_access(current_user, venueId)
     if current_user.role != "waiter":
-        raise HTTPException(status_code=403, detail="Faqat afitsiantlar yopishi mumkin")
+        raise HTTPException(status_code=403, detail=tr("Faqat afitsiantlar yopishi mumkin"))
     order = db.get(models.Order, orderId)
     if not order or order.venue_id != venueId or order.status not in ("open", "preparing", "ready"):
-        raise HTTPException(status_code=404, detail="Order not found")
+        raise HTTPException(status_code=404, detail=tr("Buyurtma topilmadi"))
     if order.waiter_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Bu buyurtma sizga tegishli emas")
+        raise HTTPException(status_code=403, detail=tr("Bu buyurtma sizga tegishli emas"))
 
     # Shu stoldagi afitsiantning barcha ochiq buyurtmalarini yopish
     all_orders = db.scalars(
         select(models.Order)
-        .options(joinedload(models.Order.items))
         .where(
             models.Order.venue_id == venueId,
-            models.Order.table_id == order.table_id,
+            # Stolsiz buyurtma yolg'iz yopiladi: aks holda hodimning hamma stolsiz buyurtmasi birga ketadi
+            models.Order.table_id == order.table_id if order.table_id else models.Order.id == order.id,
             models.Order.waiter_id == current_user.id,
             models.Order.waiter_closed == False,
             models.Order.status.in_(["open", "preparing", "ready"]),
         )
-    ).unique().all()
+        .order_by(models.Order.id)
+        .with_for_update(of=models.Order).execution_options(populate_existing=True)
+    ).all()
 
     if not all_orders:
-        raise HTTPException(status_code=404, detail="Open order not found")
+        raise HTTPException(status_code=404, detail=tr("Ochiq buyurtma topilmadi"))
 
     for o in all_orders:
         o.waiter_closed = True
+    send_push_notification(db, venueId, title=tr("Hisob: {0}", place_text(order)), url="/kassir/dashboard", roles=("kassir",),
+                           body=tr("{0} so'm, {1}", money_text(sum((money(o.total_amount) for o in all_orders), Decimal(0))), current_user.name or current_user.phone))
     db.flush()
 
     # Birlashtirilgan ma'lumotlarni qaytarish
@@ -803,7 +718,7 @@ async def waiter_close_order(
         for i in o.items:
             all_items.append(i)
     total = sum(float(o.total_amount) for o in all_orders)
-    waiter_name = (current_user.name or current_user.username) if current_user else None
+    waiter_name = (current_user.name or current_user.phone) if current_user else None
     return schemas.ActiveOrder(
         id=primary.id,
         venueId=primary.venue_id,
@@ -817,10 +732,105 @@ async def waiter_close_order(
         source=primary.source,
         status=primary.status,
         waiterClosed=True,
-        notes=f"{len(all_orders)} ta tur",
+        notes=tr("{0} ta tur", len(all_orders)),
         createdAt=primary.created_at,
         items=[order_item_to_open_item(i) for i in all_items],
     )
+
+
+@router.post("/api/venues/{venueId}/open-orders/{orderId}/move", response_model=schemas.ActiveOrder, tags=["orders"], summary="Boshqa stolga ko'chirish",
+             description="Buyurtma turgan hisobni (shu stolda birga to'lanadigan hamma buyurtmalarni) boshqa stolga o'tkazadi. "
+                         "U yerda ochiq hisob bo'lsa 409; `merge: true` bilan yuborilsa hisoblar birlashadi.")
+async def move_order(venueId: int, orderId: int, payload: schemas.MoveOrderInput, db: Session = Depends(get_db),
+                     current_user: schemas.User = Depends(auth.get_current_user)) -> schemas.ActiveOrder:
+    require_venue_access(current_user, venueId)
+    if current_user.role not in ("waiter", "kassir", "admin", "owner"):
+        raise HTTPException(status_code=403, detail=tr("Stolni faqat afitsiant, kassir yoki admin almashtira oladi"))
+    o = models.Order
+    order = lock_order(db, venueId, orderId)
+    if not order or order.status not in ACTIVE or order.source == "online":
+        raise HTTPException(status_code=404, detail=tr("Ochiq buyurtma topilmadi"))
+    if current_user.role == "waiter" and order.waiter_id != current_user.id:
+        raise HTTPException(status_code=403, detail=tr("Bu buyurtma sizga tegishli emas"))
+    if current_user.role == "waiter" and order.waiter_closed:
+        raise HTTPException(status_code=403, detail=tr("Hisob kassaga topshirilgan, uni kassir ko'chiradi"))
+    if not order.table_id:
+        raise HTTPException(status_code=409, detail=tr("Bu buyurtma stolga yozilmagan"))
+    table = db.get(models.Table, payload.tableId)
+    if not table or table.venue_id != venueId or not table.is_active:
+        raise HTTPException(status_code=404, detail=tr("Stol topilmadi"))
+    if table.id == order.table_id:
+        raise HTTPException(status_code=409, detail=tr("Buyurtma shu stolning o'zida turibdi"))
+    check_table_not_booked(db, venueId, table.id)
+    if order.waiter_id and not order.waiter_closed:
+        check_table_waiter_exclusivity(db, venueId, table.id, order.waiter_id)
+    if not payload.merge and db.scalar(select(o.id).where(o.venue_id == venueId, o.table_id == table.id, o.status.in_(ACTIVE)).limit(1)):
+        raise HTTPException(status_code=409, detail=tr("Stol {0} da ochiq hisob bor", table.number))
+
+    room = db.get(models.Room, table.room_id) if table.room_id else None
+    was, old_table = place_text(order), order.table_id
+    bill = db.scalars(select(o).where(o.venue_id == venueId, o.table_id == old_table, o.waiter_closed == order.waiter_closed, o.status.in_(ACTIVE), o.source != "online")
+                      .order_by(o.id).with_for_update().execution_options(populate_existing=True)).all()
+    for x in bill:
+        x.table_id, x.table_number, x.room_id, x.room_name = table.id, table.number, table.room_id, room.name if room else None
+    for waiter in {x.waiter_id for x in bill} - {None, current_user.id}:
+        send_push_notification(db, venueId, title=tr("Stol almashdi"), body=tr("{0} → {1}", was, place_text(order)), url="/waiter/orders", user_id=waiter)
+    db.flush()
+    result = active_order(db, order)
+    db.commit()  # xabar tarqatilguncha qulf ushlab turilmasin
+    await ws_broadcast(venueId, "orders", "order_moved", {"orderId": orderId, "tableId": table.id, "tableNumber": table.number})
+    await ws_broadcast(venueId, "tables", "table_freed", {"tableId": old_table, "orderId": orderId})
+    await ws_broadcast(venueId, "tables", "table_occupied", {"tableId": table.id, "orderId": orderId})
+    return result
+
+
+def take_parts(db: Session, venue_id: int, order_id: int, parts: list[schemas.BillPart]) -> list[models.Order]:
+    """Hisobdan tanlangan taomlarni to'lash uchun ajratadi. To'liq olingan buyurtma o'zi to'lanadi, qisman olingani uchun yangisi ochiladi."""
+    o, i = models.Order, models.OrderItem
+    wanted: dict[int, float] = {}
+    for part in parts:
+        wanted[part.itemId] = wanted.get(part.itemId, 0) + part.quantity
+    changed = HTTPException(status_code=409, detail=tr("Hisob o'zgargan. Uni qayta ochib, taomlarni boshqatdan tanlang"))
+    main = db.scalar(select(o).where(o.id == order_id, o.venue_id == venue_id))
+    ids = db.scalars(select(i.order_id).where(i.id.in_(wanted)).distinct()).all()
+    orders = db.scalars(select(o).where(o.id.in_(ids), o.venue_id == venue_id, o.waiter_closed == True, o.status.in_(ACTIVE), o.source != "online")  # noqa: E712
+                        .order_by(o.id).with_for_update().execution_options(populate_existing=True)).all()
+    if not main or not orders or len(orders) != len(ids):
+        raise changed
+    if any(x.id != main.id and (not main.table_id or x.table_id != main.table_id) for x in orders):
+        raise HTTPException(status_code=422, detail=tr("Taomlar bitta hisobdan bo'lishi kerak"))
+    db.expire_all()  # qatorlar qulfdan keyin yangidan o'qilsin
+    lines = {line.id: line for x in orders for line in x.items}
+    # Tortilgan taom bo'linmaydi: kasr miqdor faqat butun qatorning o'zi bo'lishi mumkin
+    if any(item not in lines or qty > lines[item].quantity or (qty % 1 and qty != lines[item].quantity) for item, qty in wanted.items()):
+        raise changed
+
+    out = []
+    for order in orders:
+        if all(wanted.get(line.id) == line.quantity for line in order.items):
+            out.append(order)
+            continue
+        part = o(venue_id=venue_id, waiter_id=order.waiter_id, chef_id=order.chef_id, room_id=order.room_id, table_id=order.table_id, table_number=order.table_number,
+                 room_name=order.room_name, service_pct=order.service_pct, total_amount=0, waiter_closed=True, status=order.status, notes=order.notes, created_at=order.created_at)
+        db.add(part)
+        db.flush()
+        for line in list(order.items):
+            qty = wanted.get(line.id)
+            if not qty:
+                continue
+            if qty == line.quantity:
+                order.items.remove(line)
+                part.items.append(line)
+                continue
+            left, before = Decimal(str(line.quantity)) - Decimal(str(qty)), money(line.total)
+            line.quantity, line.total = float(left), money(Decimal(str(line.unit_price)) * left * (100 - Decimal(str(line.discount_pct))) / 100)
+            part.items.append(i(product_id=line.product_id, product_name=line.product_name, quantity=qty, unit_price=line.unit_price, discount_pct=line.discount_pct,
+                                total=before - line.total, batch_number=line.batch_number, item_status=line.item_status, sent_at=line.sent_at))
+        set_total(order, order.items)
+        set_total(part, part.items)
+        db.flush()
+        out.append(part)
+    return out
 
 
 @router.post(
@@ -847,117 +857,85 @@ async def pay_open_order(
             if current_user.role == "kassir":
                 require_setting_enabled(db, venueId, "kassirGiveDiscount")
 
-    # Agar tableId berilgan bo'lsa, shu stoldagi barcha yopiq buyurtmalarni birlashtirib to'lash
-    if payload.tableId:
+    check_customer(db, venueId, payload.customerId, payload.paymentType)
+
+    # Birlashtirib to'lash: stoldagi hamma topshirilgan buyurtmalar yoki hisobdan tanlangan taomlar
+    if payload.tableId or payload.parts:
+        if payload.items is not None:
+            raise HTTPException(status_code=422, detail=tr("Stolni birlashtirib to'lashda taomlar ro'yxati yuborilmaydi"))
+    if payload.parts:
+        all_orders = take_parts(db, venueId, orderId, payload.parts)
+    elif payload.tableId:
         all_orders = db.scalars(
             select(models.Order)
-            .options(joinedload(models.Order.items))
             .where(
                 models.Order.venue_id == venueId,
                 models.Order.table_id == payload.tableId,
                 models.Order.waiter_closed == True,
                 models.Order.status.in_(["open", "preparing", "ready"]),
             )
-            .order_by(models.Order.id)
-        ).unique().all()
+            .order_by(models.Order.id).with_for_update().execution_options(populate_existing=True)
+        ).all()
         if not all_orders:
-            raise HTTPException(status_code=404, detail="Bu stolda to'lanadigan buyurtmalar yo'q")
+            raise HTTPException(status_code=404, detail=tr("Bu stolda to'lanadigan buyurtmalar yo'q"))
+    if payload.tableId or payload.parts:
         if current_user.role == "waiter" and any(o.waiter_id != current_user.id for o in all_orders):
-            raise HTTPException(status_code=403, detail="Bu buyurtmalar sizga tegishli emas")
+            raise HTTPException(status_code=403, detail=tr("Bu buyurtmalar sizga tegishli emas"))
 
-        total_amount = sum(float(o.total_amount) for o in all_orders)
+        total_amount = sum((money(o.total_amount) for o in all_orders), Decimal(0))
+        left = split_payment(payload.paymentType, payload.paymentSplit, total_amount)
         for o in all_orders:
-            o.payment_type = payload.paymentType
-            o.payment_split = json.dumps(payload.paymentSplit) if payload.paymentSplit else None
+            # To'lov qismlari buyurtmalarga navbat bilan bo'linadi: har biri o'z summasicha yopiladi
+            need, own = money(o.total_amount), {}
+            for kind in ("cash", "card", "transfer", "debt"):
+                part = min(left.get(kind, Decimal(0)), need)
+                if part > 0:
+                    own[kind] = part
+                    left[kind] -= part
+                    need -= part
+            debt = own.get("debt")
+            o.payment_type = "debt" if debt else max(own, key=own.__getitem__, default=payload.paymentType)
+            o.payment_split = split_json(own)
+            taken_by(o, current_user)
             o.notes = payload.notes or o.notes
             o.customer_id = payload.customerId
-            o.status = "debt" if payload.paymentType == "debt" else "completed"
+            o.status = "debt" if debt else "completed"
+            if debt:
+                add_debt(db, o, payload.customerId, debt)
         db.flush()
-
-        if payload.paymentType == "debt":
-            if not payload.customerId:
-                raise HTTPException(status_code=422, detail="customerId is required for debt payments")
-            debt_amount = total_amount
-            if payload.paymentSplit:
-                try:
-                    debt_amount = float(payload.paymentSplit.get("debt") or 0)
-                except Exception:
-                    debt_amount = total_amount
-            if debt_amount <= 0:
-                debt_amount = total_amount
-            for o in all_orders:
-                debt = db.scalar(select(models.Debt).where(models.Debt.order_id == o.id))
-                if debt is None:
-                    db.add(
-                        models.Debt(
-                            venue_id=venueId,
-                            customer_id=payload.customerId,
-                            order_id=o.id,
-                            amount=debt_amount / len(all_orders),
-                            paid_amount=0,
-                            status="unpaid",
-                            paid_at=None,
-                        )
-                    )
-
+        # Ombor qatorlari birdan, id tartibida qulflanadi
+        stock.lock_items(db, stock.usage_of(db, venueId, [i for o in all_orders for i in o.items]))
         for o in all_orders:
             if o.source != "online":
-                deduct_inventory_on_sale(db, venueId, list(o.items))
+                stock.deduct_on_sale(db, venueId, o.id, list(o.items))
 
         try:
-            location_parts = []
-            if all_orders[0].room_name:
-                location_parts.append(all_orders[0].room_name)
-            if all_orders[0].table_number:
-                location_parts.append(f"Stol #{all_orders[0].table_number}")
-            location = " · ".join(location_parts)
-            first_order = all_orders[0]
-            order_ids = ", ".join(str(o.id) for o in all_orders)
-            items_str = order_items_text(first_order.items) if first_order.items else ""
-            tg_body = f"Buyurtma #{order_ids}"
-            if location:
-                tg_body += f"\nJoy: {location}"
-            if items_str:
-                tg_body += f"\n\n{items_str}"
-            tg_body += f"\n\nJami: {total_amount:,.0f} so'm"
-            send_push_notification(
-                db, venueId,
-                title=f"💰 Yangi sotuv (birlashtirilgan)",
-                body=f"Summa: {total_amount:,.0f} so'm · {len(all_orders)} ta buyurtma",
-                url="/admin/report",
-            )
-            send_telegram_notification(
-                db, venueId,
-                title="Yangi sotuv (birlashtirilgan)",
-                body=tg_body,
-            )
+            _tell_sale(db, venueId, all_orders[0], [i for o in all_orders for i in o.items], total_amount, [o.id for o in all_orders])
         except Exception:
             pass
 
         return schemas.PayOpenOrderResult(
             id=all_orders[0].id,
             status=all_orders[0].status,
-            totalAmount=total_amount,
+            totalAmount=float(total_amount),
             orderCount=len(all_orders),
         )
 
     # Bitta buyurtmani to'lash (avvalgi holat)
-    order = db.scalar(
-        select(models.Order).options(joinedload(models.Order.items)).where(models.Order.id == orderId, models.Order.venue_id == venueId)
-    )
+    order = lock_order(db, venueId, orderId)
     if not order or order.status not in ("open", "preparing", "ready"):
-        raise HTTPException(status_code=404, detail="Open order not found")
+        raise HTTPException(status_code=404, detail=tr("Ochiq buyurtma topilmadi"))
     # Afitsiant buyurtmani yopmagan bo'lsa, kassir va admin to'lay olmaydi
     if order.waiter_id and not order.waiter_closed and current_user.role != "owner":
         if current_user.id != order.waiter_id:
-            raise HTTPException(status_code=403, detail="Buyurtma hali afitsiant tomonidan yopilmagan")
+            raise HTTPException(status_code=403, detail=tr("Buyurtma hali afitsiant tomonidan yopilmagan"))
     if current_user.role == "waiter" and order.waiter_id and order.waiter_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Bu buyurtma sizga tegishli emas")
+        raise HTTPException(status_code=403, detail=tr("Bu buyurtma sizga tegishli emas"))
 
     # optionally replace items before paying
     if payload.items is not None:
-        total_amount, model_items = recalc_open_order_total(db, venueId, payload.items)
-        order.total_amount = total_amount
+        _, model_items = recalc_open_order_total(db, venueId, payload.items)
+        set_total(order, model_items)
         for old in list(order.items):
             db.delete(old)
         order.items.clear()
@@ -965,69 +943,24 @@ async def pay_open_order(
         for mi in model_items:
             order.items.append(mi)
 
+    parts = split_payment(payload.paymentType, payload.paymentSplit, money(order.total_amount))
     order.payment_type = payload.paymentType
-    order.payment_split = json.dumps(payload.paymentSplit) if payload.paymentSplit else None
+    order.payment_split = split_json(parts)
+    taken_by(order, current_user)
     order.notes = payload.notes or order.notes
     order.customer_id = payload.customerId
     order.status = "debt" if payload.paymentType == "debt" else "completed"
-    db.flush()
-    db.refresh(order)
-
     if payload.paymentType == "debt":
-        if not payload.customerId:
-            raise HTTPException(status_code=422, detail="customerId is required for debt payments")
-        debt_amount = float(order.total_amount)
-        if payload.paymentSplit:
-            try:
-                debt_amount = float(payload.paymentSplit.get("debt") or 0)
-            except Exception:
-                debt_amount = float(order.total_amount)
-        if debt_amount <= 0:
-            debt_amount = float(order.total_amount)
-        debt = db.scalar(select(models.Debt).where(models.Debt.order_id == order.id))
-        if debt is None:
-            db.add(
-                models.Debt(
-                    venue_id=venueId,
-                    customer_id=payload.customerId,
-                    order_id=order.id,
-                    amount=debt_amount,
-                    paid_amount=0,
-                    status="unpaid",
-                    paid_at=None,
-                )
-            )
+        add_debt(db, order, payload.customerId, parts["debt"])
+    db.flush()
 
     # Ombor mahsulotlarini kamaytirish (onlayn buyurtmalar uchun qabul qilishda kamaytirilgan)
     if order.source != "online":
-        deduct_inventory_on_sale(db, venueId, list(order.items))
+        stock.deduct_on_sale(db, venueId, order.id, list(order.items))
 
     # Push notification — to'lov bajarildi
     try:
-        location_parts = []
-        if order.room_name:
-            location_parts.append(order.room_name)
-        if order.table_number:
-            location_parts.append(f"Stol #{order.table_number}")
-        location = " · ".join(location_parts)
-        items_str = order_items_text(order.items) if hasattr(order, 'items') and order.items else ""
-        tg_body = f"Buyurtma #{order.id}"
-        if location:
-            tg_body += f"\nJoy: {location}"
-        if items_str:
-            tg_body += f"\n\n{items_str}"
-        tg_body += f"\n\nJami: {float(order.total_amount):,.0f} so'm"
-        send_push_notification(
-            db, venueId,
-            title=f"💰 Yangi sotuv #{order.id}",
-            body=f"Summa: {float(order.total_amount):,.0f} so'm · {order.payment_type}",
-            url="/admin/report",
-        )
-        send_telegram_notification(
-            db, venueId,
-            title="Yangi sotuv",
-            body=tg_body,
-        )
+        _tell_sale(db, venueId, order, order.items, order.total_amount)
     except Exception:
         pass
 
@@ -1050,23 +983,30 @@ async def pay_open_order(
     response_model=list[schemas.Order],
     tags=["orders"],
     summary="Yopilgan buyurtmalar tarixi",
-    description="Korxonadagi yopilgan buyurtmalar ro'yxati. Sana bo'yicha filtrlash: start_date, end_date (ISO format). Oxirgi 50 ta buyurtma qaytariladi.",
+    description="Korxonadagi yopilgan buyurtmalar ro'yxati. dateFrom, dateTo (YYYY-MM-DD) va status bo'yicha filtrlanadi, eng yangisi birinchi.",
 )
 async def list_orders(
     venueId: int,
+    dateFrom: date | None = None,
+    dateTo: date | None = None,
+    state: str | None = Query(None, alias="status", max_length=20),
+    page: Page = Depends(),
     db: Session = Depends(get_db),
     current_user: schemas.User = Depends(auth.get_current_user),
 ) -> list[schemas.Order]:
     require_venue_access(current_user, venueId)
-    orders = db.scalars(
-        select(models.Order).where(models.Order.venue_id == venueId).order_by(models.Order.id.desc())
-    ).all()
+    q = select(models.Order).where(models.Order.venue_id == venueId).order_by(models.Order.id.desc())
+    if dateFrom:
+        q = q.where(models.Order.created_at >= local_day_range(dateFrom)[0])
+    if dateTo:
+        q = q.where(models.Order.created_at < local_day_range(dateTo)[1])
+    if state:
+        q = q.where(models.Order.status == state)
+    orders = page.rows(db, q)
+    names = customer_names(db, orders)
     result: list[schemas.Order] = []
     for o in orders:
-        customer_name = None
-        if o.customer_id:
-            c = db.get(models.Customer, o.customer_id)
-            customer_name = c.name if c else None
+        customer_name = names.get(o.customer_id)
         payment_split = None
         if o.payment_split:
             try:
@@ -1079,12 +1019,15 @@ async def list_orders(
                 venueId=o.venue_id,
                 customerId=o.customer_id,
                 customerName=customer_name,
+                cashierId=o.cashier_id,
+                cashierName=o.cashier_name,
                 totalAmount=float(o.total_amount),
+                serviceAmount=float(o.service_amount),
                 paymentType=o.payment_type,  # type: ignore[arg-type]
                 paymentSplit=payment_split,
                 status=o.status,  # type: ignore[arg-type]
                 source=o.source,
-                notes=o.notes,
+                notes=trn(o.notes),
                 createdAt=o.created_at,
             )
         )
@@ -1115,31 +1058,8 @@ async def create_order(
             require_setting_enabled(db, venueId, "kassirGiveDiscount")
     if payload.tableId:
         check_table_not_booked(db, venueId, payload.tableId)
-    items_out: list[schemas.OrderItem] = []
-    total_amount = 0.0
-
-    for item_in in payload.items:
-        p = db.get(models.Product, item_in.productId)
-        if not p or p.venue_id != venueId:
-            raise HTTPException(status_code=404, detail=f"Product {item_in.productId} not found")
-        unit_price = float(p.price)
-        discount_pct = float(item_in.discountPct or 0)
-        line_total = unit_price * item_in.quantity * (1.0 - discount_pct / 100.0)
-        total_amount += line_total
-        items_out.append(
-            schemas.OrderItem(
-                productId=p.id,
-                productName=p.name,
-                quantity=item_in.quantity,
-                unitPrice=unit_price,
-                discountPct=discount_pct,
-                total=float(line_total),
-            )
-        )
-
-    payment_split_str = None
-    if payload.paymentSplit is not None:
-        payment_split_str = json.dumps(payload.paymentSplit.model_dump())
+    check_customer(db, venueId, payload.customerId, payload.paymentType)
+    _, lines = recalc_open_order_total(db, venueId, payload.items)
 
     order = models.Order(
         venue_id=venueId,
@@ -1149,87 +1069,30 @@ async def create_order(
         table_id=payload.tableId,
         table_number=payload.tableNumber,
         room_name=payload.roomName,
-        total_amount=total_amount,
+        total_amount=0,
+        service_pct=service_pct(db, venueId, payload.tableId),
         payment_type=payload.paymentType,
-        payment_split=payment_split_str,
+        cashier_id=current_user.id,
+        cashier_name=current_user.name or current_user.phone,
         status="debt" if payload.paymentType == "debt" else "completed",
         notes=payload.notes,
     )
+    set_total(order, lines)
+    parts = split_payment(payload.paymentType, payload.paymentSplit, money(order.total_amount))
+    order.payment_split = split_json(parts)
     db.add(order)
     db.flush()
 
-    for item_in, item_out in zip(payload.items, items_out, strict=True):
-        db.add(
-            models.OrderItem(
-                order_id=order.id,
-                product_id=item_in.productId,
-                product_name=item_out.productName,
-                quantity=item_in.quantity,
-                unit_price=item_out.unitPrice,
-                discount_pct=float(item_out.discountPct or 0),
-                total=float(item_out.total),
-            )
-        )
-
-    # create debt row if needed
+    order.items.extend(lines)
     if payload.paymentType == "debt":
-        if not payload.customerId:
-            raise HTTPException(status_code=422, detail="customerId is required for debt payments")
-        debt_amount = total_amount
-        if payload.paymentSplit is not None:
-            try:
-                debt_amount = float(payload.paymentSplit.debt or 0)
-            except Exception:
-                debt_amount = total_amount
-        if debt_amount <= 0:
-            debt_amount = total_amount
-        db.add(
-            models.Debt(
-                venue_id=venueId,
-                customer_id=payload.customerId,
-                order_id=order.id,
-                amount=debt_amount,
-                paid_amount=0,
-                status="unpaid",
-                paid_at=None,
-            )
-        )
-
+        add_debt(db, order, payload.customerId, parts["debt"])
     db.flush()
     db.refresh(order)
-
-    # Ombor mahsulotlarini kamaytirish
-    order_items_for_deduction = db.scalars(
-        select(models.OrderItem).where(models.OrderItem.order_id == order.id)
-    ).all()
-    deduct_inventory_on_sale(db, venueId, order_items_for_deduction)
+    stock.deduct_on_sale(db, venueId, order.id, lines)
 
     # Push notification — yangi sotuv
     try:
-        location_parts = []
-        if order.room_name:
-            location_parts.append(order.room_name)
-        if order.table_number:
-            location_parts.append(f"Stol #{order.table_number}")
-        location = " · ".join(location_parts)
-        items_str = order_items_text(order_items_for_deduction) if order_items_for_deduction else ""
-        tg_body = f"Buyurtma #{order.id}"
-        if location:
-            tg_body += f"\nJoy: {location}"
-        if items_str:
-            tg_body += f"\n\n{items_str}"
-        tg_body += f"\n\nJami: {float(order.total_amount):,.0f} so'm"
-        send_push_notification(
-            db, venueId,
-            title=f"💰 Yangi sotuv #{order.id}",
-            body=f"Summa: {float(order.total_amount):,.0f} so'm · {order.payment_type}",
-            url="/admin/report",
-        )
-        send_telegram_notification(
-            db, venueId,
-            title="Yangi sotuv",
-            body=tg_body,
-        )
+        _tell_sale(db, venueId, order, lines, order.total_amount)
     except Exception:
         pass
 
@@ -1243,13 +1106,17 @@ async def create_order(
         venueId=order.venue_id,
         customerId=order.customer_id,
         customerName=customer_name,
+        cashierId=order.cashier_id,
+        cashierName=order.cashier_name,
         totalAmount=float(order.total_amount),
+        serviceAmount=float(order.service_amount),
         paymentType=order.payment_type,  # type: ignore[arg-type]
         paymentSplit=payload.paymentSplit,
         status=order.status,  # type: ignore[arg-type]
         source=order.source,
-        notes=order.notes,
-        items=items_out,
+        notes=trn(order.notes),
+        items=[schemas.OrderItem(productId=i.product_id, productName=i.product_name, quantity=i.quantity, unitPrice=float(i.unit_price),
+                                 discountPct=float(i.discount_pct), total=float(i.total)) for i in lines],
         createdAt=order.created_at,
     )
 
@@ -1274,7 +1141,7 @@ async def get_order(
         .where(models.Order.id == id, models.Order.venue_id == venueId)
     )
     if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
+        raise HTTPException(status_code=404, detail=tr("Buyurtma topilmadi"))
     customer_name = None
     if order.customer_id:
         c = db.get(models.Customer, order.customer_id)
@@ -1301,12 +1168,15 @@ async def get_order(
         venueId=order.venue_id,
         customerId=order.customer_id,
         customerName=customer_name,
+        cashierId=order.cashier_id,
+        cashierName=order.cashier_name,
         totalAmount=float(order.total_amount),
+        serviceAmount=float(order.service_amount),
         paymentType=order.payment_type,  # type: ignore[arg-type]
         paymentSplit=payment_split,
         status=order.status,  # type: ignore[arg-type]
         source=order.source,
-        notes=order.notes,
+        notes=trn(order.notes),
         items=items,
         createdAt=order.created_at,
     )
@@ -1329,7 +1199,7 @@ def check_table_not_booked(db: Session, venue_id: int, table_id: int) -> None:
     if booking:
         raise HTTPException(
             status_code=409,
-            detail=f"Bu stol #{booking.id} ga bron qilingan ({booking.customer_name})",
+            detail=tr("Bu stol #{0} ga bron qilingan ({1})", booking.id, booking.customer_name),
         )
     # Also check room-level bookings for this table's room
     table = db.get(models.Table, table_id)
@@ -1349,7 +1219,7 @@ def check_table_not_booked(db: Session, venue_id: int, table_id: int) -> None:
         if room_booking:
             raise HTTPException(
                 status_code=409,
-                detail=f"Bu xona (#{table.room_id}) ga bron qilingan ({room_booking.customer_name})",
+                detail=tr("Bu xona (#{0}) ga bron qilingan ({1})", table.room_id, room_booking.customer_name),
             )
 
 
@@ -1367,105 +1237,72 @@ def check_table_waiter_exclusivity(db: Session, venue_id: int, table_id: int, cu
     existing = db.scalar(q.limit(1))
     if existing and existing.waiter_id != current_waiter_id:
         other = db.get(models.User, existing.waiter_id)
-        other_name = (other.name or other.username) if other else "boshqa afitsiant"
+        other_name = (other.name or other.phone) if other else tr("boshqa afitsiant")
         raise HTTPException(
             status_code=409,
-            detail=f"Bu stolga {other_name} xizmat ko'rsatmoqda",
+            detail=tr("Bu stolga {0} xizmat ko'rsatmoqda", other_name),
         )
 
 
-def recalc_open_order_total(db: Session, venue_id: int, items: list[schemas.CreateOpenOrderItemInput]) -> tuple[float, list[models.OrderItem]]:
-    model_items: list[models.OrderItem] = []
-    total_amount = 0.0
+def recalc_open_order_total(db: Session, venue_id: int, items: list) -> tuple[Decimal, list[models.OrderItem]]:
+    """Qatorlar bazadagi narxda. Buyurtma summasi doim qatorlar yig'indisiga teng."""
+    lines: list[models.OrderItem] = []
     for it in items:
         p = db.get(models.Product, it.productId)
         if not p or p.venue_id != venue_id:
-            raise HTTPException(status_code=404, detail=f"Product {it.productId} not found")
-        unit_price = float(p.price)
-        discount_pct = float(it.discountPct or 0)
-        line_total = unit_price * it.quantity * (1.0 - discount_pct / 100.0)
-        total_amount += line_total
-        model_items.append(
-            models.OrderItem(
-                order_id=0,  # placeholder
-                product_id=p.id,
-                product_name=p.name,
-                quantity=it.quantity,
-                unit_price=unit_price,
-                discount_pct=discount_pct,
-                total=line_total,
-            )
-        )
-    return total_amount, model_items
+            raise HTTPException(status_code=404, detail=tr("Taom topilmadi: u menyudan o'chirilgan bo'lishi mumkin"))
+        quantity = batches.exact(it.quantity)
+        if quantity <= 0 or (not p.is_scale and quantity % 1):
+            raise HTTPException(status_code=422, detail=tr("\"{0}\" tarozida sotilmaydi: soni butun bo'lsin", p.name))
+        price, pct = money(p.price), money(it.discountPct or 0)
+        lines.append(models.OrderItem(
+            product_id=p.id, product_name=p.name, quantity=float(quantity), unit_price=price, discount_pct=pct,
+            total=money(price * quantity * (100 - pct) / 100), item_status="draft",
+        ))
+    return order_total(lines), lines
 
 
-def deduct_inventory_on_sale(db: Session, venue_id: int, order_items: list, reverse: bool = False) -> None:
-    """Buyurtma yaratilganda/to'langanda ombordan mahsulotlarni avtomatik kamaytirish.
-    - direct tipidagi ombor mahsuloti: to'g'ridan-to'g'ri quantity kamaytiladi
-    - ingredient tipidagi: product_recipes orqali har bir ingredient kamaytiladi
-    """
-    now = datetime.now(timezone.utc)
-    for oi in order_items:
-        product_id = oi.product_id if hasattr(oi, "product_id") else oi.get("product_id")
-        qty_sold = oi.quantity if hasattr(oi, "quantity") else oi.get("quantity", 0)
-        if reverse:
-            qty_sold = -qty_sold  # storno: omborga qaytarish
-
-        product = db.get(models.Product, product_id)
-        if not product:
-            continue
-
-        # 1) "direct" ombor mahsulotini tekshirish (product bilan bir xil nomli direct item)
-        direct_item = db.scalar(
-            select(models.InventoryItem).where(
-                models.InventoryItem.venue_id == venue_id,
-                models.InventoryItem.item_type == "direct",
-                models.InventoryItem.name == product.name,
-            )
-        )
-        if direct_item:
-            old_qty = float(direct_item.quantity)
-            new_qty = max(0, old_qty - qty_sold)
-            direct_item.quantity = new_qty
-            db.add(models.InventoryTransaction(
-                venue_id=venue_id,
-                item_id=direct_item.id,
-                type="out",
-                quantity=qty_sold,
-                note=f"'{product.name}' sotildi ({qty_sold:g} dona). Qoldiq: {new_qty:.0f} {direct_item.unit}",
-                created_at=now,
-            ))
-            continue
-
-        # 2) Ingredient (retsept bo'yicha)
-        recipes = db.scalars(
-            select(models.ProductRecipe).where(models.ProductRecipe.product_id == product_id)
-        ).all()
-        for recipe in recipes:
-            inv_item = db.get(models.InventoryItem, recipe.inventory_item_id)
-            if inv_item:
-                deduct = float(recipe.quantity) * qty_sold
-                old_qty = float(inv_item.quantity)
-                new_qty = max(0, old_qty - deduct)
-                inv_item.quantity = new_qty
-                db.add(models.InventoryTransaction(
-                    venue_id=venue_id,
-                    item_id=inv_item.id,
-                    type="out",
-                    quantity=deduct,
-                    note=f"'{product.name}' ({qty_sold:g} dona) uchun sarflandi. Qoldiq: {new_qty:.3f} {inv_item.unit}",
-                    created_at=now,
-                ))
+PAYMENTS = {"cash": "Naqd", "card": "Karta", "transfer": "O'tkazma", "debt": "Qarz", "mixed": "Aralash"}  # i18n
 
 
-def order_items_text(items: list) -> str:
-    """Max 5 ta mahsulot nomini qaytaradi."""
-    lines = []
-    for i, item in enumerate(items):
-        if i >= 5:
-            lines.append(f"  …va yana {len(items)-5} ta")
-            break
-        lines.append(f"  {i+1}. {item.product_name} × {item.quantity:g}")
-    return "\n".join(lines)
+def _tell_sale(db: Session, venue_id: int, order: models.Order, items: list, total, ids: list[int] | None = None) -> None:
+    """To'langan savdo haqida adminga push va Telegram xabar. Bir necha buyurtma birga to'langan bo'lsa, `ids` beriladi."""
+    ids = ids or [order.id]
+    payment = tr(PAYMENTS.get(order.payment_type, "Aralash"))
+    send_push_notification(
+        db, venue_id, url="/admin/report", title=tr("💰 Yangi sotuv (birlashtirilgan)") if len(ids) > 1 else tr("💰 Yangi sotuv #{0}", ids[0]),
+        body=tr("Summa: {0} so'm · {1} ta buyurtma", money_text(total), len(ids)) if len(ids) > 1 else tr("Summa: {0} so'm · {1}", money_text(total), payment),
+    )
+    head = tr("Buyurtma #{0}", ", ".join(map(str, ids)))
+    if order.room_name or order.table_number:
+        head = tr("{0}\nJoy: {1}", head, place_text(order))
+    text = "\n".join(f"  {n}. {i.product_name} × {i.quantity:g}" for n, i in enumerate(items[:5], 1))
+    if len(items) > 5:
+        text = tr("{0}\n  …va yana {1} ta", text, len(items) - 5)
+    send_telegram_notification(db, venue_id, title=tr("Yangi sotuv (birlashtirilgan)") if len(ids) > 1 else tr("Yangi sotuv"),
+                               body=tr("{0}\n\n{1}\n\nJami: {2} so'm", head, text, money_text(total)))
 
 
+@router.get("/api/venues/{venueId}/my-work", response_model=schemas.CafeWork, tags=["orders"], summary="Kafe hodimining o'z ishi",
+            description="Ofitsiant: to'langan zal buyurtmalari va summasi. Oshpaz: pishirgan taomlari. Dastavkachi: topshirgan buyurtmalari va olgan puli. "
+                        "Sanalar mahalliy vaqtda, ikkalasi ham kiradi.")
+async def my_cafe_work(venueId: int, start: date, end: date, db: Session = Depends(get_db),
+                       current_user: schemas.User = Depends(auth.get_current_user)) -> schemas.CafeWork:
+    require_venue_access(current_user, venueId)
+    o, i, me, (begin, finish) = models.Order, models.OrderItem, current_user.id, local_day_range(start, end)
+    chef = current_user.role == "oshpaz"
+    mine = [o.venue_id == venueId, o.created_at >= begin, o.created_at < finish]
+    if chef:
+        mine += [o.source == "pos", o.chef_id == me, o.status != "cancelled"]
+    elif current_user.role == "dastavkachi":
+        mine += [o.source == "online", o.cashier_id == me, o.status.in_(SOLD)]
+    else:
+        mine += [o.source == "pos", o.waiter_id == me, o.status.in_(SOLD)]
+    cooked = [i.item_status.in_(("ready", "served"))] if chef else []
+    dishes = db.execute(select(i.product_id, func.max(i.product_name), func.sum(i.quantity), func.sum(i.total)).join(o, o.id == i.order_id)
+                        .where(*mine, *cooked).group_by(i.product_id).order_by(func.sum(i.quantity).desc())).all()
+    count = db.scalar(select(func.count(func.distinct(o.id))).join(i, o.id == i.order_id).where(*mine, *cooked)) or 0
+    service = 0 if chef else db.scalar(select(func.sum(o.service_amount)).where(*mine)) or 0
+    paid = {} if chef else dict(db.execute(select(o.payment_type, func.sum(o.total_amount)).where(*mine).group_by(o.payment_type)).tuples().all())
+    return schemas.CafeWork(orders=count, total=exact(sum(paid.values(), Decimal(0))), service=exact(service), byPayment={k: exact(v) for k, v in paid.items()}, dishes=[
+        schemas.TopProduct(productId=p, productName=name, totalSold=float(qty), revenue=0 if chef else float(money_sum)) for p, name, qty, money_sum in dishes])

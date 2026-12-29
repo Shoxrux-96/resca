@@ -1,13 +1,14 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text } from "react-native";
 
 export const colors = {
-  primary: "#C2410C", // saytdagi asosiy rang
+  primary: "#FF0000", // logo rangi: tugma, yoqish belgisi, faol sahifa
+  primaryText: "#CC0000", // oq fondagi mayda yozuv uchun to'qroq
   bg: "#F4F5F7",
   card: "#FFFFFF",
   text: "#111827",
   muted: "#6B7280",
   border: "#D1D5DB",
-  danger: "#B91C1C",
+  danger: "#991B1B",
 };
 
 export function Button({ title, onPress, loading, secondary }: {
@@ -25,7 +26,7 @@ export function Button({ title, onPress, loading, secondary }: {
     >
       {loading
         ? <ActivityIndicator color={secondary ? colors.primary : "#fff"} />
-        : <Text style={[styles.text, secondary && { color: colors.primary }]}>{title}</Text>}
+        : <Text style={[styles.text, secondary && { color: colors.primaryText }]}>{title}</Text>}
     </Pressable>
   );
 }

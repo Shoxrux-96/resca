@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { VenueInputType } from './venueInputType';
+import type { VenueInputVertical } from './venueInputVertical';
 
 export interface VenueInput {
   name: string;
@@ -17,4 +18,11 @@ export interface VenueInput {
   instagram?: string;
   telegram?: string;
   facebook?: string;
+  vertical?: VenueInputVertical;
+  /** @nullable */
+  telegramBotToken?: string | null;
+  /** @nullable */
+  latitude?: number | null;
+  /** @nullable */
+  longitude?: number | null;
 }

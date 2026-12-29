@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery } from "@tanstack/react-query";
 import { TrendingUp, TrendingDown, Award, AlertCircle, Trophy, Crown, Frown, Star } from "lucide-react";
+import { tr } from "@/lib/i18n";
 
 type ProductStat = {
   productId: number;
@@ -37,7 +38,7 @@ export default function ProductAnalytics() {
       const r = await fetch(`/api/venues/${venueId}/analytics/products?period=${period}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (!r.ok) throw new Error("Failed");
+      if (!r.ok) throw new Error(tr("Failed"));
       return r.json();
     },
   });
@@ -47,13 +48,13 @@ export default function ProductAnalytics() {
       {/* Header */}
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
-          <h2 className="text-base sm:text-lg font-semibold text-foreground">Mahsulot analitikasi</h2>
-          <p className="text-xs text-muted-foreground mt-0.5">Top va bottom 5 ta — har bir kategoriya bo'yicha</p>
+          <h2 className="text-base sm:text-lg font-semibold text-foreground">{tr("Mahsulot analitikasi")}</h2>
+          <p className="text-xs text-muted-foreground mt-0.5">{tr("Top va bottom 5 ta — har bir kategoriya bo'yicha")}</p>
         </div>
         <div className="flex gap-1.5">
-          {([["day", "Bugun"], ["month", "Oylik"], ["year", "Yillik"], ["all", "Barchasi"]] as [Period, string][]).map(([p, l]) => (
+          {([["day", tr("Bugun")], ["month", tr("Oylik")], ["year", tr("Yillik")], ["all", tr("Barchasi")]] as [Period, string][]).map(([p, l]) => (
             <button key={p} onClick={() => setPeriod(p)}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${period === p ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground bg-muted"}`}>
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${period === p ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground bg-muted"}`}>
               {l}
             </button>
           ))}
@@ -61,9 +62,9 @@ export default function ProductAnalytics() {
       </div>
 
       {isLoading ? (
-        <p className="text-muted-foreground text-center py-8">Yuklanmoqda...</p>
+        <p className="text-muted-foreground text-center py-8">{tr("Yuklanmoqda...")}</p>
       ) : !data ? (
-        <p className="text-muted-foreground text-center py-8">Ma'lumot topilmadi</p>
+        <p className="text-muted-foreground text-center py-8">{tr("Ma'lumot topilmadi")}</p>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* 1. Eng ko'p foyda */}
@@ -71,13 +72,13 @@ export default function ProductAnalytics() {
             icon={Crown}
             iconColor="text-amber-500"
             bgColor="bg-amber-500/10"
-            title="Eng ko'p foyda"
-            subtitle="Top 5 foyda keltirgan"
+            title={tr("Eng ko'p foyda")}
+            subtitle={tr("Top 5 foyda keltirgan")}
             items={data.topProfit}
             primaryField="profit"
-            primaryLabel="foyda"
+            primaryLabel={tr("foyda")}
             valueColor="text-green-500"
-            emptyText="Sotuvlar yo'q"
+            emptyText={tr("Sotuvlar yo'q")}
           />
 
           {/* 2. Eng kam foyda / zarar */}
@@ -85,14 +86,14 @@ export default function ProductAnalytics() {
             icon={Frown}
             iconColor="text-red-500"
             bgColor="bg-red-500/10"
-            title="Eng kam foyda / zarar"
-            subtitle="Bottom 5 foyda yoki zarar"
+            title={tr("Eng kam foyda / zarar")}
+            subtitle={tr("Bottom 5 foyda yoki zarar")}
             items={data.bottomProfit}
             primaryField="profit"
-            primaryLabel="foyda"
+            primaryLabel={tr("foyda")}
             valueColor="text-red-500"
             valueColorPositive="text-amber-500"
-            emptyText="Sotuvlar yo'q"
+            emptyText={tr("Sotuvlar yo'q")}
           />
 
           {/* 3. Eng ko'p sotilgan */}
@@ -100,13 +101,13 @@ export default function ProductAnalytics() {
             icon={Trophy}
             iconColor="text-blue-500"
             bgColor="bg-blue-500/10"
-            title="Eng ko'p sotilgan"
-            subtitle="Top 5 mashhur"
+            title={tr("Eng ko'p sotilgan")}
+            subtitle={tr("Top 5 mashhur")}
             items={data.topSold}
             primaryField="quantitySold"
-            primaryLabel="ta sotildi"
+            primaryLabel={tr("ta sotildi")}
             valueColor="text-blue-500"
-            emptyText="Sotuvlar yo'q"
+            emptyText={tr("Sotuvlar yo'q")}
             showQty
           />
 
@@ -115,13 +116,13 @@ export default function ProductAnalytics() {
             icon={AlertCircle}
             iconColor="text-orange-500"
             bgColor="bg-orange-500/10"
-            title="Eng kam sotilgan"
-            subtitle="Bottom 5 — diqqat talab"
+            title={tr("Eng kam sotilgan")}
+            subtitle={tr("Bottom 5 — diqqat talab")}
             items={data.bottomSold}
             primaryField="quantitySold"
-            primaryLabel="ta sotildi"
+            primaryLabel={tr("ta sotildi")}
             valueColor="text-orange-500"
-            emptyText="Sotuvlar yo'q"
+            emptyText={tr("Sotuvlar yo'q")}
             showQty
           />
         </div>
@@ -178,8 +179,8 @@ function AnalyticsCard({
                   <p className="text-sm font-medium text-foreground truncate">{it.productName}</p>
                   <p className="text-[10px] text-muted-foreground">
                     {showQty
-                      ? `Daromad: ${fmt(it.revenue)} so'm · Foyda: ${fmt(it.profit)} so'm`
-                      : `${it.quantitySold} ta · Daromad: ${fmt(it.revenue)} so'm`}
+                      ? tr("Daromad: {0} so'm · Foyda: {1} so'm", fmt(it.revenue), fmt(it.profit))
+                      : tr("{0} ta · Daromad: {1} so'm", it.quantitySold, fmt(it.revenue))}
                   </p>
                 </div>
                 {/* Value */}

@@ -1,5 +1,6 @@
 // Yangi mahsulot formasi: tekshirish va serverga yuboriladigan ma'lumot (React'siz, alohida sinaladi)
 import { gtinFromScan } from "./scan-code.ts";
+import { tr, trv } from "./i18n.ts";
 
 // Saytdagi ro'yxat bilan bir xil
 export const CATEGORIES = [
@@ -71,13 +72,13 @@ export function buildProduct(f: ProductForm) {
   const price = num(f.price), costPrice = num(f.costPrice), stock = f.stock.trim() ? num(f.stock) : 0;
   const packSize = f.packUnit ? num(f.packSize) : 1;
   const packPrice = f.packUnit && f.packPrice.trim() ? num(f.packPrice) : null;
-  if (!f.name.trim()) return { error: "Mahsulot nomini yozing" };
-  if (!f.category) return { error: "Kategoriyani tanlang" };
-  if (costPrice === null) return { error: "Tan narxni raqam bilan yozing" };
-  if (!price) return { error: "Sotuv narxini raqam bilan yozing" };
-  if (stock === null) return { error: "Miqdorini raqam bilan yozing" };
-  if (!packSize) return { error: `1 ${f.packUnit} nechta ${f.unit} ekanini yozing` };
-  if (f.packUnit && f.packPrice.trim() && packPrice === null) return { error: "Qadoq narxini raqam bilan yozing" };
+  if (!f.name.trim()) return { error: tr("Mahsulot nomini yozing") };
+  if (!f.category) return { error: tr("Kategoriyani tanlang") };
+  if (costPrice === null) return { error: tr("Tan narxni raqam bilan yozing") };
+  if (!price) return { error: tr("Sotuv narxini raqam bilan yozing") };
+  if (stock === null) return { error: tr("Miqdorini raqam bilan yozing") };
+  if (!packSize) return { error: tr("1 {0} nechta {1} ekanini yozing", trv(f.packUnit), trv(f.unit)) };
+  if (f.packUnit && f.packPrice.trim() && packPrice === null) return { error: tr("Qadoq narxini raqam bilan yozing") };
   return {
     product: {
       name: f.name.trim(), category: f.category, costPrice, price,

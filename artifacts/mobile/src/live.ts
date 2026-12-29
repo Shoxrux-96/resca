@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 
 export function useLive(server: string, token: string, onChange: () => void) {
   const callback = useRef(onChange);
-  callback.current = onChange;
+  useEffect(() => { callback.current = onChange; });
 
   useEffect(() => {
     let socket: WebSocket;

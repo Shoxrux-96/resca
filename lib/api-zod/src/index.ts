@@ -10,6 +10,9 @@ export type {
   UserInputRole,
   UserRole,
   VenueInputType,
+  VenueInputVertical,
   VenueType,
-  VenueUpdateType
+  VenueUpdateType,
+  VenueUpdateVertical,
+  VenueVertical
 } from "./generated/types";

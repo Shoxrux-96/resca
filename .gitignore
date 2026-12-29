@@ -65,3 +65,6 @@ Thumbs.db
 
 # VAPID push notification keys
 backend/vapid_private.pem
+
+# Firebase xizmat kaliti (mobil xabarlar)
+backend/firebase-key.json

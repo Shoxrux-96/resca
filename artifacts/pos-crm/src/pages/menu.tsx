@@ -1,7 +1,11 @@
+import { formatNumber } from "@/lib/money";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "wouter";
 import { customFetch } from "@workspace/api-client-react/custom-fetch";
 import { MapPin } from "lucide-react";
+import { DISH_CATEGORIES } from "@/lib/cafe-catalog";
+import { tr, trv } from "@/lib/i18n";
+import { LanguageSelect } from "@/components/language-select";
 
 type PublicVenue = {
   id: number;
@@ -24,6 +28,7 @@ type PublicProduct = {
   category: string;
   description: string | null;
   imageUrl: string | null;
+  weightUnit?: string | null;
 };
 
 type PublicMenu = {
@@ -33,10 +38,10 @@ type PublicMenu = {
 
 type Grouped = Record<string, PublicProduct[]>;
 
-const CATEGORY_ORDER = ["Barchasi", "Taomlar", "Kaboblar", "Sho'rvalar", "Salatlar", "Mazzalar", "Souvslar", "Gamburgerlar", "Pizzalar", "Sushilar", "Fastfood", "Nonlar", "Lavashlar", "Pishiriqlar", "Ichimliklar", "Issiq ichimliklar", "Spirtli ichimliklar", "Pivolar", "Shirinliklar", "Muzqaymoqlar", "Tort va pirojniylar", "Boshqa"];
+const CATEGORY_ORDER = ["Barchasi", ...DISH_CATEGORIES.map(c => c.value)];
 
 function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n) + " so'm";
+  return formatNumber(n) + ` ${tr("so'm")}`;
 }
 
 function InstagramIcon({ className }: { className?: string }) {
@@ -120,8 +125,9 @@ export default function MenuPage() {
     customFetch<PublicMenu>(`/api/public/menu/by-name/${encodeURIComponent(venueName)}`)
       .then((d) => {
         setData(d);
+        document.title = `${d.venue.name} — resca.uz`;
       })
-      .catch(() => setError("Menyu yuklanmadi"))
+      .catch(() => setError(tr("Menyu yuklanmadi")))
       .finally(() => setLoading(false));
   }, [venueName]);
 
@@ -162,7 +168,7 @@ export default function MenuPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-[#faf9f7] dark:bg-zinc-950 flex items-center justify-center">
-        <div className="animate-pulse text-[#E0714F] text-lg">Yuklanmoqda...</div>
+        <div className="animate-pulse text-primary text-lg">{tr("Yuklanmoqda...")}</div>
       </div>
     );
   }
@@ -172,7 +178,7 @@ export default function MenuPage() {
       <div className="min-h-screen bg-[#faf9f7] dark:bg-zinc-950 flex items-center justify-center">
         <div className="text-center p-8">
           <div className="text-6xl mb-4">🍽️</div>
-          <p className="text-zinc-500 dark:text-zinc-400 text-lg">{error || "Menyu topilmadi"}</p>
+          <p className="text-zinc-500 dark:text-zinc-400 text-lg">{error || tr("Menyu topilmadi")}</p>
         </div>
       </div>
     );
@@ -195,19 +201,19 @@ export default function MenuPage() {
                   className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-cover shadow shrink-0"
                 />
               ) : (
-                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#E0714F] flex items-center justify-center text-white text-lg sm:text-xl font-bold shadow shrink-0">
+                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-primary flex items-center justify-center text-white text-lg sm:text-xl font-bold shadow shrink-0">
                   {venue.name.charAt(0).toUpperCase()}
                 </div>
               )}
               <div className="min-w-0">
                 <h1 className="text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100 truncate">{venue.name}</h1>
                 <div className="flex items-center gap-1.5 text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 truncate">
-                  <span>{venue.type === "cafe" ? "☕ Kafe" : "🍽️ Restoran"}</span>
+                  <span>{venue.type === "cafe" ? tr("☕ Kafe") : tr("🍽️ Restoran")}</span>
                   {venue.address && (
                     <><span className="text-zinc-300 dark:text-zinc-600">·</span>
                       <a href={`https://www.google.com/maps?q=${venue.latitude ? `${venue.latitude},${venue.longitude}` : encodeURIComponent(venue.address)}`}
                         target="_blank" rel="noopener noreferrer"
-                        className="truncate text-zinc-500 dark:text-zinc-400 hover:text-[#E0714F] dark:hover:text-[#E0714F] transition-colors inline-flex items-center gap-1">
+                        className="truncate text-zinc-500 dark:text-zinc-400 hover:text-primary dark:hover:text-primary transition-colors inline-flex items-center gap-1">
                         <MapPin className="w-3 h-3 shrink-0" />
                         <span className="truncate">{venue.address}</span>
                       </a>
@@ -223,28 +229,29 @@ export default function MenuPage() {
                 <>
                   {venue.instagram && (
                     <a href={`https://instagram.com/${venue.instagram}`} target="_blank" rel="noopener noreferrer"
-                      className="flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400 hover:text-[#E0714F] dark:hover:text-[#E0714F] transition-colors">
+                      className="flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400 hover:text-primary dark:hover:text-primary transition-colors">
                       <InstagramIcon className="w-5 h-5 sm:w-6 sm:h-6" />
-                      <span className="text-xs sm:text-sm font-medium hidden sm:inline">Instagram</span>
+                      <span className="text-xs sm:text-sm font-medium hidden sm:inline">{tr("Instagram")}</span>
                     </a>
                   )}
                   {venue.telegram && (
                     <a href={`https://t.me/${venue.telegram}`} target="_blank" rel="noopener noreferrer"
-                      className="flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400 hover:text-[#E0714F] dark:hover:text-[#E0714F] transition-colors">
+                      className="flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400 hover:text-primary dark:hover:text-primary transition-colors">
                       <TelegramIcon className="w-5 h-5 sm:w-6 sm:h-6" />
-                      <span className="text-xs sm:text-sm font-medium hidden sm:inline">Telegram</span>
+                      <span className="text-xs sm:text-sm font-medium hidden sm:inline">{tr("Telegram")}</span>
                     </a>
                   )}
                   {venue.facebook && (
                     <a href={`https://facebook.com/${venue.facebook}`} target="_blank" rel="noopener noreferrer"
-                      className="flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400 hover:text-[#E0714F] dark:hover:text-[#E0714F] transition-colors">
+                      className="flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400 hover:text-primary dark:hover:text-primary transition-colors">
                       <FacebookIcon className="w-5 h-5 sm:w-6 sm:h-6" />
-                      <span className="text-xs sm:text-sm font-medium hidden sm:inline">Facebook</span>
+                      <span className="text-xs sm:text-sm font-medium hidden sm:inline">{tr("Facebook")}</span>
                     </a>
                   )}
                 </>
               )}
 
+              <LanguageSelect className="text-zinc-400" />
               <button onClick={() => setDark((d) => !d)}
                 className="ml-1 sm:ml-2 p-2 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
                 {dark ? <SunIcon /> : <MoonIcon />}
@@ -267,10 +274,10 @@ export default function MenuPage() {
                 <button key={cat} onClick={() => setActiveCategory(cat)}
                   className={`shrink-0 snap-start px-4 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
                     activeCategory === cat
-                      ? "bg-[#E0714F] text-white"
+                      ? "bg-primary text-primary-foreground"
                       : "text-zinc-300 hover:text-white hover:bg-zinc-800"
                   }`}>
-                  {cat}
+                  {trv(cat)}
                 </button>
               ))}
             </div>
@@ -287,7 +294,7 @@ export default function MenuPage() {
         {filteredProducts.length === 0 ? (
           <div className="text-center py-16">
             <div className="text-5xl mb-4">📋</div>
-            <p className="text-zinc-500 dark:text-zinc-400">Hozircha mahsulotlar yo'q</p>
+            <p className="text-zinc-500 dark:text-zinc-400">{tr("Hozircha mahsulotlar yo'q")}</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
@@ -303,7 +310,7 @@ export default function MenuPage() {
                     <h3 className="font-semibold text-zinc-900 dark:text-zinc-100 text-sm">{p.name}</h3>
                     {p.description && <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2">{p.description}</p>}
                   </div>
-                  <span className="text-[#E0714F] font-bold text-sm whitespace-nowrap shrink-0">{fmt(p.price)}</span>
+                  <span className="text-primary font-bold text-sm whitespace-nowrap shrink-0">{fmt(p.price)}{p.weightUnit ? ` / ${trv(p.weightUnit)}` : ""}</span>
                 </div>
               </div>
             ))}
@@ -319,7 +326,7 @@ export default function MenuPage() {
               className="absolute -top-10 right-0 text-white/70 hover:text-white text-2xl">
               ✕
             </button>
-            <img src={lightbox} alt="Katta ko'rinish" className="w-full h-auto max-h-[85vh] object-contain rounded-lg" />
+            <img src={lightbox} alt={tr("Katta ko'rinish")} className="w-full h-auto max-h-[85vh] object-contain rounded-lg" />
           </div>
         </div>
       )}
@@ -327,9 +334,9 @@ export default function MenuPage() {
       {/* Footer */}
       <div className="border-t border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 mt-8">
         <div className="px-10 sm:px-12 lg:px-14 py-6 text-center text-xs text-zinc-400 dark:text-zinc-500">
-          Menyu {venue.name} tomonidan taqdim etilgan
+          {tr("Menyu {0} tomonidan taqdim etilgan", venue.name)}
           <br />
-          <span className="text-[#E0714F]">resca.uz</span> orqali boshqariladi
+          <span className="text-primary">{tr("resca.uz")}</span>{" "}{tr("orqali boshqariladi")}
         </div>
       </div>
     </div>

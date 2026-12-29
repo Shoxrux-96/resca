@@ -39,7 +39,7 @@ services:
       FRONTEND_PUBLIC_URL: "https://resca.uz"
       CORS_ORIGINS: "https://resca.uz,http://localhost:3000"
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8001:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -55,7 +55,7 @@ services:
       BASE_PATH: "/"
       PORT: "3000"
     ports:
-      - "127.0.0.1:3000:80"
+      - "127.0.0.1:3002:80"
     depends_on:
       - backend
     restart: unless-stopped

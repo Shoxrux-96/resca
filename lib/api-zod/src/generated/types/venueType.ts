@@ -12,4 +12,8 @@ export type VenueType = typeof VenueType[keyof typeof VenueType];
 export const VenueType = {
   cafe: 'cafe',
   restaurant: 'restaurant',
+  fastfood: 'fastfood',
+  supermarket: 'supermarket',
+  grocery: 'grocery',
+  minimarket: 'minimarket',
 } as const;

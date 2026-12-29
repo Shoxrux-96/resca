@@ -16,6 +16,7 @@ import {
 import { useTablePagination, TablePagination } from "@/components/table-pagination";
 import { Plus, Trash2, TrendingDown, Wallet, Calendar, Package, Receipt } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { tr, trv } from "@/lib/i18n";
 
 type Expense = {
   id: number; venueId: number; category: string; amount: number;
@@ -26,21 +27,29 @@ type ProductExpenseDetail = {
   costPrice: number; totalCost: number; date: string;
 };
 type ProductExpenses = { total: number; totalExact?: string; details: ProductExpenseDetail[] };
-type ChartPoint = { label: string; revenue: number; expenses: number; profit: number };
+type ChartPoint = { label: string; spent: number };
 
 const CATEGORIES = [
-  { value: "ish_haqi", label: "Ish haqi" },
-  { value: "ijara", label: "Ijara" },
-  { value: "kommunal", label: "Kommunal xizmat" },
-  { value: "reklama", label: "Reklama" },
-  { value: "transport", label: "Transport" },
-  { value: "jihozlar", label: "Jihozlar" },
-  { value: "boshqa", label: "Boshqa" },
+  { value: "ish_haqi", label: tr("Ish haqi") },
+  { value: "ijara", label: tr("Ijara") },
+  { value: "kommunal", label: tr("Kommunal xizmat") },
+  { value: "reklama", label: tr("Reklama") },
+  { value: "transport", label: tr("Transport") },
+  { value: "jihozlar", label: tr("Jihozlar") },
+  { value: "boshqa", label: tr("Boshqa") },
 ];
 
 const fmt = formatNumber;
 
 type Period = "day" | "month" | "year" | "all";
+const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** Tanlangan davr: yuqoridagi mahsulot xaridlari va diagramma bilan bir xil kunlar. */
+function range(period: Period) {
+  if (period === "all") return "";
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  const [from, to] = period === "day" ? [now, now] : period === "month" ? [new Date(y, m, 1), new Date(y, m + 1, 0)] : [new Date(y, 0, 1), new Date(y, 11, 31)];
+  return `dateFrom=${localDay(from)}&dateTo=${localDay(to)}`;
+}
 type Tab = "product" | "other";
 
 export default function AdminExpenses() {
@@ -53,14 +62,14 @@ export default function AdminExpenses() {
   const [period, setPeriod] = useState<Period>("month");
   const [tab, setTab] = useState<Tab>("other");
   const [modal, setModal] = useState(false);
-  const [form, setForm] = useState({ category: "ish_haqi", amount: "", description: "", date: new Date().toISOString().slice(0, 10) });
+  const [form, setForm] = useState({ category: "ish_haqi", amount: "", description: "", date: localDay(new Date()) });
 
   // Boshqa xarajatlar (qo'lda kiritilgan)
   const { data: expenses = [] } = useQuery<Expense[]>({
-    queryKey: ["expenses", venueId],
+    queryKey: ["expenses", venueId, period],
     enabled: !!venueId && !!token,
-    refetchInterval: 15_000,
-    queryFn: async () => { const r = await fetch(`/api/venues/${venueId}/expenses`, { headers }); return r.json(); },
+    refetchInterval: 60_000,
+    queryFn: async () => { const r = await fetch(`/api/venues/${venueId}/expenses?${range(period)}`, { headers }); return r.json(); },
   });
 
   // Mahsulot xaridlari (ombor kirimlaridan)
@@ -87,20 +96,20 @@ export default function AdminExpenses() {
   const createExpense = useMutation({
     mutationFn: async (data: any) => {
       const r = await fetch(`/api/venues/${venueId}/expenses`, { method: "POST", headers, body: JSON.stringify(data) });
-      if (!r.ok) throw new Error("Xatolik");
+      if (!r.ok) throw new Error(tr("Xatolik"));
       return r.json();
     },
-    onSuccess: () => { invalidate(); setModal(false); toast({ title: "Xarajat qo'shildi" }); },
-    onError: () => toast({ title: "Xatolik", variant: "destructive" }),
+    onSuccess: () => { invalidate(); setModal(false); toast({ title: tr("Xarajat qo'shildi") }); },
+    onError: () => toast({ title: tr("Xatolik"), variant: "destructive" }),
   });
 
   const deleteExpense = useMutation({
     mutationFn: async (id: number) => { await fetch(`/api/venues/${venueId}/expenses/${id}`, { method: "DELETE", headers }); },
-    onSuccess: () => { invalidate(); toast({ title: "O'chirildi" }); },
+    onSuccess: () => { invalidate(); toast({ title: tr("O'chirildi") }); },
   });
 
   const handleCreate = () => {
-    if (!form.amount || parseFloat(form.amount) <= 0) { toast({ title: "Summani kiriting", variant: "destructive" }); return; }
+    if (!form.amount || parseFloat(form.amount) <= 0) { toast({ title: tr("Summani kiriting"), variant: "destructive" }); return; }
     createExpense.mutate({ category: form.category, amount: parseFloat(form.amount), description: form.description || undefined, date: form.date ? `${form.date}T12:00:00Z` : undefined });
   };
 
@@ -113,27 +122,27 @@ export default function AdminExpenses() {
   const otherTotal = exactSum(expenses.map(e => e.amount));
   const grandTotal = exactSum([productTotal, otherTotal]);
 
-  const expenseChartData = chart.map((p) => ({ label: p.label, xarajat: p.expenses }));
+  const expenseChartData = chart.map((p) => ({ label: p.label, xarajat: p.spent }));
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
+    <div className="space-y-6">
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-foreground">Xarajatlar</h1>
-          <p className="text-muted-foreground text-sm mt-1">Mahsulot xaridlari va boshqa xarajatlar</p>
+          <h1 className="text-xl sm:text-2xl font-bold text-foreground">{tr("Xarajatlar")}</h1>
+          <p className="text-muted-foreground text-sm mt-1">{tr("Mahsulot xaridlari va boshqa xarajatlar")}</p>
         </div>
-        <Button size="sm" className="bg-red-600 hover:bg-red-700" onClick={() => { setForm({ category: "ish_haqi", amount: "", description: "", date: new Date().toISOString().slice(0, 10) }); setTab("other"); setModal(true); }}>
+        <Button size="sm" className="bg-primary hover:bg-primary/90" onClick={() => { setForm({ category: "ish_haqi", amount: "", description: "", date: localDay(new Date()) }); setTab("other"); setModal(true); }}>
           <Plus className="h-4 w-4 sm:mr-1.5" />
-          <span className="hidden sm:inline">Xarajat qo'shish</span>
+          <span className="hidden sm:inline">{tr("Xarajat qo'shish")}</span>
         </Button>
       </div>
 
       {/* Period tabs */}
       <div className="flex gap-1.5">
-        {([["day", "Bugun"], ["month", "Oylik"], ["year", "Yillik"], ["all", "Barchasi"]] as [Period, string][]).map(([p, l]) => (
+        {([["day", tr("Bugun")], ["month", tr("Oylik")], ["year", tr("Yillik")], ["all", tr("Barchasi")]] as [Period, string][]).map(([p, l]) => (
           <button key={p} onClick={() => setPeriod(p)}
-            className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${period === p ? "bg-red-600/10 text-red-500" : "text-muted-foreground hover:text-foreground bg-muted"}`}>
+            className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors ${period === p ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground bg-muted"}`}>
             {l}
           </button>
         ))}
@@ -144,43 +153,43 @@ export default function AdminExpenses() {
         <Card className="bg-card border-border">
           <CardContent className="pt-4 pb-3 px-4">
             <div className="flex items-center justify-between mb-1">
-              <span className="text-[10px] sm:text-xs text-muted-foreground flex items-center gap-1"><Package className="h-3 w-3" /> Mahsulot xaridlari</span>
+              <span className="text-[10px] sm:text-xs text-muted-foreground flex items-center gap-1"><Package className="h-3 w-3" />{" "}{tr("Mahsulot xaridlari")}</span>
             </div>
             <Money value={productTotal} className="text-amber-500" />
-            <p className="text-[10px] text-muted-foreground">Ombor kirimlaridan</p>
+            <p className="text-[10px] text-muted-foreground">{tr("Ombor kirimlaridan")}</p>
           </CardContent>
         </Card>
         <Card className="bg-card border-border">
           <CardContent className="pt-4 pb-3 px-4">
             <div className="flex items-center justify-between mb-1">
-              <span className="text-[10px] sm:text-xs text-muted-foreground flex items-center gap-1"><Receipt className="h-3 w-3" /> Boshqa xarajatlar</span>
+              <span className="text-[10px] sm:text-xs text-muted-foreground flex items-center gap-1"><Receipt className="h-3 w-3" />{" "}{tr("Boshqa xarajatlar")}</span>
             </div>
             <Money value={otherTotal} className="text-red-500" />
-            <p className="text-[10px] text-muted-foreground">Qo'lda kiritilgan</p>
+            <p className="text-[10px] text-muted-foreground">{tr("Qo'lda kiritilgan")}</p>
           </CardContent>
         </Card>
         <Card className="bg-red-500/5 border-red-500/20">
           <CardContent className="pt-4 pb-3 px-4">
             <div className="flex items-center justify-between mb-1">
-              <span className="text-[10px] sm:text-xs text-muted-foreground flex items-center gap-1"><TrendingDown className="h-3 w-3" /> Umumiy xarajat</span>
+              <span className="text-[10px] sm:text-xs text-muted-foreground flex items-center gap-1"><TrendingDown className="h-3 w-3" />{" "}{tr("Umumiy xarajat")}</span>
             </div>
             <Money value={grandTotal} className="text-red-500" />
-            <p className="text-[10px] text-muted-foreground">{period === "day" ? "Bugungi" : period === "month" ? "Oylik" : period === "year" ? "Yillik" : "Barcha vaqt"}</p>
+            <p className="text-[10px] text-muted-foreground">{period === "day" ? tr("Bugungi") : period === "month" ? tr("Oylik") : period === "year" ? tr("Yillik") : tr("Barcha vaqt")}</p>
           </CardContent>
         </Card>
       </div>
 
       {/* Chart */}
-      {expenseChartData.length > 0 && (
+      {period !== "all" && expenseChartData.length > 0 && (
         <div className="bg-card border border-border rounded-xl p-3 sm:p-4">
-          <h3 className="text-sm font-semibold text-foreground mb-3">Xarajatlar diagrammasi</h3>
+          <h3 className="text-sm font-semibold text-foreground mb-3">{tr("Xarajatlar diagrammasi")}</h3>
           <div className="h-44 sm:h-56">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={expenseChartData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                 <XAxis dataKey="label" tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} />
                 <YAxis tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} tickFormatter={compact} />
-                <Tooltip contentStyle={{ background: "hsl(var(--popover))", color: "hsl(var(--popover-foreground))", border: "1px solid hsl(var(--border))", borderRadius: 8 }} formatter={(v: number) => [`${fmt(v)} so'm`, "Xarajat"]} />
+                <Tooltip contentStyle={{ background: "hsl(var(--popover))", color: "hsl(var(--popover-foreground))", border: "1px solid hsl(var(--border))", borderRadius: 8 }} formatter={(v: number) => [tr("{0} so'm", fmt(v)), tr("Xarajat")]} />
                 <Bar dataKey="xarajat" fill="#ef4444" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -191,12 +200,12 @@ export default function AdminExpenses() {
       {/* Tab switch */}
       <div className="flex gap-1.5 border-b border-border pb-2">
         <button onClick={() => setTab("product")}
-          className={`px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-1.5 ${tab === "product" ? "bg-amber-600/10 text-amber-500" : "text-muted-foreground hover:text-foreground"}`}>
-          <Package className="h-3.5 w-3.5" /> Mahsulot xaridlari
+          className={`px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-1.5 ${tab === "product" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+          <Package className="h-3.5 w-3.5" />{" "}{tr("Mahsulot xaridlari")}
         </button>
         <button onClick={() => setTab("other")}
-          className={`px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-1.5 ${tab === "other" ? "bg-red-600/10 text-red-500" : "text-muted-foreground hover:text-foreground"}`}>
-          <Receipt className="h-3.5 w-3.5" /> Boshqa xarajatlar
+          className={`px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-1.5 ${tab === "other" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+          <Receipt className="h-3.5 w-3.5" />{" "}{tr("Boshqa xarajatlar")}
         </button>
       </div>
 
@@ -204,44 +213,41 @@ export default function AdminExpenses() {
       {tab === "product" && (
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-foreground">Mahsulot xaridlari (ombor kirimi)</h3>
-            <Badge variant="outline" className="text-xs">{productExp?.details?.length ?? 0} ta kirim</Badge>
+            <h3 className="text-sm font-semibold text-foreground">{tr("Mahsulot xaridlari (ombor kirimi)")}</h3>
+            <Badge variant="outline" className="text-xs">{tr("{0} ta kirim", productExp?.details?.length ?? 0)}</Badge>
           </div>
           {productDetails.length === 0 ? (
             <div className="border border-dashed border-border rounded-xl p-8 text-center text-muted-foreground">
               <Package className="h-10 w-10 mx-auto mb-2 opacity-30" />
-              <p>Bu davrda ombor kirimi yo'q</p>
+              <p>{tr("Bu davrda ombor kirimi yo'q")}</p>
             </div>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-border">
               <table className="w-full text-sm">
                 <thead className="bg-muted/40">
                   <tr className="text-left text-muted-foreground">
-                    <th className="px-3 py-2.5 font-medium">Nomi</th>
-                    <th className="px-3 py-2.5 font-medium">Miqdori</th>
-                    <th className="px-3 py-2.5 font-medium">Narxi</th>
-                    <th className="px-3 py-2.5 font-medium">Jami</th>
-                    <th className="px-3 py-2.5 font-medium">Sana</th>
+                    <th className="px-3 py-2.5 font-medium">{tr("Nomi")}</th>
+                    <th className="px-3 py-2.5 font-medium">{tr("Miqdori")}</th>
+                    <th className="px-3 py-2.5 font-medium">{tr("Narxi")}</th>
+                    <th className="px-3 py-2.5 font-medium">{tr("Jami")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {paginatedProducts.map((d) => (
-                    <tr key={d.id} className="hover:bg-muted/20">
+                  {paginatedProducts.map((d, i) => (
+                    <tr key={i} className="hover:bg-muted/20">
                       <td className="px-3 py-2.5 font-medium text-foreground">{d.itemName}</td>
-                      <td className="px-3 py-2.5 text-foreground">{d.quantity} {d.unit}</td>
-                      <td className="px-3 py-2.5 text-muted-foreground">{fmt(d.costPrice)} so'm</td>
-                      <td className="px-3 py-2.5 font-semibold text-amber-500">{fmt(d.totalCost)} so'm</td>
-                      <td className="px-3 py-2.5 text-muted-foreground">{new Date(d.date).toLocaleDateString("uz-UZ", { day: "2-digit", month: "2-digit", year: "numeric" })}</td>
+                      <td className="px-3 py-2.5 text-foreground">{d.quantity} {trv(d.unit)}</td>
+                      <td className="px-3 py-2.5 text-muted-foreground">{tr("{0} so'm", fmt(d.costPrice))}</td>
+                      <td className="px-3 py-2.5 font-semibold text-amber-500">{tr("{0} so'm", fmt(d.totalCost))}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot className="bg-muted/20 border-t border-border">
                   <tr>
                     <td colSpan={3} className="px-3 py-2.5 font-semibold text-foreground text-right">
-                      {period === "day" ? "Kunlik" : period === "month" ? "Oylik" : period === "year" ? "Yillik" : "Umumiy"} jami:
+                      {tr("{0} jami:", period === "day" ? tr("Kunlik") : period === "month" ? tr("Oylik") : period === "year" ? tr("Yillik") : tr("Umumiy"))}
                     </td>
-                    <td className="px-3 py-2.5 font-bold text-amber-500">{fmt(productTotal)} so'm</td>
-                    <td></td>
+                    <td className="px-3 py-2.5 font-bold text-amber-500">{tr("{0} so'm", fmt(productTotal))}</td>
                   </tr>
                 </tfoot>
               </table>
@@ -255,13 +261,13 @@ export default function AdminExpenses() {
       {tab === "other" && (
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-foreground">Qo'lda kiritilgan xarajatlar</h3>
-            <Badge variant="outline" className="text-xs">{expenses.length} ta</Badge>
+            <h3 className="text-sm font-semibold text-foreground">{tr("Qo'lda kiritilgan xarajatlar")}</h3>
+            <Badge variant="outline" className="text-xs">{tr("{0} ta", expenses.length)}</Badge>
           </div>
           {expenses.length === 0 ? (
             <div className="border border-dashed border-border rounded-xl p-8 text-center text-muted-foreground">
               <Wallet className="h-10 w-10 mx-auto mb-2 opacity-30" />
-              <p>Xarajat yo'q</p>
+              <p>{tr("Xarajat yo'q")}</p>
             </div>
           ) : (
             <>
@@ -280,7 +286,7 @@ export default function AdminExpenses() {
                       <p className="text-[10px] text-muted-foreground">{new Date(e.date).toLocaleDateString("uz-UZ")}</p>
                     </div>
                     <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-red-500/50 hover:text-red-500 hover:bg-red-500/10"
-                      onClick={() => { if (confirm("O'chirasizmi?")) deleteExpense.mutate(e.id); }}>
+                      onClick={() => { if (confirm(tr("O'chirasizmi?"))) deleteExpense.mutate(e.id); }}>
                       <Trash2 className="h-3 w-3" />
                     </Button>
                   </div>
@@ -295,10 +301,10 @@ export default function AdminExpenses() {
       {/* Modal */}
       <Dialog open={modal} onOpenChange={setModal}>
         <DialogContent className="bg-card border-border text-foreground max-w-sm">
-          <DialogHeader><DialogTitle>Xarajat qo'shish</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{tr("Xarajat qo'shish")}</DialogTitle></DialogHeader>
           <div className="space-y-4">
             <div>
-              <Label>Kategoriya</Label>
+              <Label>{tr("Kategoriya")}</Label>
               <Select value={form.category} onValueChange={(v) => setForm((f) => ({ ...f, category: v }))}>
                 <SelectTrigger className="mt-1 bg-input border-input"><SelectValue /></SelectTrigger>
                 <SelectContent className="bg-card border-border">
@@ -307,22 +313,22 @@ export default function AdminExpenses() {
               </Select>
             </div>
             <div>
-              <Label>Summa (so'm) *</Label>
+              <Label>{tr("Summa (so'm) *")}</Label>
               <Input type="number" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} placeholder="0" className="mt-1 bg-input border-input" />
             </div>
             <div>
-              <Label>Sana</Label>
+              <Label>{tr("Sana")}</Label>
               <Input type="date" value={form.date} onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))} className="mt-1 bg-input border-input" />
             </div>
             <div>
-              <Label>Izoh (ixtiyoriy)</Label>
-              <Input value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder="Masalan: Iyun oyi ijarasi" className="mt-1 bg-input border-input" />
+              <Label>{tr("Izoh (ixtiyoriy)")}</Label>
+              <Input value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder={tr("Masalan: Iyun oyi ijarasi")} className="mt-1 bg-input border-input" />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setModal(false)}>Bekor</Button>
-            <Button onClick={handleCreate} disabled={createExpense.isPending} className="bg-red-600 hover:bg-red-700">
-              {createExpense.isPending ? "..." : "Qo'shish"}
+            <Button variant="outline" onClick={() => setModal(false)}>{tr("Bekor")}</Button>
+            <Button onClick={handleCreate} disabled={createExpense.isPending} className="bg-primary hover:bg-primary/90">
+              {createExpense.isPending ? "..." : tr("Qo'shish")}
             </Button>
           </DialogFooter>
         </DialogContent>

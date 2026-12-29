@@ -15,9 +15,11 @@ from fastapi import Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..i18n import tr
 from .. import auth, models, schemas
 from ..db import get_db
-from ..helpers import LOCAL_TZ, exact, now_utc
+from ..helpers import LOCAL_TZ, exact, money_text, now_utc, send_push_notification
+from ..paging import Page
 from ..routing import APIRouter
 from .retail import _supplier_order_schema, attach_waybill, check_waybill_items
 
@@ -34,7 +36,7 @@ def _links(db: Session, user: schemas.User) -> list[models.Supplier]:
 def _link(db: Session, user: schemas.User, venue_id: int) -> models.Supplier:
     link = next((s for s in _links(db, user) if s.venue_id == venue_id), None)
     if not link:
-        raise HTTPException(403, "Bu do'kon sizga ochilmagan")
+        raise HTTPException(403, tr("Bu do'kon sizga ochilmagan"))
     return link
 
 
@@ -147,11 +149,11 @@ def my_goods(venueId: int | None = None, db: Session = Depends(get_db), user: sc
 
 
 @router.get("/api/supplier/waybills", response_model=list[schemas.SupplierOrderSchema], summary="Yuborgan yuk xatlarim")
-def my_waybills(db: Session = Depends(get_db), user: schemas.User = Depends(supplier_user)):
+def my_waybills(page: Page = Depends(), db: Session = Depends(get_db), user: schemas.User = Depends(supplier_user)):
     order = models.SupplierOrder
-    return [_out(db, o) for o in db.scalars(select(order).where(
+    return [_out(db, o) for o in page.rows(db, select(order).where(
         order.supplier_id.in_([s.id for s in _links(db, user)]), order.from_supplier.is_(True),
-    ).order_by(order.id.desc()).limit(500))]
+    ).order_by(order.id.desc()), most=500)]
 
 
 @router.post("/api/supplier/venues/{venueId}/waybills", response_model=schemas.SupplierOrderSchema, status_code=201,
@@ -163,7 +165,7 @@ def send_waybill(venueId: int, payload: schemas.SupplierWaybillInput, db: Sessio
     check_waybill_items(payload.items)
     codes = [c for i in payload.items if (c := (i.barcode or "").strip())]
     if len(codes) != len(set(codes)):
-        raise HTTPException(400, "Bir xil shtrix-kod ikki qatorda yozilgan")
+        raise HTTPException(400, tr("Bir xil shtrix-kod ikki qatorda yozilgan"))
     order = models.SupplierOrder(
         venue_id=venueId, supplier_id=link.id, created_by=user.id, from_supplier=True,
         total_amount=sum(i.quantity * i.unitPrice for i in payload.items),
@@ -171,7 +173,7 @@ def send_waybill(venueId: int, payload: schemas.SupplierWaybillInput, db: Sessio
     for i in payload.items:
         name, unit = i.name.strip(), i.unit.strip()
         if not name or not unit:
-            raise HTTPException(400, "Mahsulot nomi va birligini yozing")
+            raise HTTPException(400, tr("Mahsulot nomi va birligini yozing"))
         order.items.append(models.SupplierOrderItem(
             product_name=name, unit=unit, quantity=i.quantity, unit_price=i.unitPrice, total=i.quantity * i.unitPrice,
             barcode=(i.barcode or "").strip() or None, expiry_date=i.expiryDate,
@@ -181,6 +183,9 @@ def send_waybill(venueId: int, payload: schemas.SupplierWaybillInput, db: Sessio
         db, order, None, doc_date=payload.docDate, from_name=link.company_name or link.name, to_name=venue.name,
         released_by=(payload.releasedBy or "").strip() or user.name or link.name,
     )
+    send_push_notification(db, venueId, title=tr("Yangi yuk xati"),
+                           body=tr("{0}: {1} xil mahsulot, {2} so'm", link.company_name or link.name, len(order.items), money_text(order.total_amount)),
+                           url="/retail/supplier-orders", roles=("shop_admin", "warehouse_manager"))
     return _out(db, order)
 
 
@@ -189,9 +194,9 @@ def send_waybill(venueId: int, payload: schemas.SupplierWaybillInput, db: Sessio
 def withdraw_waybill(orderId: int, db: Session = Depends(get_db), user: schemas.User = Depends(supplier_user)):
     order = db.get(models.SupplierOrder, orderId, with_for_update=True)
     if not order or not order.from_supplier or order.supplier_id not in {s.id for s in _links(db, user)}:
-        raise HTTPException(404, "Yuk xati topilmadi")
+        raise HTTPException(404, tr("Yuk xati topilmadi"))
     if order.status != "pending":
-        raise HTTPException(400, "Do'kon bu yuk xatini ko'rib chiqib bo'lgan")
+        raise HTTPException(400, tr("Do'kon bu yuk xatini ko'rib chiqib bo'lgan"))
     order.status, order.cancel_reason = "cancelled", WITHDRAWN
     db.commit()
     db.refresh(order)

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 
 import { Button, colors, styles } from "./ui";
+import { tr } from "./i18n";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 // Mahalliy sana (toISOString kunni bir kunga surib yuborishi mumkin)
@@ -16,10 +17,10 @@ export function DateField({ label, value, onChange }: { label: string; value: st
     <View style={{ gap: 8 }}>
       <View style={[styles.input, { flexDirection: "row", alignItems: "center", gap: 8 }]}>
         <Pressable accessibilityRole="button" accessibilityLabel={label} style={{ flex: 1, paddingVertical: 12 }} onPress={() => setOpen(true)}>
-          <Text numberOfLines={1} style={{ fontSize: 16, color: value ? colors.text : colors.muted }}>{value || "Sana tanlang"}</Text>
+          <Text numberOfLines={1} style={{ fontSize: 16, color: value ? colors.text : colors.muted }}>{value || tr("Sana tanlang")}</Text>
         </Pressable>
         {value ? (
-          <Pressable accessibilityLabel="Sanani o'chirish" hitSlop={10} onPress={() => { onChange(""); setOpen(false); }}>
+          <Pressable accessibilityLabel={tr("Sanani o'chirish")} hitSlop={10} onPress={() => { onChange(""); setOpen(false); }}>
             <Text style={{ color: colors.muted, fontSize: 18 }}>✕</Text>
           </Pressable>
         ) : null}
@@ -33,7 +34,7 @@ export function DateField({ label, value, onChange }: { label: string; value: st
             onValueChange={(_, d) => { if (!ios) setOpen(false); onChange(toText(d)); }}
             onDismiss={() => setOpen(false)}
           />
-          {ios ? <Button title="Tayyor" secondary onPress={() => { if (!value) onChange(toText(date)); setOpen(false); }} /> : null}
+          {ios ? <Button title={tr("Tayyor")} secondary onPress={() => { if (!value) onChange(toText(date)); setOpen(false); }} /> : null}
         </>
       ) : null}
     </View>

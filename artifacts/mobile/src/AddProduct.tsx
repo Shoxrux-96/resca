@@ -1,6 +1,6 @@
 import { CameraView } from "expo-camera";
 import { useEffect, useState, type ReactNode } from "react";
-import { KeyboardAvoidingView, Modal, Pressable, ScrollView, Switch, Text, TextInput, View, type TextInputProps } from "react-native";
+import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, Switch, Text, TextInput, View, type TextInputProps } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { ApiError, request, type Product, type Session } from "./api";
@@ -8,14 +8,18 @@ import { codeInfo, lookupProduct } from "./code-info";
 import { CodeInfo } from "./CodeInfo";
 import { CodePreview } from "./CodePreview";
 import { DateField } from "./DateField";
+import { PhotoField, photoPath } from "./Photo";
 import { barcodeToSave, buildProduct, CATEGORIES, emptyForm, num, UNITS, type ProductForm } from "./product-form";
 import { Select } from "./Select";
+import { useSend } from "./session";
+import { LIFT } from "./Sheet";
 import { Button, colors, styles } from "./ui";
+import { tr, trv } from "./i18n";
 
 const fmt = (n: number) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(n);
-const asOptions = (list: string[]) => list.map(v => ({ label: v, value: v }));
+const asOptions = (list: string[]) => list.map(v => ({ label: trv(v), value: v }));
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <View style={{ flex: 1, gap: 4 }}>
       <Text style={[styles.muted, { fontSize: 13 }]}>{label}</Text>
@@ -24,9 +28,9 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-const Row = ({ children }: { children: ReactNode }) => <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-end" }}>{children}</View>;
+export const Row = ({ children }: { children: ReactNode }) => <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-end" }}>{children}</View>;
 
-function Input({ suffix, ...props }: TextInputProps & { suffix?: string }) {
+export function Input({ suffix, ...props }: TextInputProps & { suffix?: string }) {
   return (
     <View style={[styles.input, { flexDirection: "row", alignItems: "center", gap: 6, opacity: props.editable === false ? 0.5 : 1 }]}>
       <TextInput style={{ flex: 1, fontSize: 16, color: colors.text, paddingVertical: 10 }} placeholderTextColor={colors.muted} autoCorrect={false} {...props} />
@@ -51,6 +55,7 @@ export function AddProduct({ session, code, onSaved, onCancel, onExpired }: {
   onCancel: () => void;
   onExpired: () => void;
 }) {
+  const { send } = useSend();
   const [form, setForm] = useState<ProductForm>(() => {
     const info = codeInfo(code);
     return {
@@ -62,6 +67,7 @@ export function AddProduct({ session, code, onSaved, onCancel, onExpired }: {
       expiryDate: info.gs1?.expiryDate ?? "",
     };
   });
+  const [photo, setPhoto] = useState<string | null>(null);
   const [second, setSecond] = useState("");
   const [scanning, setScanning] = useState(false);
   const [found, setFound] = useState(false);
@@ -114,9 +120,14 @@ export function AddProduct({ session, code, onSaved, onCancel, onExpired }: {
       const barcode = built.product.barcode;
       if (barcode) {
         const same = (await request<Product[]>(session.server, path, session.token)).find(p => p.barcode === barcode);
-        if (same) return setError(`Bu kod "${same.name}" mahsulotiga yozilgan`);
+        if (same) return setError(tr("Bu kod \"{0}\" mahsulotiga yozilgan", same.name));
       }
-      onSaved(await request<Product>(session.server, path, session.token, built.product));
+      const saved = await send<Product>(path, built.product);
+      // Mahsulot saqlangan: rasm yuklanmasa forma ochiq qolib, ikkinchi mahsulot yozilib qolmasin
+      onSaved(!photo ? saved : await send<Product>(photoPath(session.user.venueId, saved.id), { image: photo }, "PUT").catch((e: Error) => {
+        Alert.alert(tr("Mahsulot saqlandi, rasm yuklanmadi"), tr("{0}\nMahsulotlar ro'yxatidan qayta qo'yishingiz mumkin.", e.message));
+        return saved;
+      }));
     } catch (e) {
       if ((e as ApiError).status === 401) return onExpired();
       setError((e as ApiError).message);
@@ -126,20 +137,20 @@ export function AddProduct({ session, code, onSaved, onCancel, onExpired }: {
   };
 
   return (
-    <Modal visible animationType="slide" onRequestClose={onCancel}>
+    <Modal visible statusBarTranslucent navigationBarTranslucent animationType="slide" onRequestClose={onCancel}>
       <SafeAreaProvider>
         <SafeAreaView style={{ flex: 1, backgroundColor: colors.primary }} edges={["top"]}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 14 }}>
-            <Text style={{ color: "#fff", fontSize: 18, fontWeight: "700" }}>📦  Yangi mahsulot</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Yopish" hitSlop={12} onPress={onCancel}>
+            <Text style={{ color: "#fff", fontSize: 18, fontWeight: "700" }}>{tr("📦 Yangi mahsulot")}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={tr("Yopish")} hitSlop={12} onPress={onCancel}>
               <Text style={{ color: "#fff", fontSize: 20 }}>✕</Text>
             </Pressable>
           </View>
-          <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior="padding">
+          <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={LIFT}>
             <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
-              <View style={styles.card}><CodeInfo code={code} /></View>
+              {code ? <View style={styles.card}><CodeInfo code={code} /></View> : null}
               {second ? <View style={styles.card}><CodeInfo code={second} /></View> : null}
-              {mismatch ? <Text style={[styles.error, { fontWeight: "700" }]}>⚠ Ikki kod boshqa-boshqa mahsulotniki. Qadoqni tekshiring.</Text> : null}
+              {mismatch ? <Text style={[styles.error, { fontWeight: "700" }]}>{tr("⚠ Ikki kod boshqa-boshqa mahsulotniki. Qadoqni tekshiring.")}</Text> : null}
               {scanning ? (
                 <View style={{ height: 260, borderRadius: 14, overflow: "hidden", backgroundColor: "#000" }}>
                   <CameraView
@@ -150,109 +161,112 @@ export function AddProduct({ session, code, onSaved, onCancel, onExpired }: {
                   />
                 </View>
               ) : null}
-              <Button title={scanning ? "Kamerani yopish" : "Ikkinchi kodni skanerlash (QR)"} secondary onPress={() => setScanning(v => !v)} />
-              {found ? <Text style={[styles.muted, { fontSize: 12 }]}>Nomi/brend Open Food Facts ochiq bazasidan olindi, qadoq bilan solishtiring.</Text> : null}
+              <Button title={scanning ? tr("Kamerani yopish") : tr("Ikkinchi kodni skanerlash (QR)")} secondary onPress={() => setScanning(v => !v)} />
+              {found ? <Text style={[styles.muted, { fontSize: 12 }]}>{tr("Nomi/brend Open Food Facts ochiq bazasidan olindi, qadoq bilan solishtiring.")}</Text> : null}
+              <Field label={tr("Rasmi (ixtiyoriy)")}>
+                <PhotoField value={photo} category={form.category} onChange={setPhoto} />
+              </Field>
               <Row>
-                <Field label="Mahsulot nomi *">
-                  <Input accessibilityLabel="Mahsulot nomi" placeholder="Masalan: Coca-Cola 1.5L" value={form.name} onChangeText={name => set({ name })} />
+                <Field label={tr("Mahsulot nomi *")}>
+                  <Input accessibilityLabel={tr("Mahsulot nomi")} placeholder={tr("Masalan: Coca-Cola 1.5L")} value={form.name} onChangeText={name => set({ name })} />
                 </Field>
                 <View style={{ alignItems: "center" }}>
-                  <Text style={[styles.muted, { fontSize: 13 }]}>⚖ Tarozi</Text>
+                  <Text style={[styles.muted, { fontSize: 13 }]}>{tr("⚖ Tarozi")}</Text>
                   <View style={{ minHeight: 48, justifyContent: "center" }}>
-                    <Switch accessibilityLabel="Tarozi" value={form.isScale} onValueChange={isScale => set({ isScale })} trackColor={{ true: colors.primary }} />
+                    <Switch accessibilityLabel={tr("Tarozi")} value={form.isScale} onValueChange={isScale => set({ isScale })} trackColor={{ true: colors.primary }} />
                   </View>
                 </View>
               </Row>
 
-              <Field label="Kategoriya *">
-                <Select label="Kategoriya" value={form.category} options={asOptions(CATEGORIES)} onChange={category => set({ category })} />
+              <Field label={tr("Kategoriya *")}>
+                <Select label={tr("Kategoriya")} value={form.category} options={asOptions(CATEGORIES)} onChange={category => set({ category })} />
               </Field>
-              <Field label="Yaroqlilik muddati">
-                <DateField label="Yaroqlilik muddati" value={form.expiryDate} onChange={expiryDate => set({ expiryDate })} />
+              <Field label={tr("Yaroqlilik muddati")}>
+                <DateField label={tr("Yaroqlilik muddati")} value={form.expiryDate} onChange={expiryDate => set({ expiryDate })} />
               </Field>
-              <Field label="Ishlab chiqaruvchi">
-                <Input accessibilityLabel="Ishlab chiqaruvchi" placeholder="Kompaniya yoki brend" value={form.manufacturer} onChangeText={manufacturer => set({ manufacturer })} />
+              <Field label={tr("Ishlab chiqaruvchi")}>
+                <Input accessibilityLabel={tr("Ishlab chiqaruvchi")} placeholder={tr("Kompaniya yoki brend")} value={form.manufacturer} onChangeText={manufacturer => set({ manufacturer })} />
               </Field>
-              <Field label="Davlat">
-                <Input accessibilityLabel="Davlat" placeholder="Ishlab chiqarilgan davlat" value={form.country} onChangeText={country => set({ country })} />
+              <Field label={tr("Davlat")}>
+                <Input accessibilityLabel={tr("Davlat")} placeholder={tr("Ishlab chiqarilgan davlat")} value={form.country} onChangeText={country => set({ country })} />
               </Field>
               <Row>
-                <Field label="Ishlab chiqarilgan sana">
-                  <DateField label="Ishlab chiqarilgan sana" value={form.productionDate} onChange={productionDate => set({ productionDate })} />
+                <Field label={tr("Ishlab chiqarilgan sana")}>
+                  <DateField label={tr("Ishlab chiqarilgan sana")} value={form.productionDate} onChange={productionDate => set({ productionDate })} />
                 </Field>
-                <Field label="Partiya raqami">
-                  <Input accessibilityLabel="Partiya raqami" value={form.lotNumber} onChangeText={lotNumber => set({ lotNumber })} />
+                <Field label={tr("Partiya raqami")}>
+                  <Input accessibilityLabel={tr("Partiya raqami")} value={form.lotNumber} onChangeText={lotNumber => set({ lotNumber })} />
                 </Field>
               </Row>
 
               <Row>
-                <Field label="Tan narx *">
-                  <Input accessibilityLabel="Tan narx" placeholder="0" keyboardType="decimal-pad" suffix="so'm" value={form.costPrice} onChangeText={costPrice => set({ costPrice })} />
+                <Field label={tr("Tan narx *")}>
+                  <Input accessibilityLabel={tr("Tan narx")} placeholder="0" keyboardType="decimal-pad" suffix={tr("so'm")} value={form.costPrice} onChangeText={costPrice => set({ costPrice })} />
                 </Field>
-                <Field label="Sotuv narx *">
-                  <Input accessibilityLabel="Sotuv narx" placeholder="0" keyboardType="decimal-pad" suffix="so'm" value={form.price} onChangeText={v => set({ price: v })} />
+                <Field label={tr("Sotuv narx *")}>
+                  <Input accessibilityLabel={tr("Sotuv narx")} placeholder="0" keyboardType="decimal-pad" suffix={tr("so'm")} value={form.price} onChangeText={v => set({ price: v })} />
                 </Field>
               </Row>
-              {profit !== null ? <Text style={{ color: "#047857" }}>Foyda: {fmt(profit)} so'm ({fmt((profit / cost!) * 100)}%)</Text> : null}
+              {profit !== null ? <Text style={{ color: "#047857" }}>{tr("Foyda: {0} so'm ({1}%)", fmt(profit), fmt((profit / cost!) * 100))}</Text> : null}
 
               <Row>
-                <Field label="Miqdori">
-                  <Input accessibilityLabel="Miqdori" placeholder="0" keyboardType="decimal-pad" value={form.stock} onChangeText={stock => set({ stock })} />
+                <Field label={tr("Miqdori")}>
+                  <Input accessibilityLabel={tr("Miqdori")} placeholder="0" keyboardType="decimal-pad" value={form.stock} onChangeText={stock => set({ stock })} />
                 </Field>
-                <Field label="Birlik *">
-                  <Select label="Birlik" value={form.unit} options={asOptions(UNITS)} onChange={unit => set({ unit })} />
+                <Field label={tr("Birlik *")}>
+                  <Select label={tr("Birlik")} value={form.unit} options={asOptions(UNITS)} onChange={unit => set({ unit })} />
                 </Field>
               </Row>
 
-              <Field label="Qadoq turi">
+              <Field label={tr("Qadoq turi")}>
                 <Select
-                  label="Qadoq turi"
+                  label={tr("Qadoq turi")}
                   value={form.packUnit}
-                  options={[{ label: "Qadoqsiz", value: "" }, ...asOptions(UNITS)]}
+                  options={[{ label: tr("Qadoqsiz"), value: "" }, ...asOptions(UNITS)]}
                   onChange={packUnit => set({ packUnit, packSize: packUnit ? form.packSize || "1" : "" })}
                 />
               </Field>
               <Row>
-                <Field label={`1 ${form.packUnit || "qadoq"} = ? ${form.unit}`}>
-                  <Input accessibilityLabel="Qadoqdagi miqdor" placeholder="6" keyboardType="decimal-pad" editable={!!form.packUnit} value={form.packSize} onChangeText={packSize => set({ packSize })} />
+                <Field label={`1 ${trv(form.packUnit) || tr("qadoq")} = ? ${trv(form.unit)}`}>
+                  <Input accessibilityLabel={tr("Qadoqdagi miqdor")} placeholder="6" keyboardType="decimal-pad" editable={!!form.packUnit} value={form.packSize} onChangeText={packSize => set({ packSize })} />
                 </Field>
-                <Field label="Qadoq narxi">
-                  <Input accessibilityLabel="Qadoq narxi" placeholder="0" keyboardType="decimal-pad" editable={!!form.packUnit} value={form.packPrice} onChangeText={v => set({ packPrice: v })} />
+                <Field label={tr("Qadoq narxi")}>
+                  <Input accessibilityLabel={tr("Qadoq narxi")} placeholder="0" keyboardType="decimal-pad" editable={!!form.packUnit} value={form.packPrice} onChangeText={v => set({ packPrice: v })} />
                 </Field>
               </Row>
               {form.packUnit && form.packSize ? (
-                <Text style={{ color: colors.primary }}>
-                  1 {form.packUnit} = {form.packSize} {form.unit}{packPrice ? `, qadoq narxi: ${fmt(packPrice)} so'm` : ""}. Bloklab ham donalab ham sotish mumkin.
+                <Text style={{ color: colors.primaryText }}>
+                  {tr("1 {0} = {1} {2}{3}. Bloklab ham donalab ham sotish mumkin.", trv(form.packUnit), form.packSize, trv(form.unit), packPrice ? tr(", qadoq narxi: {0} so'm", fmt(packPrice)) : "")}
                 </Text>
               ) : null}
 
-              <Field label="Barcode / QR code">
+              <Field label={tr("Barcode / QR code")}>
                 <Row>
                   <View style={{ flex: 1 }}>
-                    <Input accessibilityLabel="Barcode" placeholder="Shtrix kod yoki QR" autoCapitalize="none" value={form.barcode} onChangeText={barcode => { set({ barcode }); setPreview(null); }} />
+                    <Input accessibilityLabel={tr("Barcode")} placeholder={tr("Shtrix kod yoki QR")} autoCapitalize="none" value={form.barcode} onChangeText={barcode => { set({ barcode }); setPreview(null); }} />
                   </View>
-                  <Square title="↻" label="Generatsiya" onPress={() => { set({ barcode: "200" + String(Date.now()).slice(-10) }); setPreview(null); }} />
+                  <Square title="↻" label={tr("Generatsiya")} onPress={() => { set({ barcode: "200" + String(Date.now()).slice(-10) }); setPreview(null); }} />
                   {form.barcode ? (
                     <>
-                      <Square title="▮▯▮" label="Barcode ko'rish" onPress={() => setPreview("barcode")} />
-                      <Square title="QR" label="QR code ko'rish" onPress={() => setPreview("qrcode")} />
+                      <Square title="▮▯▮" label={tr("Barcode ko'rish")} onPress={() => setPreview("barcode")} />
+                      <Square title={tr("QR")} label={tr("QR code ko'rish")} onPress={() => setPreview("qrcode")} />
                     </>
                   ) : null}
                 </Row>
-                <Text style={[styles.muted, { fontSize: 12 }]}>Barcode mavjud bo'lmagan mahsulotlarga ↻ tugmasi orqali barcode generatsiya qilinadi</Text>
+                <Text style={[styles.muted, { fontSize: 12 }]}>{tr("Barcode mavjud bo'lmagan mahsulotlarga ↻ tugmasi orqali barcode generatsiya qilinadi")}</Text>
               </Field>
               {preview && form.barcode ? <CodePreview code={form.barcode} type={preview} /> : null}
 
-              <Field label="Tavsif">
-                <Input accessibilityLabel="Tavsif" placeholder="Qo'shimcha ma'lumot" value={form.description} onChangeText={description => set({ description })} />
+              <Field label={tr("Tavsif (onlayn do'kon va botda mijozga ko'rinadi)")}>
+                <Input accessibilityLabel={tr("Tavsif")} placeholder={tr("Qo'shimcha ma'lumot")} value={form.description} onChangeText={description => set({ description })} />
               </Field>
             </ScrollView>
 
             <SafeAreaView edges={["bottom"]} style={{ padding: 12, gap: 8, backgroundColor: colors.card, borderTopWidth: 1, borderTopColor: colors.border }}>
-              {error ? <Text style={styles.error}>{error}</Text> : <Text style={[styles.muted, { fontSize: 12 }]}>* — majburiy maydonlar</Text>}
+              {error ? <Text style={styles.error}>{error}</Text> : <Text style={[styles.muted, { fontSize: 12 }]}>{tr("* — majburiy maydonlar")}</Text>}
               <Row>
-                <View style={{ flex: 1 }}><Button title="Bekor qilish" secondary onPress={onCancel} /></View>
-                <View style={{ flex: 1 }}><Button title="Saqlash" onPress={save} loading={busy} /></View>
+                <View style={{ flex: 1 }}><Button title={tr("Bekor qilish")} secondary onPress={onCancel} /></View>
+                <View style={{ flex: 1 }}><Button title={tr("Saqlash")} onPress={save} loading={busy} /></View>
               </Row>
             </SafeAreaView>
           </KeyboardAvoidingView>

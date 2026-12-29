@@ -26,18 +26,24 @@ class Settings(BaseSettings):
     # Local test uchun ngrok yoki tunnel ishlating.
     PUBLIC_URL: str = "http://localhost:8000"
     FRONTEND_PUBLIC_URL: str = "http://localhost:3002"
+    TELEGRAM_API_URL: str = "https://api.telegram.org"
 
     # Web Push (VAPID)
     VAPID_PRIVATE_KEY: str = ""
     VAPID_PUBLIC_KEY: str = ""
     VAPID_EMAIL: str = "admin@resca.uz"
 
+    # Mobil ilovaga xabar (app/fcm.py). Bo'sh bo'lsa backend/firebase-key.json olinadi
+    FCM_KEY_FILE: str = ""
+    FCM_API_URL: str = "https://fcm.googleapis.com"
+
 
 settings = Settings()
 
 # Standart kalit kodda ochiq turadi: u bilan istalgan odam owner tokenini yasay oladi.
 # Kalit berilmagan bo'lsa vaqtinchalik tasodifiy kalit ishlatiladi (har restartda qayta login kerak bo'ladi).
-if settings.JWT_SECRET in ("", "change-me"):
+# "$(openssl ...)" bajarilmasdan so'zma-so'z yozilib qolgan bo'lsa, u ham hammaga ma'lum matn.
+if settings.JWT_SECRET in ("", "change-me") or settings.JWT_SECRET.startswith("$("):
     logging.getLogger("uvicorn.error").warning(
         "JWT_SECRET sozlanmagan: vaqtinchalik kalit ishlatilmoqda. backend/.env ga JWT_SECRET yozing."
     )

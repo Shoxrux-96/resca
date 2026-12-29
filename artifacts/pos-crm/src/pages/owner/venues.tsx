@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Plus, Store, Trash2, Search, ChevronLeft, ChevronRight, MapPin, LocateFixed, X, Filter } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useRef, useCallback } from "react";
+import { tr, place } from "@/lib/i18n";
 
 type GeoDistrict = { id: number; name: string; mahallas: string[] };
 type GeoRegion = { id: number; name: string; districts: GeoDistrict[] };
@@ -102,7 +103,7 @@ function VenueMap({ lat, lng, onChange }: { lat: number | null; lng: number | nu
         type="button"
         onClick={handleLocate}
         className="absolute top-2 right-2 z-[1000] bg-card border border-border rounded-lg p-1.5 hover:bg-accent transition-colors"
-        title="Joriy lokatsiyam"
+        title={tr("Joriy lokatsiyam")}
       >
         <LocateFixed className="h-4 w-4 text-foreground" />
       </button>
@@ -111,12 +112,12 @@ function VenueMap({ lat, lng, onChange }: { lat: number | null; lng: number | nu
 }
 
 const VENUE_TYPE_LABELS: Record<string, string> = {
-  cafe: "Kafe",
-  restaurant: "Restoran",
-  fastfood: "Fastfood",
-  supermarket: "Supermarket",
-  grocery: "Do'kon",
-  minimarket: "Minimarket",
+  cafe: tr("Kafe"),
+  restaurant: tr("Restoran"),
+  fastfood: tr("Fastfood"),
+  supermarket: tr("Supermarket"),
+  grocery: tr("Do'kon"),
+  minimarket: tr("Minimarket"),
 };
 
 export default function OwnerVenues() {
@@ -193,22 +194,22 @@ export default function OwnerVenues() {
           qc.invalidateQueries({ queryKey: getListVenuesQueryKey() });
           setOpen(false);
           setForm({ name: "", type: "cafe", vertical: "horeca", logoUrl: "", address: "", phone: "", inn: "", region: "", district: "", mahalla: "", latitude: null, longitude: null });
-          toast({ title: "Korxona qo'shildi" });
+          toast({ title: tr("Korxona qo'shildi"), description: tr("Bepul demo tarif ochildi") });
         },
-        onError: () => toast({ title: "Xatolik", variant: "destructive" }),
+        onError: () => toast({ title: tr("Xatolik"), variant: "destructive" }),
       }
     );
   };
 
   const handleDelete = (id: number, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!confirm("Korxonani o'chirishni tasdiqlaysizmi?")) return;
+    if (!confirm(tr("Korxonani o'chirishni tasdiqlaysizmi?"))) return;
     deleteVenue.mutate(
       { id },
       {
         onSuccess: () => {
           qc.invalidateQueries({ queryKey: getListVenuesQueryKey() });
-          toast({ title: "Korxona o'chirildi" });
+          toast({ title: tr("Korxona o'chirildi") });
         },
       }
     );
@@ -251,11 +252,11 @@ export default function OwnerVenues() {
   };
 
   const typeOptions = useMemo(() => {
-    if (filterVertical === "horeca") return [{ value: "cafe", label: "Kafe" }, { value: "restaurant", label: "Restoran" }, { value: "fastfood", label: "Fastfood" }];
-    if (filterVertical === "retail") return [{ value: "supermarket", label: "Supermarket" }, { value: "grocery", label: "Do'kon" }, { value: "minimarket", label: "Minimarket" }];
+    if (filterVertical === "horeca") return [{ value: "cafe", label: tr("Kafe") }, { value: "restaurant", label: tr("Restoran") }, { value: "fastfood", label: tr("Fastfood") }];
+    if (filterVertical === "retail") return [{ value: "supermarket", label: tr("Supermarket") }, { value: "grocery", label: tr("Do'kon") }, { value: "minimarket", label: tr("Minimarket") }];
     return [
-      { value: "cafe", label: "Kafe" }, { value: "restaurant", label: "Restoran" }, { value: "fastfood", label: "Fastfood" },
-      { value: "supermarket", label: "Supermarket" }, { value: "grocery", label: "Do'kon" }, { value: "minimarket", label: "Minimarket" },
+      { value: "cafe", label: tr("Kafe") }, { value: "restaurant", label: tr("Restoran") }, { value: "fastfood", label: tr("Fastfood") },
+      { value: "supermarket", label: tr("Supermarket") }, { value: "grocery", label: tr("Do'kon") }, { value: "minimarket", label: tr("Minimarket") },
     ];
   }, [filterVertical]);
 
@@ -266,12 +267,12 @@ export default function OwnerVenues() {
       {/* Page header */}
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-bold text-foreground">Korxonalar</h1>
-          <p className="text-muted-foreground mt-0.5 text-sm">{filtered.length} ta korxona</p>
+          <h1 className="text-xl sm:text-2xl font-bold text-foreground">{tr("Korxonalar")}</h1>
+          <p className="text-muted-foreground mt-0.5 text-sm">{tr("{0} ta korxona", filtered.length)}</p>
         </div>
         <Button onClick={() => setOpen(true)} className="bg-primary hover:bg-primary/90 shrink-0" size="sm">
           <Plus className="h-4 w-4 sm:mr-2" />
-          <span className="hidden sm:inline">Yangi Korxona</span>
+          <span className="hidden sm:inline">{tr("Yangi Korxona")}</span>
         </Button>
       </div>
 
@@ -283,27 +284,27 @@ export default function OwnerVenues() {
             <Input
               value={search}
               onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-              placeholder="Qidirish..."
+              placeholder={tr("Qidirish...")}
               className="bg-input border-input pl-9 h-9 text-sm"
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Select value={filterVertical} onValueChange={(v) => { setFilterVertical(v); setFilterType("all"); setPage(1); }}>
               <SelectTrigger className="bg-input border-input h-9 w-auto min-w-[130px] text-xs">
-                <SelectValue placeholder="Yo'nalish" />
+                <SelectValue placeholder={tr("Yo'nalish")} />
               </SelectTrigger>
               <SelectContent className="bg-popover border-border">
-                <SelectItem value="all">Barcha yo'nalish</SelectItem>
-                <SelectItem value="horeca">Restoran / Kafe</SelectItem>
-                <SelectItem value="retail">Supermarket / Do'kon</SelectItem>
+                <SelectItem value="all">{tr("Barcha yo'nalish")}</SelectItem>
+                <SelectItem value="horeca">{tr("Restoran / Kafe")}</SelectItem>
+                <SelectItem value="retail">{tr("Supermarket / Do'kon")}</SelectItem>
               </SelectContent>
             </Select>
             <Select value={filterType} onValueChange={(v) => { setFilterType(v); setPage(1); }}>
               <SelectTrigger className="bg-input border-input h-9 w-auto min-w-[110px] text-xs">
-                <SelectValue placeholder="Turi" />
+                <SelectValue placeholder={tr("Turi")} />
               </SelectTrigger>
               <SelectContent className="bg-popover border-border">
-                <SelectItem value="all">Barcha tur</SelectItem>
+                <SelectItem value="all">{tr("Barcha tur")}</SelectItem>
                 {typeOptions.map((t) => (
                   <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
                 ))}
@@ -311,31 +312,31 @@ export default function OwnerVenues() {
             </Select>
             <Select value={filterRegion} onValueChange={(v) => { setFilterRegion(v); setFilterDistrict("all"); setPage(1); }}>
               <SelectTrigger className="bg-input border-input h-9 w-auto min-w-[120px] text-xs">
-                <SelectValue placeholder="Viloyat" />
+                <SelectValue placeholder={tr("Viloyat")} />
               </SelectTrigger>
               <SelectContent className="bg-popover border-border max-h-60">
-                <SelectItem value="all">Barcha viloyat</SelectItem>
+                <SelectItem value="all">{tr("Barcha viloyat")}</SelectItem>
                 {geoData.map((r) => (
-                  <SelectItem key={r.id} value={r.name}>{r.name}</SelectItem>
+                  <SelectItem key={r.id} value={r.name}>{place(r.name)}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
             {filterRegion !== "all" && (
               <Select value={filterDistrict} onValueChange={(v) => { setFilterDistrict(v); setPage(1); }}>
                 <SelectTrigger className="bg-input border-input h-9 w-auto min-w-[120px] text-xs">
-                  <SelectValue placeholder="Tuman" />
+                  <SelectValue placeholder={tr("Tuman")} />
                 </SelectTrigger>
                 <SelectContent className="bg-popover border-border max-h-60">
-                  <SelectItem value="all">Barcha tuman</SelectItem>
+                  <SelectItem value="all">{tr("Barcha tuman")}</SelectItem>
                   {filterDistrictOptions.map((d) => (
-                    <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>
+                    <SelectItem key={d.id} value={d.name}>{place(d.name)}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             )}
             {hasActiveFilters && (
               <Button variant="ghost" size="sm" className="h-9 text-xs text-muted-foreground hover:text-foreground" onClick={clearAllFilters}>
-                <X className="h-3.5 w-3.5 mr-1" /> Tozalash
+                <X className="h-3.5 w-3.5 mr-1" />{" "}{tr("Tozalash")}
               </Button>
             )}
           </div>
@@ -354,20 +355,20 @@ export default function OwnerVenues() {
               <div className="w-16 h-16 rounded-2xl bg-muted/50 flex items-center justify-center mx-auto mb-4">
                 <Store className="h-8 w-8 text-muted-foreground" />
               </div>
-              <p className="text-muted-foreground font-medium">{search || hasActiveFilters ? "Hech narsa topilmadi" : "Hali korxona yo'q"}</p>
-              <p className="text-muted-foreground text-sm mt-1">{search || hasActiveFilters ? "Filtrlarni o'zgartirib ko'ring" : "Birinchi korxonangizni qo'shing"}</p>
+              <p className="text-muted-foreground font-medium">{search || hasActiveFilters ? tr("Hech narsa topilmadi") : tr("Hali korxona yo'q")}</p>
+              <p className="text-muted-foreground text-sm mt-1">{search || hasActiveFilters ? tr("Filtrlarni o'zgartirib ko'ring") : tr("Birinchi korxonangizni qo'shing")}</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border bg-muted/40">
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Korxona</th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Yo'nalish</th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider hidden sm:table-cell">Turi</th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider hidden md:table-cell">Hudud</th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider hidden lg:table-cell">Telefon</th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider hidden lg:table-cell">Admin</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">{tr("Korxona")}</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">{tr("Yo'nalish")}</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider hidden sm:table-cell">{tr("Turi")}</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider hidden md:table-cell">{tr("Hudud")}</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider hidden lg:table-cell">{tr("Telefon")}</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider hidden lg:table-cell">{tr("Admin")}</th>
                     <th className="w-12"></th>
                   </tr>
                 </thead>
@@ -395,7 +396,7 @@ export default function OwnerVenues() {
                       </td>
                       <td className="px-4 py-3.5">
                         <Badge variant="outline" className={`text-[11px] px-2 py-0.5 ${(venue as any).vertical === "retail" ? "text-emerald-500 border-emerald-500/30 bg-emerald-500/5" : "text-blue-500 border-blue-500/30 bg-blue-500/5"}`}>
-                          {(venue as any).vertical === "retail" ? "Retail" : "HoReCa"}
+                          {(venue as any).vertical === "retail" ? tr("Retail") : "HoReCa"}
                         </Badge>
                       </td>
                       <td className="px-4 py-3.5 hidden sm:table-cell">
@@ -404,7 +405,7 @@ export default function OwnerVenues() {
                       <td className="px-4 py-3.5 text-muted-foreground hidden md:table-cell">
                         <div className="text-xs">
                           {(venue as any).region ? (
-                            <span>{(venue as any).region}{(venue as any).district ? `, ${(venue as any).district}` : ""}</span>
+                            <span>{place((venue as any).region)}{(venue as any).district ? `, ${place((venue as any).district)}` : ""}</span>
                           ) : venue.address ? (
                             <span className="truncate block max-w-[160px]">{venue.address}</span>
                           ) : "—"}
@@ -483,7 +484,7 @@ export default function OwnerVenues() {
           <div className="relative w-full max-w-3xl bg-card border-l border-border shadow-2xl flex flex-col animate-in slide-in-from-right duration-300">
             {/* Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
-              <h2 className="text-lg font-semibold text-foreground">Yangi Korxona Qo'shish</h2>
+              <h2 className="text-lg font-semibold text-foreground">{tr("Yangi Korxona Qo'shish")}</h2>
               <button onClick={() => setOpen(false)} className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors">
                 <X className="h-5 w-5" />
               </button>
@@ -495,7 +496,7 @@ export default function OwnerVenues() {
                 {/* Left — Form inputs */}
                 <div className="space-y-4">
                   <div>
-                    <Label>Logo (ixtiyoriy)</Label>
+                    <Label>{tr("Logo (ixtiyoriy)")}</Label>
                     <div className="mt-1 flex items-center gap-3">
                       <div className="w-14 h-14 rounded-lg border border-input bg-input overflow-hidden flex items-center justify-center shrink-0">
                         {form.logoUrl ? (
@@ -506,7 +507,7 @@ export default function OwnerVenues() {
                       </div>
                       <div className="flex flex-col gap-1">
                         <label className="inline-flex items-center justify-center gap-2 h-8 px-3 border border-dashed border-border rounded-lg cursor-pointer hover:border-primary hover:bg-primary/5 transition-colors text-sm text-muted-foreground hover:text-primary">
-                          {form.logoUrl ? "Boshqa rasm" : "Logo yuklash"}
+                          {form.logoUrl ? tr("Boshqa rasm") : tr("Logo yuklash")}
                           <input
                             type="file"
                             accept="image/*"
@@ -533,42 +534,42 @@ export default function OwnerVenues() {
                           />
                         </label>
                         {form.logoUrl && (
-                          <button type="button" onClick={() => setForm((f) => ({ ...f, logoUrl: "" }))} className="text-xs text-red-500 hover:text-red-400 text-left">O'chirish</button>
+                          <button type="button" onClick={() => setForm((f) => ({ ...f, logoUrl: "" }))} className="text-xs text-red-500 hover:text-red-400 text-left">{tr("O'chirish")}</button>
                         )}
                       </div>
                     </div>
                   </div>
                   <div>
-                    <Label>Nomi *</Label>
-                    <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Korxona nomi" className="bg-input border-input mt-1" />
+                    <Label>{tr("Nomi *")}</Label>
+                    <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={tr("Korxona nomi")} className="bg-input border-input mt-1" />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <Label>Yo'nalish</Label>
+                      <Label>{tr("Yo'nalish")}</Label>
                       <Select value={form.vertical} onValueChange={(v) => setForm({ ...form, vertical: v as "horeca" | "retail", type: v === "retail" ? "supermarket" as VenueInputType : "cafe" as VenueInputType })}>
                         <SelectTrigger className="bg-input border-input mt-1"><SelectValue /></SelectTrigger>
                         <SelectContent className="bg-input border-input">
-                          <SelectItem value="horeca">Restoran / Kafe</SelectItem>
-                          <SelectItem value="retail">Supermarket / Do'kon</SelectItem>
+                          <SelectItem value="horeca">{tr("Restoran / Kafe")}</SelectItem>
+                          <SelectItem value="retail">{tr("Supermarket / Do'kon")}</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
                     <div>
-                      <Label>Turi</Label>
+                      <Label>{tr("Turi")}</Label>
                       <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v as VenueInputType })}>
                         <SelectTrigger className="bg-input border-input mt-1"><SelectValue /></SelectTrigger>
                         <SelectContent className="bg-input border-input">
                           {form.vertical === "horeca" ? (
                             <>
-                              <SelectItem value="cafe">Kafe</SelectItem>
-                              <SelectItem value="restaurant">Restoran</SelectItem>
-                              <SelectItem value="fastfood">Fastfood</SelectItem>
+                              <SelectItem value="cafe">{tr("Kafe")}</SelectItem>
+                              <SelectItem value="restaurant">{tr("Restoran")}</SelectItem>
+                              <SelectItem value="fastfood">{tr("Fastfood")}</SelectItem>
                             </>
                           ) : (
                             <>
-                              <SelectItem value="supermarket">Supermarket</SelectItem>
-                              <SelectItem value="grocery">Oziq-ovqat do'koni</SelectItem>
-                              <SelectItem value="minimarket">Minimarket</SelectItem>
+                              <SelectItem value="supermarket">{tr("Supermarket")}</SelectItem>
+                              <SelectItem value="grocery">{tr("Oziq-ovqat do'koni")}</SelectItem>
+                              <SelectItem value="minimarket">{tr("Minimarket")}</SelectItem>
                             </>
                           )}
                         </SelectContent>
@@ -579,54 +580,54 @@ export default function OwnerVenues() {
                   {/* Viloyat / Tuman */}
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <Label>Viloyat</Label>
+                      <Label>{tr("Viloyat")}</Label>
                       <Select value={form.region || "_none"} onValueChange={(v) => setForm({ ...form, region: v === "_none" ? "" : v, district: "", mahalla: "" })}>
-                        <SelectTrigger className="bg-input border-input mt-1"><SelectValue placeholder="Tanlang" /></SelectTrigger>
+                        <SelectTrigger className="bg-input border-input mt-1"><SelectValue placeholder={tr("Tanlang")} /></SelectTrigger>
                         <SelectContent className="bg-input border-input max-h-60">
-                          <SelectItem value="_none">Tanlang...</SelectItem>
+                          <SelectItem value="_none">{tr("Tanlang...")}</SelectItem>
                           {geoData.map((r) => (
-                            <SelectItem key={r.id} value={r.name}>{r.name}</SelectItem>
+                            <SelectItem key={r.id} value={r.name}>{place(r.name)}</SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
                     </div>
                     <div>
-                      <Label>Tuman</Label>
+                      <Label>{tr("Tuman")}</Label>
                       <Select value={form.district || "_none"} onValueChange={(v) => setForm({ ...form, district: v === "_none" ? "" : v, mahalla: "" })} disabled={!form.region}>
-                        <SelectTrigger className="bg-input border-input mt-1"><SelectValue placeholder="Tanlang" /></SelectTrigger>
+                        <SelectTrigger className="bg-input border-input mt-1"><SelectValue placeholder={tr("Tanlang")} /></SelectTrigger>
                         <SelectContent className="bg-input border-input max-h-60">
-                          <SelectItem value="_none">Tanlang...</SelectItem>
+                          <SelectItem value="_none">{tr("Tanlang...")}</SelectItem>
                           {districts.map((d) => (
-                            <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>
+                            <SelectItem key={d.id} value={d.name}>{place(d.name)}</SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
                     </div>
                   </div>
                   <div>
-                    <Label>Mahalla</Label>
+                    <Label>{tr("Mahalla")}</Label>
                     <Select value={form.mahalla || "_none"} onValueChange={(v) => setForm({ ...form, mahalla: v === "_none" ? "" : v })} disabled={!form.district}>
-                      <SelectTrigger className="bg-input border-input mt-1"><SelectValue placeholder="Tanlang" /></SelectTrigger>
+                      <SelectTrigger className="bg-input border-input mt-1"><SelectValue placeholder={tr("Tanlang")} /></SelectTrigger>
                       <SelectContent className="bg-input border-input max-h-60">
-                        <SelectItem value="_none">Tanlang...</SelectItem>
+                        <SelectItem value="_none">{tr("Tanlang...")}</SelectItem>
                         {mahallas.map((m, i) => (
-                          <SelectItem key={i} value={m}>{m}</SelectItem>
+                          <SelectItem key={i} value={m}>{place(m)}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                   </div>
 
                   <div>
-                    <Label>Manzil</Label>
-                    <Input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="Manzil (ixtiyoriy)" className="bg-input border-input mt-1" />
+                    <Label>{tr("Manzil")}</Label>
+                    <Input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder={tr("Manzil (ixtiyoriy)")} className="bg-input border-input mt-1" />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <Label>Telefon</Label>
+                      <Label>{tr("Telefon")}</Label>
                       <div className="mt-1"><PhoneInput value={form.phone} onChange={(phone) => setForm({ ...form, phone })} /></div>
                     </div>
                     <div>
-                      <Label>INN (STIR)</Label>
+                      <Label>{tr("INN (STIR)")}</Label>
                       <Input value={form.inn} onChange={(e) => setForm({ ...form, inn: e.target.value })} placeholder="123456789" className="bg-input border-input mt-1" />
                     </div>
                   </div>
@@ -634,7 +635,7 @@ export default function OwnerVenues() {
 
                 {/* Right — Map */}
                 <div className="space-y-3">
-                  <Label className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" /> Lokatsiya</Label>
+                  <Label className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" />{" "}{tr("Lokatsiya")}</Label>
                   <VenueMap
                     lat={form.latitude}
                     lng={form.longitude}
@@ -646,16 +647,16 @@ export default function OwnerVenues() {
                       <span>{form.latitude.toFixed(6)}, {form.longitude?.toFixed(6)}</span>
                     </div>
                   )}
-                  <p className="text-xs text-muted-foreground">Xaritaga bosib korxona joylashuvini belgilang yoki GPS tugmasini bosing</p>
+                  <p className="text-xs text-muted-foreground">{tr("Xaritaga bosib korxona joylashuvini belgilang yoki GPS tugmasini bosing")}</p>
                 </div>
               </div>
             </div>
 
             {/* Footer */}
             <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border shrink-0">
-              <Button variant="ghost" onClick={() => setOpen(false)}>Bekor qilish</Button>
+              <Button variant="ghost" onClick={() => setOpen(false)}>{tr("Bekor qilish")}</Button>
               <Button onClick={handleCreate} disabled={!form.name || createVenue.isPending} className="bg-primary hover:bg-primary/90">
-                {createVenue.isPending ? "Saqlanmoqda..." : "Saqlash"}
+                {createVenue.isPending ? tr("Saqlanmoqda...") : tr("Saqlash")}
               </Button>
             </div>
           </div>

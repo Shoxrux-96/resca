@@ -9,6 +9,8 @@ import asyncio
 
 from starlette.responses import JSONResponse
 
+from .i18n import tr
+from . import errors
 from .db import POOL_TOTAL
 
 # Qolgan ulanishlar jonli signal va orqa fondagi yozuvlar uchun
@@ -31,7 +33,7 @@ class LimitConcurrency:
             return
         slow = scope["method"] == "POST" and "/ai/" in scope["path"]
         if self.waiting >= MAX_WAITING:
-            await JSONResponse({"detail": "Server hozir band. Birozdan keyin qayta urinib ko'ring"}, 503, {"Retry-After": "5"})(scope, receive, send)
+            await JSONResponse(errors.body(503, tr("Server hozir band. Birozdan keyin qayta urinib ko'ring")), 503, {"Retry-After": "5"})(scope, receive, send)
             return
         slot = self.ai if slow else self.main
         self.waiting += 1

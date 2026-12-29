@@ -1,5 +1,6 @@
 import { useAuth } from "@/hooks/use-auth";
 import { useQuery } from "@tanstack/react-query";
+import { tr } from "@/lib/i18n";
 
 export type VenueSettings = {
   receiptQrEnabled: boolean;
@@ -11,6 +12,7 @@ export type VenueSettings = {
   waiterCancelOrder: boolean;
   waiterGiveDiscount: boolean;
   kitchenAutoAccept: boolean;
+  servicePercent: number;
   inventoryLowAlert: boolean;
 };
 
@@ -24,7 +26,7 @@ export function useVenueSettings() {
     enabled: !!venueId && !!token,
     queryFn: async () => {
       const r = await fetch(`/api/venues/${venueId}/settings`, { headers });
-      if (!r.ok) throw new Error("Sozlamalarni yuklab bo'lmadi");
+      if (!r.ok) throw new Error(tr("Sozlamalarni yuklab bo'lmadi"));
       return r.json();
     },
     staleTime: 30_000,

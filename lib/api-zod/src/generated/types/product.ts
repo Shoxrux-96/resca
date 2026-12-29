@@ -17,6 +17,11 @@ export interface Product {
   /** @nullable */
   imageUrl?: string | null;
   /** @nullable */
+  barcode?: string | null;
+  unit?: string;
+  /** Tarozida o'lchab sotiladi: miqdori kasr bo'lishi mumkin */
+  isScale?: boolean;
+  /** @nullable */
   stock?: number | null;
   isAvailable?: boolean;
   createdAt?: string;

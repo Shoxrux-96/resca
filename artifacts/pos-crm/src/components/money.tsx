@@ -1,10 +1,11 @@
 import { formatNumber, type Amount } from "@/lib/money";
+import { tr } from "@/lib/i18n";
 
 /**
  * Kartadagi umumiy summa. Uzun son kartaga sig'guncha kichrayadi; eng kichik o'lchamda ham
  * sig'masa, kasr qismi yangi qatorga tushadi. Hech qachon qirqilmaydi.
  */
-export function Money({ value, className = "", size = 1.25, unit = " so'm", prefix = "" }: {
+export function Money({ value, className = "", size = 1.25, unit = ` ${tr("so'm")}`, prefix = "" }: {
   value: Amount; className?: string; size?: number; unit?: string; prefix?: string;
 }) {
   const text = prefix + formatNumber(value);

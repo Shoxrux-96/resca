@@ -1,24 +1,23 @@
 import { useLive } from "@/lib/live";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { useTablePagination, TablePagination } from "@/components/table-pagination";
-import JsBarcode from "jsbarcode";
-import QRCode from "qrcode";
-import {
-  Package, Plus, Search, Edit2, Trash2, Barcode, X, Download, RefreshCw, QrCode,
-  DollarSign, Tag, BoxIcon, CalendarDays, FileText, ScanLine,
-} from "lucide-react";
+import { BarcodeField, CodeDialog } from "@/components/barcode-field";
+import { Package, Plus, Search, Edit2, Trash2, Barcode, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { isCountUnit, splitPacks, stockText } from "@/lib/stock";
+import { PhotoDialog, PhotoInput, uploadPhoto } from "@/components/product-photo-input";
+import { ProductPhoto } from "@/components/product-photo";
 import { ReceiveDialog } from "./receive-dialog";
 import { exactSum, formatMoney, formatNumber } from "@/lib/money";
+import { tr, trv } from "@/lib/i18n";
 
 function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ", { maximumFractionDigits: 2 }).format(n) + " so'm";
+  return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(n) + ` ${tr("so'm")}`;
 }
 
 
@@ -43,6 +42,7 @@ type Product = {
   lotNumber?: string | null;
   isScale: boolean;
   isAvailable: boolean;
+  imageUrl: string | null;
 };
 
 const UNITS = ["dona", "pachka", "blok", "kg", "gr", "litr", "metr", "quti", "paket", "dasta", "sm", "ml", "o'ram", "komplekt", "qop"];
@@ -94,6 +94,10 @@ export default function RetailProducts() {
   const venueId = user?.venueId;
   const role = user?.role as string;
   const canEdit = role === "shop_admin"; // tahrirlash va o'chirish; mahsulot qo'shish va kirim hamma hodimga ochiq
+  const [photoFor, setPhotoFor] = useState<Product | null>(null);
+  const [photo, setPhoto] = useState<string | null>(null); // formadagi rasm: saqlangani, yangi tanlangani yoki yo'q
+  const [saving, setSaving] = useState(false);
+  const running = useRef(false); // ikki marta bosilsa ham bitta mahsulot ochiladi
   const [receiving, setReceiving] = useState<Product | null>(null);
 
   const [products, setProducts] = useState<Product[]>([]);
@@ -103,49 +107,7 @@ export default function RetailProducts() {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState({ ...emptyForm });
-  const [showCode, setShowCode] = useState<{ code: string; type: "barcode" | "qrcode" } | null>(null);
-  const barcodeCanvasRef = useRef<HTMLCanvasElement>(null);
-  const qrCanvasRef = useRef<HTMLCanvasElement>(null);
-
-  const generateBarcode = useCallback(() => {
-    const code = "200" + String(Date.now()).slice(-10);
-    setForm(f => ({ ...f, barcode: code }));
-  }, []);
-
-  const detectCodeType = (code: string): "barcode" | "qrcode" => {
-    if (/^[0-9]+$/.test(code) && code.length <= 13) return "barcode";
-    if (code.length > 20 || /[a-zA-Z:\/]/.test(code)) return "qrcode";
-    return "barcode";
-  };
-
-  const renderCodePreview = useCallback((code: string, forceType?: "barcode" | "qrcode") => {
-    const type = forceType || detectCodeType(code);
-    setShowCode({ code, type });
-    setTimeout(() => {
-      if (type === "barcode" && barcodeCanvasRef.current) {
-        try {
-          JsBarcode(barcodeCanvasRef.current, code, {
-            format: "CODE128", width: 2, height: 80,
-            displayValue: true, fontSize: 16, margin: 10,
-          });
-        } catch {}
-      } else if (type === "qrcode" && qrCanvasRef.current) {
-        QRCode.toCanvas(qrCanvasRef.current, code, {
-          width: 200, margin: 2,
-        }).catch(() => {});
-      }
-    }, 50);
-  }, []);
-
-  const downloadCode = useCallback(() => {
-    if (!showCode) return;
-    const canvas = showCode.type === "barcode" ? barcodeCanvasRef.current : qrCanvasRef.current;
-    if (!canvas) return;
-    const link = document.createElement("a");
-    link.download = `${showCode.type}-${showCode.code}.png`;
-    link.href = canvas.toDataURL("image/png");
-    link.click();
-  }, [showCode]);
+  const [showCode, setShowCode] = useState<string | null>(null);
 
   const loadProducts = () => {
     if (!venueId) return;
@@ -159,6 +121,7 @@ export default function RetailProducts() {
 
   const resetForm = () => {
     setForm({ ...emptyForm });
+    setPhoto(null);
     setEditingId(null);
     setShowForm(false);
   };
@@ -198,17 +161,18 @@ export default function RetailProducts() {
       productionDate: p.productionDate ?? "",
       lotNumber: p.lotNumber ?? "",
     });
+    setPhoto(p.imageUrl);
     setEditingId(p.id);
     setShowForm(true);
   };
 
   const handleSubmit = async () => {
-    if (!venueId || !form.name || !form.price || !form.category) return;
+    if (running.current || !venueId || !form.name || !form.price || !form.category) return;
     const original = products.find(p => p.id === editingId);
     const stock = formStock(form);
     const stockUntouched = original && stock === original.stock;
     if (!stockUntouched && !form.isScale && isCountUnit(form.unit) && [form.stock, form.looseStock, stock].some(v => !Number.isInteger(Number(v || 0)))) {
-      toast({ title: "Miqdor butun son bo'lishi kerak", description: `"${form.unit}" kasr bo'lmaydi. Tarozida sotilsa, tarozi belgisini yoqing`, variant: "destructive" });
+      toast({ title: tr("Miqdor butun son bo'lishi kerak"), description: tr("\"{0}\" kasr bo'lmaydi. Tarozida sotilsa, tarozi belgisini yoqing", trv(form.unit)), variant: "destructive" });
       return;
     }
     const body = {
@@ -232,36 +196,45 @@ export default function RetailProducts() {
       isScale: form.isScale,
     };
 
+    running.current = true;
+    setSaving(true);
     try {
+      let id = editingId;
       if (editingId) {
         await apiFetch(`/api/venues/${venueId}/products/${editingId}`, {
           method: "PATCH",
           body: JSON.stringify(body),
         });
-        toast({ title: "Mahsulot yangilandi" });
+        toast({ title: tr("Mahsulot yangilandi") });
       } else {
-        await apiFetch(`/api/venues/${venueId}/products`, {
+        id = (await apiFetch<Product>(`/api/venues/${venueId}/products`, {
           method: "POST",
           body: JSON.stringify(body),
-        });
-        toast({ title: "Mahsulot qo'shildi" });
+        })).id;
+        toast({ title: tr("Mahsulot qo'shildi") });
       }
+      // Mahsulot saqlangan: rasm yuklanmasa forma qayta yuborilib, ikkinchi mahsulot ochilib qolmasin
+      if (photo !== (original?.imageUrl ?? null)) await uploadPhoto(venueId, id!, photo).catch((e: Error) =>
+        toast({ title: tr("Mahsulot saqlandi, rasm yuklanmadi"), description: tr("{0}. Ro'yxatdagi rasm belgisini bosib qayta urinib ko'ring", e.message), variant: "destructive" }));
       resetForm();
       loadProducts();
     } catch (err: any) {
-      toast({ title: "Xato", description: err.message, variant: "destructive" });
+      toast({ title: tr("Xato"), description: err.message, variant: "destructive" });
+    } finally {
+      running.current = false;
+      setSaving(false);
     }
   };
 
   const handleDelete = async (id: number) => {
     if (!venueId) return;
-    if (!confirm("Mahsulotni o'chirmoqchimisiz?")) return;
+    if (!confirm(tr("Mahsulotni o'chirmoqchimisiz?"))) return;
     try {
       await apiFetch(`/api/venues/${venueId}/products/${id}`, { method: "DELETE" });
-      toast({ title: "Mahsulot o'chirildi" });
+      toast({ title: tr("Mahsulot o'chirildi") });
       loadProducts();
     } catch (err: any) {
-      toast({ title: "Xato", description: err.message, variant: "destructive" });
+      toast({ title: tr("Xato"), description: err.message, variant: "destructive" });
     }
   };
 
@@ -283,7 +256,7 @@ export default function RetailProducts() {
     <div className="space-y-4 p-4 md:p-6">
       <div className="flex justify-between items-center">
         <h1 className="text-2xl font-bold flex items-center gap-2">
-          <Package className="h-6 w-6" /> Mahsulotlar
+          <Package className="h-6 w-6" />{" "}{tr("Mahsulotlar")}
         </h1>
       </div>
 
@@ -292,7 +265,7 @@ export default function RetailProducts() {
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Qidirish..."
+            placeholder={tr("Qidirish...")}
             value={search}
             onChange={e => { setSearch(e.target.value); resetPage(); }}
             className="pl-10 h-9"
@@ -300,11 +273,11 @@ export default function RetailProducts() {
         </div>
         <select className="h-9 rounded-md border border-input bg-background px-3 text-sm min-w-[160px]"
           value={catFilter} onChange={e => { setCatFilter(e.target.value); resetPage(); }}>
-          <option value="">Barcha kategoriya</option>
-          {usedCategories.map(c => <option key={c} value={c}>{c}</option>)}
+          <option value="">{tr("Barcha kategoriya")}</option>
+          {usedCategories.map(c => <option key={c} value={c}>{trv(c)}</option>)}
         </select>
         <Button onClick={() => { resetForm(); setShowForm(true); }} className="bg-primary hover:bg-primary/90 h-9 shrink-0">
-          <Plus className="h-4 w-4 mr-1" /> Yangi mahsulot
+          <Plus className="h-4 w-4 mr-1" />{" "}{tr("Yangi mahsulot")}
         </Button>
       </div>
 
@@ -320,7 +293,7 @@ export default function RetailProducts() {
                   <div className="bg-white/20 rounded-lg p-2">
                     <Package className="h-4 w-4 text-white" />
                   </div>
-                  <h2 className="text-base font-bold text-white">{editingId ? "Mahsulotni tahrirlash" : "Yangi mahsulot"}</h2>
+                  <h2 className="text-base font-bold text-white">{editingId ? tr("Mahsulotni tahrirlash") : tr("Yangi mahsulot")}</h2>
                 </div>
                 <button onClick={resetForm} className="bg-white/20 hover:bg-white/30 rounded-lg p-1.5 transition-colors">
                   <X className="h-4 w-4 text-white" />
@@ -330,14 +303,19 @@ export default function RetailProducts() {
 
             {/* Body */}
             <div className="overflow-y-auto max-h-[calc(90vh-130px)] px-5 py-4 space-y-3">
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1 block">{tr("Rasmi (ixtiyoriy, onlayn do'kon va botda ko'rinadi)")}</label>
+                <PhotoInput value={photo} category={form.category} onChange={setPhoto} />
+              </div>
+
               {/* Nomi + Tarozi */}
               <div className="flex items-end gap-2.5">
                 <div className="flex-1">
-                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Mahsulot nomi *</label>
-                  <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Masalan: Coca-Cola 1.5L" className="h-9 border-input bg-input" />
+                  <label className="text-xs font-medium text-muted-foreground mb-1 block">{tr("Mahsulot nomi *")}</label>
+                  <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder={tr("Masalan: Coca-Cola 1.5L")} className="h-9 border-input bg-input" />
                 </div>
                 <div className="flex items-center gap-2 shrink-0 pb-0.5">
-                  <span className="text-xs text-muted-foreground">⚖ Tarozi</span>
+                  <span className="text-xs text-muted-foreground">{tr("⚖ Tarozi")}</span>
                   <button type="button" onClick={() => setForm(f => ({ ...f, isScale: !f.isScale }))}
                     className={`relative w-11 h-6 rounded-full transition-colors ${form.isScale ? "bg-primary" : "bg-muted-foreground/40"}`}>
                     <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${form.isScale ? "translate-x-5" : ""}`} />
@@ -348,15 +326,15 @@ export default function RetailProducts() {
               {/* Kategoriya + Muddat */}
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Kategoriya *</label>
+                  <label className="text-xs font-medium text-muted-foreground mb-1 block">{tr("Kategoriya *")}</label>
                   <select className="flex h-9 w-full rounded-md border border-input bg-input px-3 py-1.5 text-sm"
                     value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))}>
-                    <option value="">Tanlang...</option>
-                    {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                    <option value="">{tr("Tanlang...")}</option>
+                    {CATEGORIES.map(c => <option key={c} value={c}>{trv(c)}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Yaroqlilik muddati</label>
+                  <label className="text-xs font-medium text-muted-foreground mb-1 block">{tr("Yaroqlilik muddati")}</label>
                   <input type="date" value={form.expiryDate} onChange={e => setForm(f => ({ ...f, expiryDate: e.target.value }))}
                     className="flex h-9 w-full rounded-md border border-input bg-input px-3 py-1.5 text-sm [&::-webkit-calendar-picker-indicator]:order-1 [&::-webkit-calendar-picker-indicator]:ml-auto" />
                 </div>
@@ -365,10 +343,10 @@ export default function RetailProducts() {
               {/* Ishlab chiqaruvchi va partiya */}
               <div className="grid grid-cols-2 gap-2.5">
                 {([
-                  ["manufacturer", "Ishlab chiqaruvchi", "text"],
-                  ["country", "Davlat", "text"],
-                  ["productionDate", "Ishlab chiqarilgan sana", "date"],
-                  ["lotNumber", "Partiya raqami", "text"],
+                  ["manufacturer", tr("Ishlab chiqaruvchi"), "text"],
+                  ["country", tr("Davlat"), "text"],
+                  ["productionDate", tr("Ishlab chiqarilgan sana"), "date"],
+                  ["lotNumber", tr("Partiya raqami"), "text"],
                 ] as const).map(([key, label, type]) => (
                   <div key={key}>
                     <label className="text-xs font-medium text-muted-foreground mb-1 block">{label}</label>
@@ -380,43 +358,43 @@ export default function RetailProducts() {
               {/* Narxlar */}
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Tan narx *</label>
+                  <label className="text-xs font-medium text-muted-foreground mb-1 block">{tr("Tan narx *")}</label>
                   <div className="relative">
                     <Input type="number" value={form.costPrice} onChange={e => setForm(f => ({ ...f, costPrice: e.target.value }))} placeholder="0" className="h-9 pr-12 border-input bg-input" />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">so'm</span>
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{tr("so'm")}</span>
                   </div>
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Sotuv narx *</label>
+                  <label className="text-xs font-medium text-muted-foreground mb-1 block">{tr("Sotuv narx *")}</label>
                   <div className="relative">
                     <Input type="number" value={form.price} onChange={e => setForm(f => ({ ...f, price: e.target.value }))} placeholder="0" className="h-9 pr-12 border-input bg-input" />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">so'm</span>
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">{tr("so'm")}</span>
                   </div>
                 </div>
               </div>
               {form.costPrice && form.price && Number(form.price) > Number(form.costPrice) && (
                 <div className="text-xs text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 rounded-lg px-3 py-1.5 -mt-1">
-                  Foyda: {new Intl.NumberFormat("uz-UZ", { maximumFractionDigits: 2 }).format(Number(form.price) - Number(form.costPrice))} so'm ({Number((((Number(form.price) - Number(form.costPrice)) / Number(form.costPrice)) * 100).toFixed(2))}%)
+                  {tr("Foyda: {0} so'm ({1}%)", new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 }).format(Number(form.price) - Number(form.costPrice)), Number((((Number(form.price) - Number(form.costPrice)) / Number(form.costPrice)) * 100).toFixed(2)))}
                 </div>
               )}
 
               {editingId && (
                 <p className="text-xs text-muted-foreground -mt-1">
-                  Miqdorni oshirsangiz, qo'shilgani shu tan narx bilan yangi partiya bo'ladi, eskisining narxi o'zgarmaydi. Faqat tan narxni o'zgartirsangiz, hozir sotilayotgan partiya narxi tuzatiladi.
+                  {tr("Miqdorni oshirsangiz, qo'shilgani shu tan narx bilan yangi partiya bo'ladi, eskisining narxi o'zgarmaydi. Faqat tan narxni o'zgartirsangiz, hozir sotilayotgan partiya narxi tuzatiladi.")}
                 </p>
               )}
 
               {/* Miqdor + Birlik */}
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Miqdori{formPackSize(form) > 1 ? `, ${form.packUnit}` : ""} *</label>
+                  <label className="text-xs font-medium text-muted-foreground mb-1 block">{tr("Miqdori{0} *", formPackSize(form) > 1 ? `, ${trv(form.packUnit)}` : "")}</label>
                   <Input type="number" value={form.stock} onChange={e => setForm(f => ({ ...f, stock: e.target.value }))} placeholder="0" className="h-9 border-input bg-input" />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Birlik *</label>
+                  <label className="text-xs font-medium text-muted-foreground mb-1 block">{tr("Birlik *")}</label>
                   <select className="flex h-9 w-full rounded-md border border-input bg-input px-3 py-1.5 text-sm"
                     value={form.unit} onChange={e => setForm(f => ({ ...f, unit: e.target.value }))}>
-                    {UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+                    {UNITS.map(u => <option key={u} value={u}>{trv(u)}</option>)}
                   </select>
                 </div>
               </div>
@@ -424,85 +402,62 @@ export default function RetailProducts() {
               {formPackSize(form) > 1 && (
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label htmlFor="loose-stock" className="text-xs font-medium text-muted-foreground mb-1 block">Yana ochiq {form.unit}</label>
+                    <label htmlFor="loose-stock" className="text-xs font-medium text-muted-foreground mb-1 block">{tr("Yana ochiq {0}", trv(form.unit))}</label>
                     <Input id="loose-stock" type="number" min="0" value={form.looseStock} onChange={e => setForm(f => ({ ...f, looseStock: e.target.value }))} placeholder="0" className="h-9 border-input bg-input" />
                   </div>
-                  <div className="self-end pb-2 text-xs text-muted-foreground">Jami: {formatNumber(formStock(form) ?? 0)} {form.unit}</div>
+                  <div className="self-end pb-2 text-xs text-muted-foreground">{tr("Jami: {0} {1}", formatNumber(formStock(form) ?? 0), trv(form.unit))}</div>
                 </div>
               )}
 
               {/* Qadoq */}
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Qadoq turi</label>
+                  <label className="text-xs font-medium text-muted-foreground mb-1 block">{tr("Qadoq turi")}</label>
                   <select className="flex h-9 w-full rounded-md border border-input bg-input px-3 py-1.5 text-sm"
                     value={form.packUnit} onChange={e => setPack({ packUnit: e.target.value, packSize: e.target.value ? (form.packSize || "1") : "" })}>
-                    <option value="">Qadoqsiz</option>
-                    {PACK_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+                    <option value="">{tr("Qadoqsiz")}</option>
+                    {PACK_UNITS.map(u => <option key={u} value={u}>{trv(u)}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-muted-foreground mb-1 block">1 {form.packUnit || "qadoq"} = ? {form.unit}</label>
+                  <label className="text-xs font-medium text-muted-foreground mb-1 block">1 {trv(form.packUnit) || tr("qadoq")} = ? {trv(form.unit)}</label>
                   <Input type="number" value={form.packSize} onChange={e => setPack({ packSize: e.target.value })}
                     placeholder="6" min="1" disabled={!form.packUnit} className="h-9 border-input bg-input" />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Qadoq narxi</label>
+                  <label className="text-xs font-medium text-muted-foreground mb-1 block">{tr("Qadoq narxi")}</label>
                   <Input type="number" value={form.packPrice} onChange={e => setForm(f => ({ ...f, packPrice: e.target.value }))}
                     placeholder="0" min="0" disabled={!form.packUnit} className="h-9 border-input bg-input" />
                 </div>
               </div>
               {form.packUnit && form.packSize && (
                 <div className="text-xs text-primary bg-primary/10 rounded-lg px-3 py-1.5 -mt-1">
-                  1 {form.packUnit} = {form.packSize} {form.unit}{form.packPrice ? `, qadoq narxi: ${Number(form.packPrice).toLocaleString()} so'm` : ""}. Bloklab ham donalab ham sotish mumkin.
+                  {tr("1 {0} = {1} {2}{3}. Bloklab ham donalab ham sotish mumkin.", trv(form.packUnit), form.packSize, trv(form.unit), form.packPrice ? tr(", qadoq narxi: {0} so'm", Number(form.packPrice).toLocaleString("ru-RU")) : "")}
                 </div>
               )}
 
               {formPackSize(form) > 1 && Number(form.packPrice) > 0 && Number(form.costPrice) > 0 && Number(form.packPrice) <= Number(form.costPrice) * formPackSize(form) && (
                 <div className="text-xs text-red-500 bg-red-500/10 rounded-lg px-3 py-1.5 -mt-1">
-                  1 {form.packUnit} tan narxi {formatMoney(exactSum([[form.costPrice, form.packSize]]))}: qadoq narxi undan yuqori emas, foyda bo'lmaydi.
+                  {tr("1 {0} tan narxi {1}: qadoq narxi undan yuqori emas, foyda bo'lmaydi.", trv(form.packUnit), formatMoney(exactSum([[form.costPrice, form.packSize]])))}
                 </div>
               )}
 
-              {/* Barcode / QR code */}
-              <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1 block">Barcode / QR code</label>
-                <div className="flex gap-1.5">
-                  <Input value={form.barcode} onChange={e => setForm(f => ({ ...f, barcode: e.target.value }))} placeholder="Shtrix kod, barcode yoki QR code" className="flex-1 h-9 border-input bg-input" />
-                  <Button type="button" size="icon" variant="outline" className="shrink-0 h-9 w-9" title="Generatsiya"
-                    onClick={generateBarcode}>
-                    <RefreshCw className="h-3.5 w-3.5" />
-                  </Button>
-                  {form.barcode && (
-                    <>
-                      <Button type="button" size="icon" variant="outline" className="shrink-0 h-9 w-9" title="Barcode"
-                        onClick={() => renderCodePreview(form.barcode, "barcode")}>
-                        <Barcode className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button type="button" size="icon" variant="outline" className="shrink-0 h-9 w-9" title="QR code"
-                        onClick={() => renderCodePreview(form.barcode, "qrcode")}>
-                        <QrCode className="h-3.5 w-3.5" />
-                      </Button>
-                    </>
-                  )}
-                </div>
-                <p className="text-xs text-muted-foreground mt-1">Barcode mavjud bo'lmagan mahsulotlarga ↻ tugmasi orqali barcode generatsiya qilinadi</p>
-              </div>
+              <BarcodeField value={form.barcode} onChange={barcode => setForm(f => ({ ...f, barcode }))} />
 
               {/* Tavsif */}
               <div>
-                <label className="text-xs font-medium text-muted-foreground mb-1 block">Tavsif</label>
-                <Input value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Qo'shimcha ma'lumot" className="h-9 border-input bg-input" />
+                <label className="text-xs font-medium text-muted-foreground mb-1 block">{tr("Tavsif (onlayn do'kon va botda mijozga ko'rinadi)")}</label>
+                <Input value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder={tr("Qo'shimcha ma'lumot")} className="h-9 border-input bg-input" />
               </div>
             </div>
 
             {/* Footer */}
             <div className="flex items-center justify-between px-5 py-3 border-t border-border bg-muted">
-              <p className="text-xs text-muted-foreground">* — majburiy maydonlar</p>
+              <p className="text-xs text-muted-foreground">{tr("* — majburiy maydonlar")}</p>
               <div className="flex gap-2">
-                <Button variant="outline" onClick={resetForm} className="h-9 px-4 text-sm">Bekor qilish</Button>
-                <Button onClick={handleSubmit} className="h-9 px-5 text-sm ">
-                  {editingId ? "Saqlash" : "Qo'shish"}
+                <Button variant="outline" onClick={resetForm} className="h-9 px-4 text-sm">{tr("Bekor qilish")}</Button>
+                <Button onClick={handleSubmit} disabled={saving} className="h-9 px-5 text-sm ">
+                  {saving ? tr("Saqlanmoqda...") : editingId ? tr("Saqlash") : tr("Qo'shish")}
                 </Button>
               </div>
             </div>
@@ -517,29 +472,33 @@ export default function RetailProducts() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b bg-muted/50">
-                  <th className="text-left p-3 font-medium">Nomi</th>
-                  <th className="text-left p-3 font-medium">Kategoriya</th>
-                  <th className="text-left p-3 font-medium">Barcode</th>
-                  {canEdit && <th className="text-right p-3 font-medium">Tan narx</th>}
-                  <th className="text-right p-3 font-medium">Sotuv narx</th>
-                  <th className="text-left p-3 font-medium">Birlik</th>
-                  <th className="text-right p-3 font-medium">Miqdori</th>
-                  <th className="text-right p-3 font-medium">Amallar</th>
+                  <th className="text-left p-3 font-medium">{tr("Nomi")}</th>
+                  <th className="text-left p-3 font-medium">{tr("Kategoriya")}</th>
+                  <th className="text-left p-3 font-medium">{tr("Barcode")}</th>
+                  {canEdit && <th className="text-right p-3 font-medium">{tr("Tan narx")}</th>}
+                  <th className="text-right p-3 font-medium">{tr("Sotuv narx")}</th>
+                  <th className="text-left p-3 font-medium">{tr("Birlik")}</th>
+                  <th className="text-right p-3 font-medium">{tr("Miqdori")}</th>
+                  <th className="text-right p-3 font-medium">{tr("Amallar")}</th>
                 </tr>
               </thead>
               <tbody>
                 {paginated.map(p => (
                   <tr key={p.id} className="border-b hover:bg-muted/30">
                     <td className="p-3">
-                      <div className="font-medium">{p.name}</div>
-                      {p.description && <div className="text-xs text-muted-foreground">{p.description}</div>}
+                      <div className="flex items-center gap-3">
+                        <button type="button" title={p.imageUrl ? tr("Rasm") : tr("Rasm qo'yish")} aria-label={tr("{0}: rasm", p.name)} disabled={!canEdit && !!p.imageUrl} onClick={() => setPhotoFor(p)}
+                          className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-border enabled:hover:ring-2 enabled:hover:ring-primary"><ProductPhoto url={p.imageUrl} category={p.category} /></button>
+                        <div><div className="font-medium">{p.name}</div>
+                          {p.description && <div className="text-xs text-muted-foreground">{p.description}</div>}</div>
+                      </div>
                     </td>
-                    <td className="p-3">{p.category}</td>
+                    <td className="p-3">{trv(p.category)}</td>
                     <td className="p-3">
                       {p.barcode ? (
                         <div className="flex items-center gap-1">
                           <button className="flex items-center gap-1 text-xs hover:text-primary cursor-pointer"
-                            onClick={() => renderCodePreview(p.barcode!)} title="Ko'rish">
+                            onClick={() => setShowCode(p.barcode)} title={tr("Ko'rish")}>
                             <Barcode className="h-3 w-3" /> {p.barcode}
                           </button>
                         </div>
@@ -550,13 +509,13 @@ export default function RetailProducts() {
                     {canEdit && <td className="p-3 text-right">{p.costPrice ? fmt(p.costPrice) : "—"}</td>}
                     <td className="p-3 text-right font-medium">{fmt(p.price)}</td>
                     <td className="p-3">
-                      {p.packUnit && p.packSize > 1 ? <>1 {p.packUnit} = {formatNumber(p.packSize)} {p.unit}{!!p.packPrice && <div className="whitespace-nowrap text-xs text-muted-foreground">{formatMoney(p.packPrice)}</div>}</> : p.unit}
+                      {p.packUnit && p.packSize > 1 ? <>1 {trv(p.packUnit)} = {formatNumber(p.packSize)} {trv(p.unit)}{!!p.packPrice && <div className="whitespace-nowrap text-xs text-muted-foreground">{formatMoney(p.packPrice)}</div>}</> : trv(p.unit)}
                     </td>
-                    <td className="p-3 text-right">{p.stock == null ? "—" : <>{formatNumber(p.stock)} {p.unit}{splitPacks(p) && <div className="whitespace-nowrap text-xs text-muted-foreground">{stockText(p)}</div>}</>}</td>
+                    <td className="p-3 text-right">{p.stock == null ? "—" : <>{formatNumber(p.stock)} {trv(p.unit)}{splitPacks(p) && <div className="whitespace-nowrap text-xs text-muted-foreground">{stockText(p)}</div>}</>}</td>
                     <td className="p-3 text-right">
                       <div className="flex justify-end gap-1">
                         <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setReceiving(p)}>
-                          <Plus className="mr-1 h-3 w-3" /> Kirim
+                          <Plus className="mr-1 h-3 w-3" />{" "}{tr("Kirim")}
                         </Button>
                         {canEdit && <>
                         <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => startEdit(p)}>
@@ -571,7 +530,7 @@ export default function RetailProducts() {
                   </tr>
                 ))}
                 {filtered.length === 0 && (
-                  <tr><td colSpan={8} className="p-8 text-center text-muted-foreground">Mahsulot topilmadi</td></tr>
+                  <tr><td colSpan={8} className="p-8 text-center text-muted-foreground">{tr("Mahsulot topilmadi")}</td></tr>
                 )}
               </tbody>
             </table>
@@ -580,38 +539,14 @@ export default function RetailProducts() {
         </CardContent>
       </Card>
 
+      {photoFor && venueId && <PhotoDialog venueId={venueId} product={photoFor} canRemove={canEdit} onClose={() => setPhotoFor(null)} onSaved={() => { setPhotoFor(null); loadProducts(); }} />}
+
       {receiving && (
         <ReceiveDialog product={receiving} canPrice={canEdit || role === "warehouse_manager"} onClose={() => setReceiving(null)}
           onSaved={() => { setReceiving(null); loadProducts(); }} />
       )}
 
-      {/* Code preview modal (Barcode / QR Code) */}
-      {showCode && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => setShowCode(null)}>
-          <div className="bg-background rounded-xl shadow-2xl p-6 w-full max-w-md" onClick={e => e.stopPropagation()}>
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-semibold">
-                {showCode.type === "qrcode" ? "QR Code" : "Barcode"}: {showCode.code}
-              </h3>
-              <button onClick={() => setShowCode(null)} className="text-muted-foreground hover:text-foreground">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="flex justify-center bg-white rounded-lg p-4">
-              <canvas ref={barcodeCanvasRef} style={{ display: showCode.type === "barcode" ? "block" : "none" }} />
-              <canvas ref={qrCanvasRef} style={{ display: showCode.type === "qrcode" ? "block" : "none" }} />
-            </div>
-            <div className="flex justify-center gap-2 mt-4">
-              <Button variant="outline" onClick={() => renderCodePreview(showCode.code, showCode.type === "barcode" ? "qrcode" : "barcode")}>
-                {showCode.type === "barcode" ? <><QrCode className="h-4 w-4 mr-2" /> QR Code</> : <><Barcode className="h-4 w-4 mr-2" /> Barcode</>}
-              </Button>
-              <Button onClick={downloadCode} className="bg-primary hover:bg-primary/90">
-                <Download className="h-4 w-4 mr-2" /> PNG yuklab olish
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      {showCode && <CodeDialog code={showCode} onClose={() => setShowCode(null)} />}
     </div>
   );
 }

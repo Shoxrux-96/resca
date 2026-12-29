@@ -1,3 +1,4 @@
+import { AppLinksCard } from "@/components/app-links-card";
 import { Money } from "@/components/money";
 import { compact, exactSum, formatMoney } from "@/lib/money";
 import { useLive } from "@/lib/live";
@@ -15,27 +16,28 @@ import {
   ChevronLeft, ChevronRight, Activity, Download,
 } from "lucide-react";
 import * as XLSX from "xlsx";
+import { LOCALE, tr } from "@/lib/i18n";
 
 const fmt = formatMoney;
 
 const fmtShort = compact;
 
 function fmtDate(d: string) {
-  return new Date(d).toLocaleDateString("uz-UZ", { day: "2-digit", month: "short", year: "numeric" });
+  return new Date(d).toLocaleDateString(LOCALE, { day: "2-digit", month: "short", year: "numeric" });
 }
 
 function monthName(m: number) {
-  const names = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"];
+  const names = [tr("Yanvar"), tr("Fevral"), tr("Mart"), tr("Aprel"), tr("May"), tr("Iyun"), tr("Iyul"), tr("Avgust"), tr("Sentabr"), tr("Oktabr"), tr("Noyabr"), tr("Dekabr")];
   return names[m - 1] || m;
 }
 
 function monthNameShort(m: number) {
-  const names = ["Yan", "Fev", "Mar", "Apr", "May", "Iyun", "Iyul", "Avg", "Sen", "Okt", "Noy", "Dek"];
+  const names = [tr("Yan"), tr("Fev"), tr("Mar"), tr("Apr"), tr("May"), tr("Iyun"), tr("Iyul"), tr("Avg"), tr("Sen"), tr("Okt"), tr("Noy"), tr("Dek")];
   return names[m - 1] || m;
 }
 
 function dayName(year: number, month: number, day: number) {
-  const names = ["Yak", "Dush", "Sesh", "Chor", "Pay", "Jum", "Shan"];
+  const names = [tr("Yak"), tr("Dush"), tr("Sesh"), tr("Chor"), tr("Pay"), tr("Jum"), tr("Shan")];
   return names[new Date(year, month - 1, day).getDay()];
 }
 
@@ -104,9 +106,9 @@ function StatusBadge({ status }: { status: string }) {
     failed: "bg-red-500/10 text-red-400", refunded: "bg-purple-500/10 text-purple-400",
   };
   const labels: Record<string, string> = {
-    active: "Faol", expired: "Muddati o'tgan", cancelled: "Bekor qilingan",
-    trial: "Sinov", paid: "To'langan", pending: "Kutilmoqda",
-    failed: "Muvaffaqiyatsiz", refunded: "Qaytarilgan",
+    active: tr("Faol"), expired: tr("Muddati o'tgan"), cancelled: tr("Bekor qilingan"),
+    trial: tr("Sinov"), paid: tr("To'langan"), pending: tr("Kutilmoqda"),
+    failed: tr("Muvaffaqiyatsiz"), refunded: tr("Qaytarilgan"),
   };
   return (
     <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${styles[status] || "bg-zinc-500/10 text-muted-foreground"}`}>
@@ -140,7 +142,7 @@ function CustomTooltip({ active, payload, label }: any) {
           </div>
         ))}
         {payload[0]?.payload?.count != null && (
-          <p className="text-muted-foreground text-xs mt-1">To'lovlar: {payload[0].payload.count} ta</p>
+          <p className="text-muted-foreground text-xs mt-1">{tr("To'lovlar: {0} ta", payload[0].payload.count)}</p>
         )}
       </div>
     );
@@ -170,7 +172,7 @@ function fillMonths(data: { month: number; total: number; count: number }[]) {
   const filled: { name: string; daromad: number; count: number }[] = [];
   for (let m = 1; m <= 12; m++) {
     const match = data.find((x) => x.month === m);
-    filled.push({ name: monthNameShort(m), daromad: match?.total || 0, count: match?.count || 0 });
+    filled.push({ name: String(monthNameShort(m)), daromad: match?.total || 0, count: match?.count || 0 });
   }
   return filled;
 }
@@ -224,9 +226,9 @@ export default function OwnerDashboard() {
 
   const statusChartData = useMemo(
     () => [
-      { name: "To'langan", value: data?.paidCount || 0, color: "#22c55e" },
-      { name: "Kutilmoqda", value: data?.pendingCount || 0, color: "#f59e0b" },
-      { name: "Muvaffaqiyatsiz", value: data?.failedCount || 0, color: "#ef4444" },
+      { name: tr("To'langan"), value: data?.paidCount || 0, color: "#22c55e" },
+      { name: tr("Kutilmoqda"), value: data?.pendingCount || 0, color: "#f59e0b" },
+      { name: tr("Muvaffaqiyatsiz"), value: data?.failedCount || 0, color: "#ef4444" },
     ].filter((s) => s.value > 0),
     [data],
   );
@@ -247,18 +249,18 @@ export default function OwnerDashboard() {
       <div className="flex items-center justify-center h-64">
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          <p className="text-muted-foreground text-sm">Yuklanmoqda...</p>
+          <p className="text-muted-foreground text-sm">{tr("Yuklanmoqda...")}</p>
         </div>
       </div>
     );
   }
 
   const statsCards = [
-    { title: "Jami Korxonalar", value: data?.totalVenues ?? 0, suffix: "ta", icon: Store, color: "text-primary", bg: "bg-primary/10" },
-    { title: "Oylik daromad", value: <Money value={data?.totalMonthlyRevenue ?? 0} size={1.125} />, suffix: "", icon: DollarSign, color: "text-green-500", bg: "bg-green-500/10" },
-    { title: "Yillik daromad", value: <Money value={data?.totalYearlyRevenue ?? 0} size={1.125} />, suffix: "", icon: TrendingUp, color: "text-emerald-500", bg: "bg-emerald-500/10" },
-    { title: "Faol obunalar", value: data?.activeSubscriptions ?? 0, suffix: "ta", icon: CheckCircle, color: "text-green-500", bg: "bg-green-500/10" },
-    { title: "Muddati o'tgan", value: data?.expiredSubscriptions ?? 0, suffix: "ta", icon: XCircle, color: "text-red-500", bg: "bg-red-500/10" },
+    { title: tr("Jami Korxonalar"), value: data?.totalVenues ?? 0, suffix: tr("ta"), icon: Store, color: "text-primary", bg: "bg-primary/10" },
+    { title: tr("Oylik daromad"), value: <Money value={data?.totalMonthlyRevenue ?? 0} size={1.125} />, suffix: "", icon: DollarSign, color: "text-green-500", bg: "bg-green-500/10" },
+    { title: tr("Yillik daromad"), value: <Money value={data?.totalYearlyRevenue ?? 0} size={1.125} />, suffix: "", icon: TrendingUp, color: "text-emerald-500", bg: "bg-emerald-500/10" },
+    { title: tr("Faol obunalar"), value: data?.activeSubscriptions ?? 0, suffix: tr("ta"), icon: CheckCircle, color: "text-green-500", bg: "bg-green-500/10" },
+    { title: tr("Muddati o'tgan"), value: data?.expiredSubscriptions ?? 0, suffix: tr("ta"), icon: XCircle, color: "text-red-500", bg: "bg-red-500/10" },
   ];
 
   // Daily chart helpers
@@ -278,8 +280,8 @@ export default function OwnerDashboard() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
-        <p className="text-muted-foreground mt-1 text-sm">Barcha filiallar bo'yicha umumiy ko'rinish</p>
+        <h1 className="text-2xl font-bold text-foreground">{tr("Dashboard")}</h1>
+        <p className="text-muted-foreground mt-1 text-sm">{tr("Barcha filiallar bo'yicha umumiy ko'rinish")}</p>
       </div>
 
       {/* ── STATS CARDS ── */}
@@ -305,12 +307,12 @@ export default function OwnerDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card className="bg-card border-border">
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-foreground text-sm">Eng so'nggi korxonalar</CardTitle>
+            <CardTitle className="text-foreground text-sm">{tr("Eng so'nggi korxonalar")}</CardTitle>
             <div className="flex items-center gap-1">
               <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => downloadExcel(
                 (data?.latestVenues || []).map(v => ({ "Korxona": v.venueName, "Buyurtmalar": v.orderCount, "Bugungi daromad": v.todayRevenue, "Qarz": v.totalDebt })),
-                "eng-songgi-korxonalar", "Korxonalar"
-              )} title="Excel yuklash">
+                "eng-songgi-korxonalar", tr("Korxonalar")
+              )} title={tr("Excel yuklash")}>
                 <Download className="h-3.5 w-3.5" />
               </Button>
               <Store className="h-4 w-4 text-muted-foreground" />
@@ -318,7 +320,7 @@ export default function OwnerDashboard() {
           </CardHeader>
           <CardContent>
             {!data?.latestVenues?.length ? (
-              <p className="text-muted-foreground text-sm py-4 text-center">Korxona topilmadi</p>
+              <p className="text-muted-foreground text-sm py-4 text-center">{tr("Korxona topilmadi")}</p>
             ) : (
               <div className="space-y-2">
                 {data.latestVenues.slice(0, 5).map((v) => (
@@ -330,7 +332,7 @@ export default function OwnerDashboard() {
                       </div>
                       <div className="min-w-0">
                         <p className="font-medium text-foreground text-sm truncate">{v.venueName}</p>
-                        <p className="text-xs text-muted-foreground">{v.orderCount} buyurtma · {fmt(v.todayRevenue)}</p>
+                        <p className="text-xs text-muted-foreground">{tr("{0} buyurtma · {1}", v.orderCount, fmt(v.todayRevenue))}</p>
                       </div>
                     </div>
                     <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-foreground transition-colors shrink-0" />
@@ -343,12 +345,12 @@ export default function OwnerDashboard() {
 
         <Card className="bg-card border-border">
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-foreground text-sm">So'nggi to'lovlar</CardTitle>
+            <CardTitle className="text-foreground text-sm">{tr("So'nggi to'lovlar")}</CardTitle>
             <div className="flex items-center gap-1">
               <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => downloadExcel(
                 (data?.recentPayments || []).map(p => ({ "Korxona": p.venueName || `#${p.venueId}`, "Summa": p.amount, "Holat": p.status, "Sana": fmtDate(p.createdAt) })),
-                "songgi-tolovlar", "To'lovlar"
-              )} title="Excel yuklash">
+                "songgi-tolovlar", tr("To'lovlar")
+              )} title={tr("Excel yuklash")}>
                 <Download className="h-3.5 w-3.5" />
               </Button>
               <CreditCard className="h-4 w-4 text-muted-foreground" />
@@ -356,7 +358,7 @@ export default function OwnerDashboard() {
           </CardHeader>
           <CardContent>
             {!data?.recentPayments?.length ? (
-              <p className="text-muted-foreground text-sm py-4 text-center">To'lovlar mavjud emas</p>
+              <p className="text-muted-foreground text-sm py-4 text-center">{tr("To'lovlar mavjud emas")}</p>
             ) : (
               <div className="space-y-2">
                 {data.recentPayments.slice(0, 5).map((p) => (
@@ -387,7 +389,7 @@ export default function OwnerDashboard() {
         <CardHeader className="flex flex-row items-center justify-between pb-2">
           <div className="flex items-center gap-2">
             <CalendarDays className="h-4 w-4 text-muted-foreground shrink-0" />
-            <CardTitle className="text-foreground text-sm">Kunlik daromad</CardTitle>
+            <CardTitle className="text-foreground text-sm">{tr("Kunlik daromad")}</CardTitle>
           </div>
           <div className="flex items-center gap-2">
             <Button variant="outline" size="icon" className="h-7 w-7" onClick={prevDay}>
@@ -402,8 +404,8 @@ export default function OwnerDashboard() {
             <div className="w-px h-5 bg-border mx-1" />
             <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => downloadExcel(
               dailyData.map(d => ({ "Kun": d.name, "Daromad": d.daromad, "To'lovlar": d.count })),
-              `kunlik-daromad-${dayYear}-${dayMonth}`, "Kunlik"
-            )} title="Excel yuklash">
+              tr("kunlik-daromad-{0}-{1}", dayYear, dayMonth), tr("Kunlik")
+            )} title={tr("Excel yuklash")}>
               <Download className="h-3.5 w-3.5" />
             </Button>
           </div>
@@ -411,16 +413,16 @@ export default function OwnerDashboard() {
         <CardContent>
           <div className="flex gap-4 mb-4 text-xs">
             <div className="bg-muted/50 rounded-lg px-3 py-2">
-              <p className="text-muted-foreground">Jami</p>
+              <p className="text-muted-foreground">{tr("Jami")}</p>
               <p className="text-foreground font-bold">{fmt(dailyTotal)}</p>
             </div>
             <div className="bg-muted/50 rounded-lg px-3 py-2">
-              <p className="text-muted-foreground">O'rtacha</p>
-              <p className="text-foreground font-bold">{dailyAvg ? fmt(dailyAvg) : "0 so'm"}</p>
+              <p className="text-muted-foreground">{tr("O'rtacha")}</p>
+              <p className="text-foreground font-bold">{dailyAvg ? fmt(dailyAvg) : tr("0 so'm")}</p>
             </div>
             <div className="bg-muted/50 rounded-lg px-3 py-2">
-              <p className="text-muted-foreground">Eng yuqori</p>
-              <p className="text-green-400 font-bold">{dailyBest ? fmt(dailyBest) : "0 so'm"}</p>
+              <p className="text-muted-foreground">{tr("Eng yuqori")}</p>
+              <p className="text-green-400 font-bold">{dailyBest ? fmt(dailyBest) : tr("0 so'm")}</p>
             </div>
           </div>
           <ResponsiveContainer width="100%" height={300}>
@@ -438,8 +440,8 @@ export default function OwnerDashboard() {
               {dailyAvg > 0 && <ReferenceLine y={dailyAvg} stroke="hsl(var(--muted-foreground))" strokeDasharray="5 5" strokeOpacity={0.6} />}
               <Area type="monotone" dataKey="daromad" name="Daromad" stroke="#22c55e" strokeWidth={2.5} fill="url(#dGrad)"
                 dot={(p: any) => {
-                  if (p.payload.daromad === dailyBest) return <svg x={p.cx - 5} y={p.cy - 5} width={10} height={10}><circle cx={5} cy={5} r={4} fill="#22c55e" stroke="white" strokeWidth={2} /></svg>;
-                  return <circle cx={p.cx} cy={p.cy} r={2} fill="#22c55e" opacity={0.5} />;
+                  if (p.payload.daromad === dailyBest) return <svg key={p.index} x={p.cx - 5} y={p.cy - 5} width={10} height={10}><circle cx={5} cy={5} r={4} fill="#22c55e" stroke="white" strokeWidth={2} /></svg>;
+                  return <circle key={p.index} cx={p.cx} cy={p.cy} r={2} fill="#22c55e" opacity={0.5} />;
                 }}
                 activeDot={{ r: 5, fill: "#22c55e", stroke: "white", strokeWidth: 2 }}
               />
@@ -453,14 +455,14 @@ export default function OwnerDashboard() {
         <CardHeader className="flex flex-row items-center justify-between pb-2">
           <div className="flex items-center gap-2">
             <Activity className="h-4 w-4 text-muted-foreground shrink-0" />
-            <CardTitle className="text-foreground text-sm">Oylik daromad</CardTitle>
+            <CardTitle className="text-foreground text-sm">{tr("Oylik daromad")}</CardTitle>
           </div>
           <div className="flex items-center gap-2">
             <div className="flex bg-muted rounded-lg p-0.5">
               {(["bar", "line"] as const).map((t) => (
                 <button key={t} onClick={() => setMonthlyStyle(t)}
                   className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${monthlyStyle === t ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-                >{t === "bar" ? "Ustunli" : "Chiziqli"}</button>
+                >{t === "bar" ? tr("Ustunli") : tr("Chiziqli")}</button>
               ))}
             </div>
             <div className="flex items-center gap-1">
@@ -474,8 +476,8 @@ export default function OwnerDashboard() {
               <div className="w-px h-5 bg-border mx-1" />
               <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => downloadExcel(
                 monthlyData.map(d => ({ "Oy": d.name, "Daromad": d.daromad, "To'lovlar": d.count })),
-                `oylik-daromad-${monthYear}`, "Oylik"
-              )} title="Excel yuklash">
+                tr("oylik-daromad-{0}", monthYear), tr("Oylik")
+              )} title={tr("Excel yuklash")}>
                 <Download className="h-3.5 w-3.5" />
               </Button>
             </div>
@@ -484,12 +486,12 @@ export default function OwnerDashboard() {
         <CardContent>
           <div className="flex gap-4 mb-4 text-xs">
             <div className="bg-muted/50 rounded-lg px-3 py-2">
-              <p className="text-muted-foreground">{monthYear} yil jami</p>
+              <p className="text-muted-foreground">{tr("{0} yil jami", monthYear)}</p>
               <p className="text-foreground font-bold">{fmt(monthlyTotal)}</p>
             </div>
             <div className="bg-muted/50 rounded-lg px-3 py-2">
-              <p className="text-muted-foreground">O'rtacha oylik</p>
-              <p className="text-foreground font-bold">{monthlyAvg ? fmt(monthlyAvg) : "0 so'm"}</p>
+              <p className="text-muted-foreground">{tr("O'rtacha oylik")}</p>
+              <p className="text-foreground font-bold">{monthlyAvg ? fmt(monthlyAvg) : tr("0 so'm")}</p>
             </div>
           </div>
           <ResponsiveContainer width="100%" height={300}>
@@ -507,7 +509,7 @@ export default function OwnerDashboard() {
                 <Tooltip content={<CustomTooltip />} />
                 {monthlyAvg > 0 && (
                   <ReferenceLine y={monthlyAvg} stroke="#f59e0b" strokeDasharray="5 5" strokeOpacity={0.7} label={{
-                    value: "O'rtacha", position: "right", fill: "hsl(var(--muted-foreground))", fontSize: 10,
+                    value: tr("O'rtacha"), position: "right", fill: "hsl(var(--muted-foreground))", fontSize: 10,
                   }} />
                 )}
                 <Bar dataKey="daromad" name="Daromad" fill="url(#mGrad)" radius={[6, 6, 0, 0]} maxBarSize={40} />
@@ -533,20 +535,20 @@ export default function OwnerDashboard() {
         <CardHeader className="flex flex-row items-center justify-between pb-2">
           <div className="flex items-center gap-2">
             <DollarSign className="h-4 w-4 text-muted-foreground shrink-0" />
-            <CardTitle className="text-foreground text-sm">Yillik daromad</CardTitle>
+            <CardTitle className="text-foreground text-sm">{tr("Yillik daromad")}</CardTitle>
           </div>
           <div className="flex items-center gap-2">
             <div className="flex bg-muted rounded-lg p-0.5">
               {(["bar", "line"] as const).map((t) => (
                 <button key={t} onClick={() => setYearlyStyle(t)}
                   className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${yearlyStyle === t ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
-                >{t === "bar" ? "Ustunli" : "Chiziqli"}</button>
+                >{t === "bar" ? tr("Ustunli") : tr("Chiziqli")}</button>
               ))}
             </div>
             <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => downloadExcel(
               yearlyChartData.map(d => ({ "Yil": d.name, "Daromad": d.daromad, "To'lovlar": d.count })),
-              "yillik-daromad", "Yillik"
-            )} title="Excel yuklash">
+              "yillik-daromad", tr("Yillik")
+            )} title={tr("Excel yuklash")}>
               <Download className="h-3.5 w-3.5" />
             </Button>
           </div>
@@ -554,12 +556,12 @@ export default function OwnerDashboard() {
         <CardContent>
           <div className="flex gap-4 mb-4 text-xs">
             <div className="bg-muted/50 rounded-lg px-3 py-2">
-              <p className="text-muted-foreground">Jami daromad</p>
+              <p className="text-muted-foreground">{tr("Jami daromad")}</p>
               <p className="text-foreground font-bold">{fmt(yearlyTotal)}</p>
             </div>
             <div className="bg-muted/50 rounded-lg px-3 py-2">
-              <p className="text-muted-foreground">O'rtacha yillik</p>
-              <p className="text-foreground font-bold">{yearlyAvg ? fmt(yearlyAvg) : "0 so'm"}</p>
+              <p className="text-muted-foreground">{tr("O'rtacha yillik")}</p>
+              <p className="text-foreground font-bold">{yearlyAvg ? fmt(yearlyAvg) : tr("0 so'm")}</p>
             </div>
           </div>
           <ResponsiveContainer width="100%" height={300}>
@@ -601,12 +603,12 @@ export default function OwnerDashboard() {
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <div className="flex items-center gap-2">
                 <Store className="h-4 w-4 text-muted-foreground shrink-0" />
-                <CardTitle className="text-foreground text-sm">Korxonalar reytingi</CardTitle>
+                <CardTitle className="text-foreground text-sm">{tr("Korxonalar reytingi")}</CardTitle>
               </div>
               <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => downloadExcel(
                 venueChartData.map(v => ({ "Korxona": v.name, "Daromad": v.value, "To'lovlar": v.count })),
-                "korxonalar-reytingi", "Reyting"
-              )} title="Excel yuklash">
+                "korxonalar-reytingi", tr("Reyting")
+              )} title={tr("Excel yuklash")}>
                 <Download className="h-3.5 w-3.5" />
               </Button>
             </CardHeader>
@@ -631,18 +633,18 @@ export default function OwnerDashboard() {
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <div className="flex items-center gap-2">
               <Building2 className="h-4 w-4 text-muted-foreground shrink-0" />
-              <CardTitle className="text-foreground text-sm">Korxonalar bo'yicha daromad</CardTitle>
+              <CardTitle className="text-foreground text-sm">{tr("Korxonalar bo'yicha daromad")}</CardTitle>
             </div>
             <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => downloadExcel(
               venueChartData.map(v => ({ "Korxona": v.name, "Daromad": v.value, "Ulush": `${((v.value / (venueChartData.reduce((s, x) => s + x.value, 0))) * 100).toFixed(1)}%` })),
-              "korxonalar-daromad", "Korxonalar"
-            )} title="Excel yuklash">
+              "korxonalar-daromad", tr("Korxonalar")
+            )} title={tr("Excel yuklash")}>
               <Download className="h-3.5 w-3.5" />
             </Button>
           </CardHeader>
           <CardContent>
             {!venueChartData.length ? (
-              <p className="text-muted-foreground text-sm py-8 text-center">Ma'lumot mavjud emas</p>
+              <p className="text-muted-foreground text-sm py-8 text-center">{tr("Ma'lumot mavjud emas")}</p>
             ) : (
               <ResponsiveContainer width="100%" height={280}>
                 <PieChart>
@@ -667,18 +669,18 @@ export default function OwnerDashboard() {
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <div className="flex items-center gap-2">
               <Package className="h-4 w-4 text-muted-foreground shrink-0" />
-              <CardTitle className="text-foreground text-sm">Tarif rejalari bo'yicha daromad</CardTitle>
+              <CardTitle className="text-foreground text-sm">{tr("Tarif rejalari bo'yicha daromad")}</CardTitle>
             </div>
             <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => downloadExcel(
               tariffChartData.map(t => ({ "Tarif": t.name, "Daromad": t.value, "To'lovlar": t.count })),
-              "tarif-daromad", "Tarif"
-            )} title="Excel yuklash">
+              "tarif-daromad", tr("Tarif")
+            )} title={tr("Excel yuklash")}>
               <Download className="h-3.5 w-3.5" />
             </Button>
           </CardHeader>
           <CardContent>
             {!tariffChartData.length ? (
-              <p className="text-muted-foreground text-sm py-8 text-center">Ma'lumot mavjud emas</p>
+              <p className="text-muted-foreground text-sm py-8 text-center">{tr("Ma'lumot mavjud emas")}</p>
             ) : (
               <ResponsiveContainer width="100%" height={280}>
                 <PieChart>
@@ -700,18 +702,18 @@ export default function OwnerDashboard() {
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <div className="flex items-center gap-2">
               <CreditCard className="h-4 w-4 text-muted-foreground shrink-0" />
-              <CardTitle className="text-foreground text-sm">To'lov holati</CardTitle>
+              <CardTitle className="text-foreground text-sm">{tr("To'lov holati")}</CardTitle>
             </div>
             <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => downloadExcel(
               statusChartData.map(s => ({ "Holat": s.name, "Soni": s.value, "Foiz": `${((s.value / (statusChartData.reduce((a, x) => a + x.value, 0))) * 100).toFixed(1)}%` })),
-              "tolov-holati", "Holat"
-            )} title="Excel yuklash">
+              "tolov-holati", tr("Holat")
+            )} title={tr("Excel yuklash")}>
               <Download className="h-3.5 w-3.5" />
             </Button>
           </CardHeader>
           <CardContent>
             {!statusChartData.length ? (
-              <p className="text-muted-foreground text-sm py-8 text-center">Ma'lumot mavjud emas</p>
+              <p className="text-muted-foreground text-sm py-8 text-center">{tr("Ma'lumot mavjud emas")}</p>
             ) : (
               <ResponsiveContainer width="100%" height={280}>
                 <PieChart>
@@ -729,6 +731,8 @@ export default function OwnerDashboard() {
           </CardContent>
         </Card>
       </div>
+
+      <AppLinksCard />
     </div>
   );
 }

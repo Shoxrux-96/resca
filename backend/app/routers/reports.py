@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Literal
 
@@ -11,10 +11,11 @@ from fastapi import Depends, HTTPException, Query, status
 from sqlalchemy import select, func, text
 from sqlalchemy.orm import Session, joinedload
 
-from .. import auth, models, schemas
+from ..i18n import tr, trn
+from .. import auth, models, schemas, stock
 from ..routing import APIRouter
 from ..db import get_db
-from ..helpers import LOCAL_TZ, exact, local_day_range, now_utc, start_of_today_utc, require_venue_access
+from ..helpers import LOCAL_TZ, customer_names, exact, local_day_range, now_local, now_utc, period_start, start_of_today, IS_SALE, SOLD, require_venue_access
 
 router = APIRouter(tags=["Reports & Dashboard"])
 
@@ -32,14 +33,15 @@ async def get_venue_summary(
     current_user: schemas.User = Depends(auth.get_current_user),
 ) -> schemas.DashboardSummary:
     require_venue_access(current_user, venueId)
-    start = start_of_today_utc()
+    start = start_of_today()
     today_revenue = db.scalar(
         select(func.coalesce(func.sum(models.Order.total_amount), 0)).where(
-            models.Order.venue_id == venueId, models.Order.created_at >= start
+            models.Order.venue_id == venueId, models.Order.created_at >= start, models.Order.status.in_(SOLD)
         )
     )
     today_order_count = db.scalar(
-        select(func.count()).select_from(models.Order).where(models.Order.venue_id == venueId, models.Order.created_at >= start)
+        select(func.count()).select_from(models.Order).where(
+            models.Order.venue_id == venueId, models.Order.created_at >= start, models.Order.status.in_(SOLD), IS_SALE)
     )
     total_debt = db.scalar(
         select(func.coalesce(func.sum(models.Debt.amount - models.Debt.paid_amount), 0)).where(models.Debt.venue_id == venueId)
@@ -60,7 +62,7 @@ async def get_venue_summary(
             paymentType=o.payment_type,  # type: ignore[arg-type]
             paymentSplit=(schemas.PaymentSplit(**json.loads(o.payment_split)) if o.payment_split else None),
             status=o.status,  # type: ignore[arg-type]
-            notes=o.notes,
+            notes=trn(o.notes),
             createdAt=o.created_at,
         )
         for o in recent
@@ -75,7 +77,7 @@ async def get_venue_summary(
     )
 
 
-@router.get("/api/venues/{venueId}/dashboard", tags=["venues"],
+@router.get("/api/venues/{venueId}/dashboard", response_model=schemas.VenueDashboard, tags=["venues"],
     summary="Korxona dashboard",
     description="Korxonaning to'liq boshqaruv paneli: bugungi sotuv, buyurtmalar, top mahsulotlar, soatlik statistika, to'lov turlari.",
 )
@@ -85,19 +87,18 @@ async def get_venue_dashboard(
     current_user: schemas.User = Depends(auth.get_current_user),
 ):
     require_venue_access(current_user, venueId)
-    now = now_utc()
-    today_start = datetime(now.year, now.month, now.day, tzinfo=timezone.utc)
+    today_start = start_of_today()
 
     today_orders = db.scalars(
         select(models.Order).where(
             models.Order.venue_id == venueId,
             models.Order.created_at >= today_start,
-            models.Order.status != "cancelled",
+            models.Order.status.in_(SOLD),
         )
     ).all()
 
     today_revenue = float(sum(o.total_amount for o in today_orders))
-    today_order_count = len(today_orders)
+    today_order_count = sum(not o.return_of_id for o in today_orders)
 
     total_debt = float(db.scalar(
         select(func.coalesce(func.sum(models.Debt.amount - models.Debt.paid_amount), 0)).where(
@@ -116,6 +117,7 @@ async def get_venue_dashboard(
         select(func.count()).select_from(models.InventoryItem).where(
             models.InventoryItem.venue_id == venueId,
             models.InventoryItem.quantity <= models.InventoryItem.min_quantity,
+            models.InventoryItem.min_quantity > 0,
         )
     ) or 0
 
@@ -125,7 +127,7 @@ async def get_venue_dashboard(
             FROM order_items oi
             JOIN products p ON p.id = oi.product_id
             JOIN orders o ON o.id = oi.order_id
-            WHERE o.venue_id = :vid AND o.status != 'cancelled'
+            WHERE o.venue_id = :vid AND o.status IN ('completed', 'debt')
             GROUP BY oi.product_id, p.name, p.unit
             ORDER BY total_sold DESC
             LIMIT 5
@@ -162,29 +164,27 @@ async def get_venue_report(
     current_user: schemas.User = Depends(auth.get_current_user),
 ) -> schemas.SalesReport:
     require_venue_access(current_user, venueId)
-    yr = year or now_utc().year
-    start = datetime(yr, 1, 1, tzinfo=timezone.utc)
-    end = datetime(yr + 1, 1, 1, tzinfo=timezone.utc)
+    yr = year or now_local().year
+    start = datetime(yr, 1, 1, tzinfo=LOCAL_TZ)
+    end = datetime(yr + 1, 1, 1, tzinfo=LOCAL_TZ)
     orders = db.scalars(
         select(models.Order)
         .options(joinedload(models.Order.items))
         .where(models.Order.venue_id == venueId, models.Order.created_at >= start, models.Order.created_at < end)
         .order_by(models.Order.created_at.asc())
     ).unique().all()
-    total_revenue = sum(o.total_amount for o in orders)
-    total_orders = len(orders)
+    sold = [o for o in orders if o.status in SOLD]
+    total_revenue = sum(o.total_amount for o in sold)
+    total_orders = sum(not o.return_of_id for o in sold)
 
     # month -> (revenue, count)
     month_map: dict[int, dict[str, Decimal | int]] = {m: {"revenue": Decimal(0), "count": 0} for m in range(1, 13)}
-    for o in orders:
-        # Exclude cancelled orders from revenue stats
-        if o.status == "cancelled":
-            continue
-        m = int(o.created_at.month)
+    for o in sold:
+        m = o.created_at.astimezone(LOCAL_TZ).month
         month_map[m]["revenue"] += o.total_amount
-        month_map[m]["count"] = int(month_map[m]["count"]) + 1
+        month_map[m]["count"] = int(month_map[m]["count"]) + (not o.return_of_id)
 
-    month_names = [
+    month_names = [  # i18n
         "Yanvar",
         "Fevral",
         "Mart",
@@ -201,18 +201,16 @@ async def get_venue_report(
     monthly_sales: list[schemas.SalesReportMonth] = [
         schemas.SalesReportMonth(
             month=m,
-            monthName=month_names[m - 1],
+            monthName=tr(month_names[m - 1]),
             revenue=float(month_map[m]["revenue"]),
             orderCount=int(month_map[m]["count"]),
         )
         for m in range(1, 13)
     ]
+    names = customer_names(db, orders)
     all_orders: list[schemas.OrderDetail] = []
     for o in orders:
-        customer_name = None
-        if o.customer_id:
-            c = db.get(models.Customer, o.customer_id)
-            customer_name = c.name if c else None
+        customer_name = names.get(o.customer_id)
         payment_split = None
         if o.payment_split:
             try:
@@ -226,11 +224,12 @@ async def get_venue_report(
                 customerId=o.customer_id,
                 customerName=customer_name,
                 totalAmount=float(o.total_amount),
+                serviceAmount=float(o.service_amount),
                 paymentType=o.payment_type,  # type: ignore[arg-type]
                 paymentSplit=payment_split,
                 status=o.status,  # type: ignore[arg-type]
                 source=o.source,
-                notes=o.notes,
+                notes=trn(o.notes),
                 items=[
                     schemas.OrderItem(
                         productId=i.product_id,
@@ -255,7 +254,7 @@ async def get_venue_report(
 
 
 @router.get(
-    "/api/venues/{venueId}/analytics/products",
+    "/api/venues/{venueId}/analytics/products", response_model=schemas.ProductAnalytics,
     tags=["analytics"],
     summary="Mahsulot analitikasi",
     description="Har bir mahsulotning sotuv statistikasi: soni, summasi, o'rtacha narx, trend. Sana bo'yicha filtrlash.",
@@ -273,14 +272,7 @@ async def get_product_analytics(
     - Eng kam sotilgan top 5
     """
     require_venue_access(current_user, venueId)
-    now = now_utc()
-    start = None
-    if period == "day":
-        start = datetime(now.year, now.month, now.day, tzinfo=now.tzinfo)
-    elif period == "year":
-        start = datetime(now.year, 1, 1, tzinfo=now.tzinfo)
-    elif period == "month":
-        start = datetime(now.year, now.month, 1, tzinfo=now.tzinfo)
+    start = period_start(period)
 
     # OrderItem larni Order bilan join qilib olish
     q = (
@@ -307,40 +299,19 @@ async def get_product_analytics(
                 "quantitySold": 0,
                 "revenue": Decimal(0),
                 "costTotal": Decimal(0),
+                "uncosted": Decimal(0),
             }
         by_product[pid]["quantitySold"] += oi.quantity
         by_product[pid]["revenue"] += oi.total
-
-    # Tan narxni hisoblash uchun har bir mahsulot uchun:
-    # 1) Direct mahsulot bo'lsa — InventoryItem.cost_price * quantity
-    # 2) Ingredient asosida bo'lsa — recipe orqali masalliq cost'lari yig'indisi
-    for pid, data in by_product.items():
-        product = db.get(models.Product, pid)
-        if not product:
-            continue
-        qty = Decimal(str(data["quantitySold"]))
-        # Direct match
-        direct = db.scalar(
-            select(models.InventoryItem).where(
-                models.InventoryItem.venue_id == venueId,
-                models.InventoryItem.item_type == "direct",
-                models.InventoryItem.name == product.name,
-            )
-        )
-        if direct:
-            data["costTotal"] = direct.cost_price * qty
+        if oi.cost_total is None:
+            by_product[pid]["uncosted"] += Decimal(str(oi.quantity))
         else:
-            # Recipe orqali
-            recipes = db.scalars(
-                select(models.ProductRecipe).where(models.ProductRecipe.product_id == pid)
-            ).all()
-            recipe_cost = Decimal(0)
-            for r in recipes:
-                inv = db.get(models.InventoryItem, r.inventory_item_id)
-                if inv:
-                    recipe_cost += r.quantity * inv.cost_price
-            data["costTotal"] = recipe_cost * qty
+            by_product[pid]["costTotal"] += oi.cost_total
 
+    # Tannarx sotuv paytida qatorga muhrlangan. Eski sotuvlarda u yo'q: hozirgi narxda hisoblanadi
+    for pid, data in by_product.items():
+        if uncosted := data.pop("uncosted"):
+            data["costTotal"] += stock.unit_cost(db, venueId, pid) * uncosted
         data["profit"] = data["revenue"] - data["costTotal"]
         data["profitMargin"] = (data["profit"] / data["revenue"] * 100) if data["revenue"] > 0 else 0
 
@@ -378,7 +349,7 @@ def _daily_finance(db: Session, venue_id: int, start: date, end: date) -> dict[d
             row.update(zip(keys, values))
 
     add(db.execute(text("""
-        SELECT (created_at AT TIME ZONE 'Asia/Tashkent')::date, SUM(total_amount), COUNT(*)
+        SELECT (created_at AT TIME ZONE 'Asia/Tashkent')::date, SUM(total_amount), COUNT(*) FILTER (WHERE return_of_id IS NULL)
         FROM orders
         WHERE venue_id = :vid AND status IN ('completed', 'debt') AND created_at >= :begin AND created_at < :finish
         GROUP BY 1
@@ -475,7 +446,7 @@ def _top_items(rows, buckets: list[date], limit: int = 5) -> list[schemas.Dashbo
     items: dict[int | None, dict] = {}
     for r in rows:
         it = items.setdefault(r.id, {
-            "id": r.id, "name": r.name or "Noma'lum", "total": Decimal(0), "unit": r._mapping.get("unit"),
+            "id": r.id, "name": r.name or tr("Noma'lum"), "total": Decimal(0), "unit": r._mapping.get("unit"),
             "quantity": None, "count": None, "values": [Decimal(0)] * len(buckets),
         })
         it["total"] += r.amount
@@ -593,14 +564,16 @@ async def get_retail_dashboard(
           AND o.created_at >= :begin AND o.created_at < :finish
         GROUP BY 1, 2
     """
-    top_products = _top_items(db.execute(text(items_sql.format(amount="SUM(oi.total)")), params), buckets)
+    # Davrda faqat vozvrati bo'lgan mahsulot "eng ko'p sotilgan" emas
+    top_products = [i for i in _top_items(db.execute(text(items_sql.format(amount="SUM(oi.total)")), params), buckets) if i.total > 0]
     top_profit = None
     if is_admin:
         profit_sql = items_sql.format(amount="SUM(oi.total - COALESCE(oi.cost_total, oi.quantity * COALESCE(oi.cost_price, p.cost_price, 0)))")
         top_profit = [i for i in _top_items(db.execute(text(profit_sql), params), buckets) if i.total > 0]
     top_cashiers = _top_items(db.execute(text("""
         SELECT date_trunc(:unit, created_at AT TIME ZONE 'Asia/Tashkent')::date AS bucket,
-               cashier_id AS id, MAX(cashier_name) AS name, SUM(total_amount) AS amount, COUNT(*) AS count
+               cashier_id AS id, MAX(cashier_name) AS name, SUM(total_amount) AS amount,
+               COUNT(*) FILTER (WHERE return_of_id IS NULL) AS count
         FROM orders
         WHERE venue_id = :vid AND status IN ('completed', 'debt') AND created_at >= :begin AND created_at < :finish
         GROUP BY 1, 2
@@ -622,7 +595,7 @@ async def get_retail_dashboard(
     """), {"vid": venueId}).all()
     for r in owing:
         item = taken.setdefault(r.id, schemas.DashboardTopItem(
-            id=r.id, name=r.name or "Noma'lum", total=0, values=[0] * len(buckets)))
+            id=r.id, name=r.name or tr("Noma'lum"), total=0, values=[0] * len(buckets)))
         item.remaining = float(r.remaining)
     top_debtors = sorted(taken.values(), key=lambda i: (-(i.remaining or 0), -i.total))[:5]
     for item in top_debtors:

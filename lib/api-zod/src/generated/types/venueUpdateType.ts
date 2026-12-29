@@ -12,4 +12,8 @@ export type VenueUpdateType = typeof VenueUpdateType[keyof typeof VenueUpdateTyp
 export const VenueUpdateType = {
   cafe: 'cafe',
   restaurant: 'restaurant',
+  fastfood: 'fastfood',
+  supermarket: 'supermarket',
+  grocery: 'grocery',
+  minimarket: 'minimarket',
 } as const;

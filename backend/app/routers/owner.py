@@ -1,18 +1,65 @@
 """Router: Owner"""
 from __future__ import annotations
 
+from decimal import Decimal
 
 from fastapi import Depends, HTTPException, status
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
+from ..i18n import tr
 from .. import auth, models, schemas
 from ..routing import APIRouter
 from ..db import get_db
-from ..helpers import now_utc, start_of_today_utc
-from .tariffs import payment_to_schema, plan_to_schema
+from ..helpers import IS_SALE, LOCAL_TZ, SOLD, now_local, start_of_today
+from .tariffs import payment_to_schema, sub_to_schema
 
 router = APIRouter(tags=["Owner"])
+
+
+def _payment_totals(db: Session) -> dict:
+    """Obuna to'lovlari kesimlari. To'lov pul to'langan (mahalliy) kunga yoziladi, kiritilgan kunga emas."""
+    pay, sub, plan, venue = models.Payment, models.VenueSubscription, models.TariffPlan, models.Venue
+    rows = db.execute(
+        select(pay, venue.name, plan.id, plan.name).outerjoin(venue, venue.id == pay.venue_id)
+        .outerjoin(sub, sub.id == pay.subscription_id).outerjoin(plan, plan.id == sub.tariff_plan_id)
+        .order_by(pay.created_at.desc())
+    ).all()
+    now = now_local()
+    day, month, year, by_venue, by_tariff = {}, {}, {}, {}, {}
+
+    def add(groups: dict, key, amount, paid: bool = True) -> None:
+        total, count = groups.get(key, (Decimal(0), 0))
+        groups[key] = (total + amount, count + 1) if paid else (total, count)
+
+    for pm, venue_name, plan_id, plan_name in rows:
+        paid = pm.status == "paid"
+        add(by_venue, (pm.venue_id, venue_name or f"#{pm.venue_id}"), pm.amount, paid)
+        add(by_tariff, (plan_id or 0, plan_name or tr("Noma'lum")), pm.amount, paid)
+        if paid:
+            at = (pm.paid_at or pm.created_at).astimezone(LOCAL_TZ)
+            add(year, at.year, pm.amount)
+            if at.year == now.year:
+                add(month, at.month, pm.amount)
+                if at.month == now.month:
+                    add(day, at.day, pm.amount)
+
+    def ranked(groups: dict) -> list:
+        return sorted(groups.items(), key=lambda g: g[1][0], reverse=True)
+
+    counts = {s: sum(r[0].status == s for r in rows) for s in ("paid", "pending", "failed")}
+    return {
+        "totalRevenue": float(sum((t for t, _ in year.values()), Decimal(0))),
+        "paidCount": counts["paid"], "pendingCount": counts["pending"], "failedCount": counts["failed"],
+        "dailyBreakdown": [schemas.RevenueByDay(year=now.year, month=now.month, day=d, total=float(t), count=n)
+                           for d, (t, n) in sorted(day.items())],
+        "monthlyBreakdown": [schemas.RevenueByMonth(year=now.year, month=m, total=float(t), count=n)
+                             for m, (t, n) in sorted(month.items())],
+        "yearlyBreakdown": [schemas.RevenueByMonth(year=y, month=0, total=float(t), count=n)
+                            for y, (t, n) in sorted(year.items())],
+        "byVenue": [schemas.RevenueByVenue(venueId=k[0], venueName=k[1], total=float(t), count=n) for k, (t, n) in ranked(by_venue)],
+        "byTariff": [schemas.RevenueByTariff(tariffPlanId=k[0], tariffName=k[1], total=float(t), count=n) for k, (t, n) in ranked(by_tariff)],
+    }
 
 
 @router.get(
@@ -29,17 +76,17 @@ async def get_owner_summary(
     venues = db.scalars(select(models.Venue)).all()
     venue_stats: list[schemas.VenueStat] = []
     total_revenue = total_debt = 0  # Decimal yig'indi
-    start = start_of_today_utc()
+    start = start_of_today()
     for v in venues:
         today_rev = db.scalar(
             select(func.coalesce(func.sum(models.Order.total_amount), 0)).where(
-                models.Order.venue_id == v.id, models.Order.created_at >= start
+                models.Order.venue_id == v.id, models.Order.created_at >= start, models.Order.status.in_(SOLD)
             )
         )
         venue_debt = db.scalar(
             select(func.coalesce(func.sum(models.Debt.amount - models.Debt.paid_amount), 0)).where(models.Debt.venue_id == v.id)
         )
-        order_count = db.scalar(select(func.count()).select_from(models.Order).where(models.Order.venue_id == v.id, models.Order.created_at >= start))
+        order_count = db.scalar(select(func.count()).select_from(models.Order).where(models.Order.venue_id == v.id, models.Order.created_at >= start, models.Order.status.in_(SOLD), IS_SALE))
         total_revenue += today_rev or 0
         total_debt += venue_debt or 0
         venue_stats.append(
@@ -71,36 +118,14 @@ async def get_owner_dashboard(
     _: schemas.User = Depends(auth.require_role("owner")),
 ) -> schemas.OwnerDashboardStats:
     venues = db.scalars(select(models.Venue).order_by(models.Venue.created_at.desc())).all()
-    now = now_utc()
-    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    year_start = now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
-
-    # Monthly revenue from payments
-    monthly_rev = db.scalar(
-        select(func.coalesce(func.sum(models.Payment.amount), 0)).where(
-            models.Payment.status == "paid",
-            models.Payment.created_at >= month_start,
-        )
-    )
-    # Yearly revenue from payments
-    yearly_rev = db.scalar(
-        select(func.coalesce(func.sum(models.Payment.amount), 0)).where(
-            models.Payment.status == "paid",
-            models.Payment.created_at >= year_start,
-        )
-    )
+    today, now = start_of_today(), now_local()
+    totals = _payment_totals(db)
 
     # Subscriptions
-    active_subs = db.scalar(
-        select(func.count()).select_from(models.VenueSubscription).where(
-            models.VenueSubscription.status == "active"
-        )
-    )
-    expired_subs = db.scalar(
-        select(func.count()).select_from(models.VenueSubscription).where(
-            models.VenueSubscription.status == "expired"
-        )
-    )
+    # Muddati o'tgani bazada "active" bo'lib turadi: holat sanasidan aniqlanadi
+    sub = models.VenueSubscription
+    active_subs, expired_subs = (db.scalar(select(func.count()).select_from(sub).where(sub.status == "active", when))
+                                 for when in (sub.end_date > now, sub.end_date <= now))
 
     # Recent payments (last 20)
     recent_pmts = db.scalars(
@@ -116,7 +141,7 @@ async def get_owner_dashboard(
     for v in venues[:10]:
         today_rev = db.scalar(
             select(func.coalesce(func.sum(models.Order.total_amount), 0)).where(
-                models.Order.venue_id == v.id, models.Order.created_at >= month_start
+                models.Order.venue_id == v.id, models.Order.created_at >= today, models.Order.status.in_(SOLD)
             )
         )
         venue_debt = db.scalar(
@@ -124,7 +149,7 @@ async def get_owner_dashboard(
         )
         order_count = db.scalar(
             select(func.count()).select_from(models.Order).where(
-                models.Order.venue_id == v.id, models.Order.created_at >= month_start
+                models.Order.venue_id == v.id, models.Order.created_at >= today, models.Order.status.in_(SOLD), IS_SALE
             )
         )
         latest_venues.append(schemas.VenueStat(
@@ -141,127 +166,18 @@ async def get_owner_dashboard(
     for s in subs:
         v = db.get(models.Venue, s.venue_id)
         plan = db.get(models.TariffPlan, s.tariff_plan_id)
-        venue_subs.append(schemas.VenueSubscriptionSchema(
-            id=s.id,
-            venueId=s.venue_id,
-            tariffPlanId=s.tariff_plan_id,
-            startDate=s.start_date,
-            endDate=s.end_date,
-            status=s.status,
-            billingCycle=s.billing_cycle,
-            autoRenew=s.auto_renew,
-            createdAt=s.created_at,
-            updatedAt=s.updated_at,
-            tariffPlan=plan_to_schema(plan) if plan else None,
-            venueName=v.name if v else None,
-        ))
-
-    # ── Chart data ──
-    all_pmts = db.scalars(select(models.Payment).order_by(models.Payment.created_at.desc())).all()
-    chart_payments = []
-    for pm in all_pmts:
-        v = db.get(models.Venue, pm.venue_id)
-        plan = None
-        if pm.subscription_id:
-            sub = db.get(models.VenueSubscription, pm.subscription_id)
-            if sub:
-                plan = db.get(models.TariffPlan, sub.tariff_plan_id)
-        chart_payments.append({
-            "pm": pm, "venue": v, "plan": plan,
-            "amount": float(pm.amount),
-        })
-
-    total_revenue = sum(p["amount"] for p in chart_payments if p["pm"].status == "paid")
-    paid_count = sum(1 for p in chart_payments if p["pm"].status == "paid")
-    pending_count = sum(1 for p in chart_payments if p["pm"].status == "pending")
-    failed_count = sum(1 for p in chart_payments if p["pm"].status == "failed")
-
-    # Daily (current month)
-    daily_map: dict[int, list[float]] = {}
-    for p in chart_payments:
-        if p["pm"].status != "paid":
-            continue
-        if p["pm"].created_at.year != now.year or p["pm"].created_at.month != now.month:
-            continue
-        day = p["pm"].created_at.day
-        daily_map.setdefault(day, []).append(p["amount"])
-    daily_breakdown = [
-        schemas.RevenueByDay(year=now.year, month=now.month, day=d, total=sum(vals), count=len(vals))
-        for d, vals in sorted(daily_map.items())
-    ]
-
-    # Monthly (current year)
-    monthly_map: dict[int, list[float]] = {}
-    for p in chart_payments:
-        if p["pm"].status != "paid":
-            continue
-        if p["pm"].created_at.year != now.year:
-            continue
-        month = p["pm"].created_at.month
-        monthly_map.setdefault(month, []).append(p["amount"])
-    monthly_breakdown = [
-        schemas.RevenueByMonth(year=now.year, month=m, total=sum(vals), count=len(vals))
-        for m, vals in sorted(monthly_map.items())
-    ]
-
-    # Yearly (all years)
-    yearly_map: dict[int, list[float]] = {}
-    for p in chart_payments:
-        if p["pm"].status != "paid":
-            continue
-        y = p["pm"].created_at.year
-        yearly_map.setdefault(y, []).append(p["amount"])
-    yearly_breakdown = [
-        schemas.RevenueByMonth(year=y, month=0, total=sum(vals), count=len(vals))
-        for y, vals in sorted(yearly_map.items())
-    ]
-
-    # By venue
-    venue_map: dict[int, dict] = {}
-    for p in chart_payments:
-        vid = p["pm"].venue_id
-        if vid not in venue_map:
-            venue_map[vid] = {"name": p["venue"].name if p["venue"] else f"#{vid}", "total": 0.0, "count": 0}
-        if p["pm"].status == "paid":
-            venue_map[vid]["total"] += p["amount"]
-            venue_map[vid]["count"] += 1
-    by_venue = [
-        schemas.RevenueByVenue(venueId=vid, venueName=d["name"], total=d["total"], count=d["count"])
-        for vid, d in sorted(venue_map.items(), key=lambda x: x[1]["total"], reverse=True)
-    ]
-
-    # By tariff
-    tariff_map: dict[int, dict] = {}
-    for p in chart_payments:
-        tid = p["plan"].id if p["plan"] else 0
-        if tid not in tariff_map:
-            tariff_map[tid] = {"name": p["plan"].name if p["plan"] else "Noma'lum", "total": 0.0, "count": 0}
-        if p["pm"].status == "paid":
-            tariff_map[tid]["total"] += p["amount"]
-            tariff_map[tid]["count"] += 1
-    by_tariff = [
-        schemas.RevenueByTariff(tariffPlanId=tid, tariffName=d["name"], total=d["total"], count=d["count"])
-        for tid, d in sorted(tariff_map.items(), key=lambda x: x[1]["total"], reverse=True)
-    ]
+        venue_subs.append(sub_to_schema(s, plan, v))
 
     return schemas.OwnerDashboardStats(
         totalVenues=len(venues),
-        totalMonthlyRevenue=float(monthly_rev or 0),
-        totalYearlyRevenue=float(yearly_rev or 0),
+        totalMonthlyRevenue=sum(m.total for m in totals["monthlyBreakdown"] if m.month == now.month),
+        totalYearlyRevenue=sum(y.total for y in totals["yearlyBreakdown"] if y.year == now.year),
         activeSubscriptions=int(active_subs or 0),
         expiredSubscriptions=int(expired_subs or 0),
         recentPayments=recent_payments,
         latestVenues=latest_venues,
         venueSubscriptions=venue_subs,
-        totalRevenue=float(total_revenue),
-        paidCount=paid_count,
-        pendingCount=pending_count,
-        failedCount=failed_count,
-        dailyBreakdown=daily_breakdown,
-        monthlyBreakdown=monthly_breakdown,
-        yearlyBreakdown=yearly_breakdown,
-        byVenue=by_venue,
-        byTariff=by_tariff,
+        **totals,
     )
 
 
@@ -276,107 +192,24 @@ async def get_owner_reports(
     db: Session = Depends(get_db),
     _: schemas.User = Depends(auth.require_role("owner")),
 ) -> schemas.OwnerReport:
-    payments = db.scalars(select(models.Payment).order_by(models.Payment.created_at.desc())).all()
-    all_payments = []
-    for pm in payments:
-        v = db.get(models.Venue, pm.venue_id)
-        plan = None
-        if pm.subscription_id:
-            sub = db.get(models.VenueSubscription, pm.subscription_id)
-            if sub:
-                plan = db.get(models.TariffPlan, sub.tariff_plan_id)
-        all_payments.append({
-            "pm": pm, "venue": v, "plan": plan,
-            "amount": float(pm.amount),
-        })
+    return schemas.OwnerReport(totalPayments=db.scalar(select(func.count()).select_from(models.Payment)) or 0, **_payment_totals(db))
 
-    now = now_utc()
-    current_year = now.year
-    current_month = now.month
 
-    total_revenue = sum(p["amount"] for p in all_payments if p["pm"].status == "paid")
-    paid_count = sum(1 for p in all_payments if p["pm"].status == "paid")
-    pending_count = sum(1 for p in all_payments if p["pm"].status == "pending")
-    failed_count = sum(1 for p in all_payments if p["pm"].status == "failed")
+# ─── Mobil ilova havolalari ───
 
-    # Daily breakdown (current month)
-    daily_map: dict[int, list[float]] = {}
-    for p in all_payments:
-        if p["pm"].status != "paid":
-            continue
-        if p["pm"].created_at.year != current_year or p["pm"].created_at.month != current_month:
-            continue
-        day = p["pm"].created_at.day
-        daily_map.setdefault(day, []).append(p["amount"])
-    daily_breakdown = [
-        schemas.RevenueByDay(year=current_year, month=current_month, day=d, total=sum(vals), count=len(vals))
-        for d, vals in sorted(daily_map.items())
-    ]
 
-    # Monthly breakdown (current year)
-    monthly_map: dict[int, list[float]] = {}
-    for p in all_payments:
-        if p["pm"].status != "paid":
-            continue
-        if p["pm"].created_at.year != current_year:
-            continue
-        month = p["pm"].created_at.month
-        monthly_map.setdefault(month, []).append(p["amount"])
-    monthly_breakdown = [
-        schemas.RevenueByMonth(year=current_year, month=m, total=sum(vals), count=len(vals))
-        for m, vals in sorted(monthly_map.items())
-    ]
-
-    # Yearly breakdown (all years)
-    yearly_map: dict[int, list[float]] = {}
-    for p in all_payments:
-        if p["pm"].status != "paid":
-            continue
-        y = p["pm"].created_at.year
-        yearly_map.setdefault(y, []).append(p["amount"])
-    yearly_breakdown = [
-        schemas.RevenueByMonth(year=y, month=0, total=sum(vals), count=len(vals))
-        for y, vals in sorted(yearly_map.items())
-    ]
-
-    # By venue
-    venue_map: dict[int, dict] = {}
-    for p in all_payments:
-        vid = p["pm"].venue_id
-        if vid not in venue_map:
-            venue_map[vid] = {"name": p["venue"].name if p["venue"] else f"#{vid}", "total": 0.0, "count": 0}
-        if p["pm"].status == "paid":
-            venue_map[vid]["total"] += p["amount"]
-            venue_map[vid]["count"] += 1
-    by_venue = [
-        schemas.RevenueByVenue(venueId=vid, venueName=d["name"], total=d["total"], count=d["count"])
-        for vid, d in sorted(venue_map.items(), key=lambda x: x[1]["total"], reverse=True)
-    ]
-
-    # By tariff
-    tariff_map: dict[int, dict] = {}
-    for p in all_payments:
-        tid = p["plan"].id if p["plan"] else 0
-        if tid not in tariff_map:
-            tariff_map[tid] = {"name": p["plan"].name if p["plan"] else "Noma'lum", "total": 0.0, "count": 0}
-        if p["pm"].status == "paid":
-            tariff_map[tid]["total"] += p["amount"]
-            tariff_map[tid]["count"] += 1
-    by_tariff = [
-        schemas.RevenueByTariff(tariffPlanId=tid, tariffName=d["name"], total=d["total"], count=d["count"])
-        for tid, d in sorted(tariff_map.items(), key=lambda x: x[1]["total"], reverse=True)
-    ]
-
-    return schemas.OwnerReport(
-        totalRevenue=float(total_revenue),
-        totalPayments=len(all_payments),
-        paidCount=paid_count,
-        pendingCount=pending_count,
-        failedCount=failed_count,
-        dailyBreakdown=daily_breakdown,
-        monthlyBreakdown=monthly_breakdown,
-        yearlyBreakdown=yearly_breakdown,
-        byVenue=by_venue,
-        byTariff=by_tariff,
-    )
-
+@router.put("/api/owner/app-links", response_model=schemas.AppLinks, tags=["owner"],
+    summary="Mobil ilova havolalarini saqlash",
+    description="Bosh sahifada ko'rinadigan Google Play va App Store havolalari. Bo'sh qiymat havolani o'chiradi. Faqat owner roli.",
+)
+async def save_app_links(
+    payload: schemas.AppLinks,
+    db: Session = Depends(get_db),
+    _: schemas.User = Depends(auth.require_role("owner")),
+) -> schemas.AppLinks:
+    for key, value in payload.model_dump().items():
+        if value:
+            db.merge(models.SiteSetting(key=key, value=value))
+        elif row := db.get(models.SiteSetting, key):
+            db.delete(row)
+    return payload

@@ -39,3 +39,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Firebase (scripts/apk.sh yig'ishda o'qiydi)
+/google-services.json

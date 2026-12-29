@@ -10,6 +10,7 @@ import { formatMoney, formatNumber } from "@/lib/money";
 import { PAY, deliverySums, isoDay, useMyWork, type Added, type Delivery } from "./my-work";
 import { when } from "./order-receipt";
 import { PanelState, Section, Stat } from "./panel-kit";
+import { tr, trv } from "@/lib/i18n";
 
 type Period = "day" | "month";
 
@@ -23,8 +24,8 @@ function Deliveries({ rows }: { rows: Delivery[] }) {
   const pag = useTablePagination(rows);
   return (
     <div>
-      <Section title={`Topshirgan buyurtmalarim (${rows.length})`} link={{ href: "/retail/customer-orders", label: "Buyurtmalar" }} empty={rows.length ? null : "Bu davrda topshirilgan buyurtma yo'q"}>
-        <thead><tr className="border-b bg-muted/50 text-left"><th className="p-3 font-medium">ID</th><th className="p-3 font-medium">Topshirilgan</th><th className="p-3 font-medium">Mijoz</th><th className="p-3 font-medium">Manzil</th><th className="p-3 font-medium">To'lov</th><th className="p-3 text-right font-medium">Summasi</th></tr></thead>
+      <Section title={tr("Topshirgan buyurtmalarim ({0})", rows.length)} link={{ href: "/retail/customer-orders", label: tr("Buyurtmalar") }} empty={rows.length ? null : tr("Bu davrda topshirilgan buyurtma yo'q")}>
+        <thead><tr className="border-b bg-muted/50 text-left"><th className="p-3 font-medium">{tr("ID")}</th><th className="p-3 font-medium">{tr("Topshirilgan")}</th><th className="p-3 font-medium">{tr("Mijoz")}</th><th className="p-3 font-medium">{tr("Manzil")}</th><th className="p-3 font-medium">{tr("To'lov")}</th><th className="p-3 text-right font-medium">{tr("Summasi")}</th></tr></thead>
         <tbody>
           {pag.paginated.map(d => (
             <tr key={d.id} className="border-b last:border-0">
@@ -47,15 +48,15 @@ function AddedProducts({ rows }: { rows: Added[] }) {
   const pag = useTablePagination(rows);
   return (
     <div>
-      <Section title={`Qo'shgan mahsulotlarim (${rows.length})`} link={{ href: "/retail/products", label: "Mahsulotlar" }} empty={rows.length ? null : "Bu davrda mahsulot qo'shmagansiz"}>
-        <thead><tr className="border-b bg-muted/50 text-left"><th className="p-3 font-medium">Vaqti</th><th className="p-3 font-medium">Mahsulot</th><th className="p-3 font-medium">Turi</th><th className="p-3 text-right font-medium">Miqdori</th></tr></thead>
+      <Section title={tr("Qo'shgan mahsulotlarim ({0})", rows.length)} link={{ href: "/retail/products", label: tr("Mahsulotlar") }} empty={rows.length ? null : tr("Bu davrda mahsulot qo'shmagansiz")}>
+        <thead><tr className="border-b bg-muted/50 text-left"><th className="p-3 font-medium">{tr("Vaqti")}</th><th className="p-3 font-medium">{tr("Mahsulot")}</th><th className="p-3 font-medium">{tr("Turi")}</th><th className="p-3 text-right font-medium">{tr("Miqdori")}</th></tr></thead>
         <tbody>
           {pag.paginated.map((a, i) => (
             <tr key={`${a.at}-${a.productId}-${i}`} className="border-b last:border-0">
               <td className="p-3">{when(a.at)}</td>
               <td className="max-w-64 truncate p-3 font-medium">{a.name}</td>
-              <td className="p-3">{a.isNew ? "Yangi mahsulot" : "Kirim"}</td>
-              <td className="p-3 text-right font-bold">{formatNumber(a.quantity)} {a.unit}</td>
+              <td className="p-3">{a.isNew ? tr("Yangi mahsulot") : tr("Kirim")}</td>
+              <td className="p-3 text-right font-bold">{formatNumber(a.quantity)} {trv(a.unit)}</td>
             </tr>
           ))}
         </tbody>
@@ -78,14 +79,14 @@ export default function MyReport() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="flex items-center gap-2 text-2xl font-bold"><BarChart3 className="h-6 w-6" /> Hisobotlarim</h1>
+        <h1 className="flex items-center gap-2 text-2xl font-bold"><BarChart3 className="h-6 w-6" />{" "}{tr("Hisobotlarim")}</h1>
         <div className="flex flex-wrap items-center gap-2">
-          {([["day", "Kunlik"], ["month", "Oylik"]] as const).map(([key, label]) => (
+          {([["day", tr("Kunlik")], ["month", tr("Oylik")]] as const).map(([key, label]) => (
             <Button key={key} size="sm" aria-pressed={period === key} variant={period === key ? "default" : "outline"} onClick={() => setPeriod(key)}>{label}</Button>
           ))}
           {period === "day"
-            ? <Input type="date" aria-label="Kun" className="h-9 w-40" value={day} max={today} onChange={e => e.target.value && setDay(e.target.value)} />
-            : <Input type="month" aria-label="Oy" className="h-9 w-44" value={day.slice(0, 7)} max={today.slice(0, 7)} onChange={e => /^\d{4}-\d{2}$/.test(e.target.value) && setDay(`${e.target.value}-01`)} />}
+            ? <Input type="date" aria-label={tr("Kun")} className="h-9 w-40" value={day} max={today} onChange={e => e.target.value && setDay(e.target.value)} />
+            : <Input type="month" aria-label={tr("Oy")} className="h-9 w-44" value={day.slice(0, 7)} max={today.slice(0, 7)} onChange={e => /^\d{4}-\d{2}$/.test(e.target.value) && setDay(`${e.target.value}-01`)} />}
         </div>
       </div>
       {!data ? <PanelState error={error} /> : (
@@ -93,11 +94,11 @@ export default function MyReport() {
           {error && <p className="text-sm text-red-500">{error}</p>}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {courier && <>
-              <Stat label="Topshirgan buyurtmalarim" note={formatMoney(sums.total)}>{data.deliveries.length} ta</Stat>
-              <Stat label="Naqd olgan pulim"><Money value={sums.cash} /></Stat>
-              <Stat label="Karta va o'tkazma"><Money value={sums.bank} /></Stat>
+              <Stat label={tr("Topshirgan buyurtmalarim")} note={formatMoney(sums.total)}>{tr("{0} ta", data.deliveries.length)}</Stat>
+              <Stat label={tr("Naqd olgan pulim")}><Money value={sums.cash} /></Stat>
+              <Stat label={tr("Karta va o'tkazma")}><Money value={sums.bank} /></Stat>
             </>}
-            <Stat label="Qo'shgan mahsulotlarim" note={`Yangi: ${created} ta, kirim: ${data.added.length - created} ta`}>{data.added.length} ta</Stat>
+            <Stat label={tr("Qo'shgan mahsulotlarim")} note={tr("Yangi: {0} ta, kirim: {1} ta", created, data.added.length - created)}>{tr("{0} ta", data.added.length)}</Stat>
           </div>
           {courier && <Deliveries rows={data.deliveries} />}
           <AddedProducts rows={data.added} />

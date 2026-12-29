@@ -1,12 +1,15 @@
 """Router: Inventory"""
 from __future__ import annotations
 
+from decimal import Decimal
 
-from fastapi import Depends, HTTPException, status, Response
-from sqlalchemy import select
+from fastapi import Depends, HTTPException, status, Response, Query
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from .. import auth, models, schemas
+from ..i18n import tr, trn
+from .. import auth, batches, models, schemas, stock, subscription
+from ..paging import Page, matches
 from ..routing import APIRouter
 from ..db import get_db
 from ..helpers import require_venue_access, require_admin_or_owner, ws_broadcast
@@ -23,15 +26,15 @@ router = APIRouter(tags=["Inventory"])
 )
 async def list_inventory(
     venueId: int,
+    search: str | None = Query(None, max_length=100),
+    page: Page = Depends(),
     db: Session = Depends(get_db),
     current_user: schemas.User = Depends(auth.get_current_user),
 ) -> list[schemas.InventoryItem]:
     require_venue_access(current_user, venueId)
-    items = db.scalars(
-        select(models.InventoryItem)
-        .where(models.InventoryItem.venue_id == venueId)
-        .order_by(models.InventoryItem.name.asc())
-    ).all()
+    q = select(models.InventoryItem).where(models.InventoryItem.venue_id == venueId).order_by(models.InventoryItem.name, models.InventoryItem.id)
+    found = matches(search, models.InventoryItem.name)
+    items = page.rows(db, q if found is None else q.where(found))
     return [inv_item_to_schema(i) for i in items]
 
 
@@ -60,14 +63,24 @@ async def create_inventory_item(
         unit=payload.unit,
         pack_unit=payload.packUnit,
         pack_size=payload.packSize,
-        quantity=payload.quantity,
+        quantity=0,
         min_quantity=payload.minQuantity,
         cost_price=payload.costPrice,
         sell_price=payload.sellPrice,
+        barcode=(payload.barcode or "").strip() or None,
+        expiry_date=payload.expiryDate or None,
+        supplier_id=payload.supplierId,
+        is_scale=bool(payload.isScale),
+        manufacturer=payload.manufacturer,
+        country=payload.country,
+        production_date=payload.productionDate or None,
+        lot_number=payload.lotNumber,
     )
+    stock.check_barcode(db, venueId, item.barcode, item=item)
+    if not item.is_scale:
+        batches.require_whole(item.name, item.unit, payload.quantity)
     db.add(item)
     db.flush()
-    db.refresh(item)
 
     # Agar mahsulot turi "direct" bo'lsa, mos Product ham yaratamiz (kassada/menyuda sotish uchun)
     if item.item_type == "direct":
@@ -78,30 +91,20 @@ async def create_inventory_item(
             )
         )
         if not existing_product:
+            subscription.require_room(db, venueId, "products")
             db.add(models.Product(
                 venue_id=venueId,
                 name=item.name,
-                price=float(item.sell_price),
-                category=item.category or "Tayyor mahsulot",
                 image_url=item.image_url,
-                stock=int(float(item.quantity)) if float(item.quantity) > 0 else None,
                 is_available=True,
+                **{mine: getattr(item, theirs) for mine, theirs in stock.SHARED.items()},
             ))
             db.flush()
 
-    # Boshlang'ich miqdor > 0 bo'lsa, avtomatik kirim tranzaksiyasi yaratish (xarajatga qo'shilishi uchun)
-    if float(item.quantity) > 0 and float(item.cost_price) > 0:
-        pack_size = float(item.pack_size) if item.pack_size and float(item.pack_size) > 0 else 1
-        tx_qty = float(item.quantity) / pack_size  # paket birligiga o'tkazamiz
-        db.add(models.InventoryTransaction(
-            venue_id=venueId,
-            item_id=item.id,
-            type="in",
-            quantity=tx_qty,
-            note=f"Boshlang'ich kirim: {item.name}",
-            created_by=current_user.id,
-        ))
-        db.flush()
+    # Boshlang'ich miqdor kirim (xarajat) bo'lib yoziladi
+    if payload.quantity > 0:
+        stock.change_quantity(db, item, Decimal(str(payload.quantity)), f"{stock.INITIAL}: {item.name}", current_user.id)
+    db.refresh(item)
 
     return inv_item_to_schema(item)
 
@@ -122,81 +125,50 @@ async def update_inventory_item(
 ) -> schemas.InventoryItem:
     require_venue_access(current_user, venueId)
     require_admin_or_owner(current_user)
-    item = db.get(models.InventoryItem, itemId)
+    item = next(iter(stock.lock_items(db, [itemId])), None)
     if not item or item.venue_id != venueId:
-        raise HTTPException(status_code=404, detail="Inventory item not found")
+        raise HTTPException(status_code=404, detail=tr("Ombor mahsuloti topilmadi"))
     patch = payload.model_dump(exclude_unset=True)
-    field_map = {"minQuantity": "min_quantity", "costPrice": "cost_price", "sellPrice": "sell_price", "itemType": "item_type", "packUnit": "pack_unit", "packSize": "pack_size", "imageUrl": "image_url"}
-    old_qty = float(item.quantity)
+    field_map = {"minQuantity": "min_quantity", "costPrice": "cost_price", "sellPrice": "sell_price", "itemType": "item_type", "packUnit": "pack_unit", "packSize": "pack_size", "imageUrl": "image_url",
+                 "expiryDate": "expiry_date", "supplierId": "supplier_id", "isScale": "is_scale", "productionDate": "production_date", "lotNumber": "lot_number"}
+    # Menyudagi yozuv eski nomi bilan topiladi: aks holda nom o'zgarganda ikkinchisi paydo bo'ladi
+    product = stock.direct_product(db, venueId, item.name) if item.item_type == "direct" else None
+    new_qty = patch.pop("quantity", None)
+    if product and patch.get("name", item.name) != item.name:
+        stock.check_name(db, venueId, patch["name"], product.id)
+    if "barcode" in patch:
+        patch["barcode"] = (patch["barcode"] or "").strip() or None
+        stock.check_barcode(db, venueId, patch["barcode"], product, item)
+    if patch.get("isScale", False) is None:
+        del patch["isScale"]
+    if new_qty is not None and not patch.get("isScale", item.is_scale) and Decimal(str(new_qty)) != Decimal(str(item.quantity)):
+        batches.require_whole(item.name, patch.get("unit") or item.unit, new_qty)
     for k, val in patch.items():
-        if k == "quantity":
-            continue  # quantity ni keyin alohida ishlaymiz
         setattr(item, field_map.get(k, k), val)
-    # Quantity o'zgargan bo'lsa, farqni tranzaksiya sifatida yozamiz
-    if "quantity" in patch:
-        new_qty = float(patch["quantity"])
-        diff = new_qty - old_qty
-        if diff != 0:
-            if diff < 0 and float(item.quantity) < abs(diff):
-                raise HTTPException(status_code=422, detail="Yetarli miqdor yo'q")
-            item.quantity = new_qty
-            tx_type = "in" if diff > 0 else "out"
-            pack_size = float(item.pack_size) if item.pack_size and float(item.pack_size) > 0 else 1
-            if tx_type == "in":
-                tx_qty = diff / pack_size  # paket birligida
-            else:
-                tx_qty = abs(diff)  # sotuv birligida
-            db.add(models.InventoryTransaction(
-                venue_id=venueId,
-                item_id=item.id,
-                type=tx_type,
-                quantity=tx_qty,
-                note=f"Tahrirlash: miqdor {old_qty:.0f} → {new_qty:.0f} {item.unit}",
-                created_by=current_user.id,
-            ))
-            # Boshlang'ich kirim tranzaksiyasini (xarajat hisobi uchun) yangi miqdorga moslaymiz
-            if float(item.cost_price) > 0 and pack_size > 0:
-                init_tx = db.scalar(
-                    select(models.InventoryTransaction).where(
-                        models.InventoryTransaction.item_id == item.id,
-                        models.InventoryTransaction.type == "in",
-                        models.InventoryTransaction.note.like("Boshlang'ich kirim:%"),
-                    ).order_by(models.InventoryTransaction.id).limit(1)
-                )
-                if init_tx:
-                    init_tx.quantity = float(item.quantity) / pack_size
-    # Direct mahsulot bo'lsa, Product yozuvini ham yangilaymiz
     if item.item_type == "direct":
-        # Product ni eski nom bilan topamiz (agar nom o'zgargan bo'lsa ham)
-        old_name = patch.get("name", item.name)
-        existing_product = db.scalar(
-            select(models.Product).where(
-                models.Product.venue_id == venueId,
-                models.Product.name == old_name,
-            )
-        )
-        if existing_product:
+        if product:
             if "name" in patch:
-                existing_product.name = item.name
+                product.name = item.name
             if "category" in patch:
-                existing_product.category = item.category or "Tayyor mahsulot"
+                product.category = item.category or "Tayyor mahsulot"
             if "sellPrice" in patch:
-                existing_product.price = float(item.sell_price)
-            if "quantity" in patch:
-                existing_product.stock = int(float(item.quantity)) if float(item.quantity) > 0 else None
+                product.price = float(item.sell_price)
             if "imageUrl" in patch:
-                existing_product.image_url = item.image_url
-        elif float(item.sell_price) > 0:
+                product.image_url = item.image_url
+        elif float(item.sell_price) > 0 and not stock.direct_product(db, venueId, item.name):
             # Product hali yaratilmagan bo'lsa, yangidan yaratamiz
+            subscription.require_room(db, venueId, "products")
             db.add(models.Product(
                 venue_id=venueId,
                 name=item.name,
                 price=float(item.sell_price),
                 category=item.category or "Tayyor mahsulot",
                 image_url=item.image_url,
-                stock=int(float(item.quantity)) if float(item.quantity) > 0 else None,
+                stock=item.quantity,
                 is_available=True,
             ))
+    db.flush()
+    stock.set_target(db, item, new_qty, current_user.id)
     db.flush()
     db.refresh(item)
     return inv_item_to_schema(item)
@@ -207,7 +179,7 @@ async def update_inventory_item(
     status_code=status.HTTP_204_NO_CONTENT,
     tags=["inventory"],
     summary="Ombor mahsulotini o'chirish",
-    description="Ombor mahsulotini va uning barcha tranzaksiyalarini o'chirish.",
+    description="Mahsulot o'chadi, o'tgan kirim-chiqim va xarajatlar tarixda qoladi.",
 )
 async def delete_inventory_item(
     venueId: int,
@@ -220,34 +192,14 @@ async def delete_inventory_item(
     item = db.get(models.InventoryItem, itemId)
     if not item or item.venue_id != venueId:
         return Response(status_code=status.HTTP_204_NO_CONTENT)
-    # Bog'liq tranzaksiyalarni o'chirish
-    txs = db.scalars(
-        select(models.InventoryTransaction).where(
-            models.InventoryTransaction.item_id == itemId
-        )
-    ).all()
-    for tx in txs:
-        db.delete(tx)
-    # Bog'liq retseptlarni o'chirish
-    recipes = db.scalars(
-        select(models.ProductRecipe).where(
-            models.ProductRecipe.inventory_item_id == itemId
-        )
-    ).all()
-    for r in recipes:
-        db.delete(r)
-    # Direct mahsulot bo'lsa, Product ni ham o'chirish
-    if item.item_type == "direct":
-        product = db.scalar(
-            select(models.Product).where(
-                models.Product.venue_id == venueId,
-                models.Product.name == item.name,
-            )
-        )
-        if product:
-            db.delete(product)
-    db.delete(item)
-    db.flush()
+    # Direct mahsulot bo'lsa, menyudagi yozuvi ham o'chadi
+    product = stock.direct_product(db, venueId, item.name) if item.item_type == "direct" else None
+    if product:
+        db.execute(delete(models.PriceHistory).where(models.PriceHistory.product_id == product.id))
+        db.execute(delete(models.ProductRecipe).where(models.ProductRecipe.product_id == product.id))
+        db.execute(delete(models.ProductImage).where(models.ProductImage.product_id == product.id))
+        db.delete(product)
+    stock.delete_item(db, item)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -267,27 +219,20 @@ async def create_inventory_transaction(
 ) -> schemas.InventoryTransaction:
     require_venue_access(current_user, venueId)
     require_admin_or_owner(current_user)
-    item = db.get(models.InventoryItem, payload.itemId)
+    item = next(iter(stock.lock_items(db, [payload.itemId])), None)
     if not item or item.venue_id != venueId:
-        raise HTTPException(status_code=404, detail="Inventory item not found")
-    # Update quantity (kirimda pack_size hisobga olinadi)
-    if payload.type == "in":
-        actual_qty = payload.quantity * float(item.pack_size)
-        item.quantity = float(item.quantity) + actual_qty
+        raise HTTPException(status_code=404, detail=tr("Ombor mahsuloti topilmadi"))
+    amount = Decimal(str(payload.quantity))
+    if payload.type == "in":  # kirim qadoqda yoziladi
+        diff = amount * Decimal(item.pack_size)
+    elif item.quantity < amount:
+        raise HTTPException(status_code=422, detail=tr("Yetarli miqdor yo'q"))
     else:
-        if float(item.quantity) < payload.quantity:
-            raise HTTPException(status_code=422, detail="Yetarli miqdor yo'q")
-        item.quantity = float(item.quantity) - payload.quantity
-    tx = models.InventoryTransaction(
-        venue_id=venueId,
-        item_id=payload.itemId,
-        type=payload.type,
-        quantity=payload.quantity,
-        note=payload.note,
-        created_by=current_user.id,
-    )
-    db.add(tx)
-    db.flush()
+        diff = -amount
+    tx = stock.change_quantity(db, item, diff, payload.note, current_user.id)
+    if payload.type == "out":  # isrof yoki yo'qotish: sof foydadan ayiriladi
+        tx.total_cost = amount * Decimal(str(item.cost_price))
+        db.flush()
     db.refresh(tx)
     db.refresh(item)
     tx_result = schemas.InventoryTransaction(
@@ -297,9 +242,9 @@ async def create_inventory_transaction(
         itemName=item.name,
         type=tx.type,  # type: ignore[arg-type]
         quantity=float(tx.quantity),
-        note=tx.note,
+        note=trn(tx.note),
         createdBy=tx.created_by,
-        createdByName=current_user.name or current_user.username,
+        createdByName=current_user.name or current_user.phone,
         createdAt=tx.created_at,
     )
     db.commit()  # xabar tarqatilguncha qulf ushlab turilmasin
@@ -321,35 +266,42 @@ async def create_inventory_transaction(
     response_model=list[schemas.InventoryTransaction],
     tags=["inventory"],
     summary="Tranzaksiyalar tarixi",
-    description="Ombor mahsulotlari bo'yicha barcha kirim-chiqim tranzaksiyalari. item_id bo'yicha filtrlash mumkin.",
+    description="Ombor mahsulotlari bo'yicha barcha kirim-chiqim tranzaksiyalari. itemId va type (in/out) bo'yicha filtrlash mumkin.",
 )
 async def list_inventory_transactions(
     venueId: int,
+    itemId: int | None = None,
+    kind: str | None = Query(None, alias="type", pattern="^(in|out)$"),
+    page: Page = Depends(),
     db: Session = Depends(get_db),
     current_user: schemas.User = Depends(auth.get_current_user),
 ) -> list[schemas.InventoryTransaction]:
     require_venue_access(current_user, venueId)
-    txs = db.scalars(
+    q = (
         select(models.InventoryTransaction)
         .where(models.InventoryTransaction.venue_id == venueId)
         .order_by(models.InventoryTransaction.id.desc())
-        .limit(500)
-    ).all()
+    )
+    if itemId is not None:
+        q = q.where(models.InventoryTransaction.item_id == itemId)
+    if kind:
+        q = q.where(models.InventoryTransaction.type == kind)
+    txs = page.rows(db, q, most=500)
     result: list[schemas.InventoryTransaction] = []
     for tx in txs:
-        item = db.get(models.InventoryItem, tx.item_id)
+        item = db.get(models.InventoryItem, tx.item_id) if tx.item_id else None
         creator_name = None
         if tx.created_by:
             creator = db.get(models.User, tx.created_by)
-            creator_name = (creator.name or creator.username) if creator else None
+            creator_name = (creator.name or creator.phone) if creator else None
         result.append(schemas.InventoryTransaction(
             id=tx.id,
             venueId=tx.venue_id,
             itemId=tx.item_id,
-            itemName=item.name if item else None,
+            itemName=item.name if item else tx.item_name,
             type=tx.type,  # type: ignore[arg-type]
             quantity=float(tx.quantity),
-            note=tx.note,
+            note=trn(tx.note),
             createdBy=tx.created_by,
             createdByName=creator_name,
             createdAt=tx.created_at,
@@ -411,6 +363,14 @@ def inv_item_to_schema(item: models.InventoryItem) -> schemas.InventoryItem:
         minQuantity=float(item.min_quantity),
         costPrice=float(item.cost_price),
         sellPrice=float(item.sell_price),
+        barcode=item.barcode,
+        expiryDate=str(item.expiry_date) if item.expiry_date else None,
+        supplierId=item.supplier_id,
+        isScale=item.is_scale,
+        manufacturer=item.manufacturer,
+        country=item.country,
+        productionDate=str(item.production_date) if item.production_date else None,
+        lotNumber=item.lot_number,
         createdAt=item.created_at,
     )
 

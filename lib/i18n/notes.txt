@@ -1,0 +1,9 @@
+Buyurtma #{0} uchun sarflandi. Qoldiq: {1} {2}, yetmadi: {3}
+Buyurtma #{0} uchun sarflandi. Qoldiq: {1} {2}
+Buyurtma #{0} bekor qilindi, omborga qaytdi. Qoldiq: {1} {2}
+Boshlang'ich kirim: {0}
+Tahrirlash: miqdor {0} → {1} {2}
+Avvalgi sotuvlar: retsept bo'yicha {0} {1} kamaytirildi
+Ta'minotchi buyurtmasi #{0}
+Mijoz buyurtmasi №{0}
+Onlayn buyurtma #{0} — {1}

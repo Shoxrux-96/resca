@@ -6,6 +6,7 @@ import { apiFetch } from "@/lib/api";
 import { isCountUnit } from "@/lib/stock";
 import { ChevronDown, Plus, Printer, Save, Send } from "lucide-react";
 import type { Product, Supplier, SupplierOrder } from "./supplier-orders";
+import { tr, trv } from "@/lib/i18n";
 
 const MIN_ROWS = 21; // qog'oz blankadagi qatorlar soni
 const UNITS = ["dona", "kg", "gr", "litr", "ml", "metr", "sm", "quti", "blok", "pachka", "paket", "qop", "dasta", "o'ram", "komplekt"];
@@ -64,12 +65,12 @@ const duplicateOf = (rows: Row[], i: number) => {
 const rowError = (rows: Row[], i: number): string | null => {
   const r = rows[i];
   if (isEmpty(r)) return null;
-  if (!r.name.trim()) return "nomini yozing";
+  if (!r.name.trim()) return tr("nomini yozing");
   const dup = duplicateOf(rows, i);
-  if (dup >= 0) return `"${r.name.trim()}" ${dup + 1}-qatorda bor, miqdorini o'sha yerda oshiring`;
-  if (!(toNumber(r.quantity) > 0)) return "sonini yozing";
-  if (isCountUnit(r.unit) && !Number.isInteger(toNumber(r.quantity))) return `"${r.unit}" butun son bo'lishi kerak`;
-  if (!r.unitPrice || !(toNumber(r.unitPrice) >= 0)) return "narxini yozing";
+  if (dup >= 0) return tr("\"{0}\" {1}-qatorda bor, miqdorini o'sha yerda oshiring", r.name.trim(), dup + 1);
+  if (!(toNumber(r.quantity) > 0)) return tr("sonini yozing");
+  if (isCountUnit(r.unit) && !Number.isInteger(toNumber(r.quantity))) return tr("\"{0}\" butun son bo'lishi kerak", trv(r.unit));
+  if (!r.unitPrice || !(toNumber(r.unitPrice) >= 0)) return tr("narxini yozing");
   return null;
 };
 
@@ -164,7 +165,7 @@ export function printWaybill(order: SupplierOrder) {
   }).join("");
   const frame = document.createElement("iframe");
   frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
-  frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>Yuk xati ${esc(w.number)}</title><style>
+  frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>${tr("Yuk xati")} ${esc(w.number)}</title><style>
     @page{size:A4;margin:14mm}*{box-sizing:border-box}body{font:12pt "Times New Roman",serif;color:#000;margin:0}
     .d{text-align:right;margin-bottom:4mm}h1{font-size:16pt;text-align:center;margin:0 0 5mm}
     .l{display:flex;gap:2mm;margin-bottom:3mm}.l b{font-weight:400;white-space:nowrap}.l span{flex:1;border-bottom:1px solid #000;padding-left:2mm;min-height:6mm}
@@ -174,7 +175,7 @@ export function printWaybill(order: SupplierOrder) {
   </style></head><body><div class="d">${esc(ruDate(w.docDate))} г.</div><h1>YUK XATI/НАКЛАДНАЯ № ${esc(w.number)}</h1>
   <div class="l"><b>Kimdan/От кого</b><span>${esc(w.fromName)}</span></div><div class="l"><b>Kimga/Кому</b><span>${esc(w.toName)}</span></div>
   <table><colgroup><col style="width:5%"><col style="width:36%"><col style="width:11%"><col style="width:14%"><col style="width:16%"><col style="width:18%"></colgroup>
-  <thead><tr><th>№</th><th>Nomi<br>Наименование</th><th>Uch.bir<br>Ед.изм.</th><th>Soni<br>Кол-во</th><th>Narxi<br>Цена</th><th>Summasi<br>Сумма</th></tr></thead><tbody>${rows}<tr class="t"><td class="r" colspan="5">Jami/Итого</td><td class="r">${esc(fmtNum(order.totalAmount))}</td></tr></tbody></table>
+  <thead><tr><th>№</th><th>${tr("Nomi")}<br>Наименование</th><th>${tr("Uch.bir")}<br>Ед.изм.</th><th>${tr("Soni")}<br>Кол-во</th><th>${tr("Narxi")}<br>Цена</th><th>${tr("Summasi")}<br>Сумма</th></tr></thead><tbody>${rows}<tr class="t"><td class="r" colspan="5">Jami/Итого</td><td class="r">${esc(fmtNum(order.totalAmount))}</td></tr></tbody></table>
   <div class="s"><div class="l"><b>Berdim/Отпустил</b><span>${esc(w.releasedBy)}</span></div><div class="l"><b>Oldim/Получил</b><span>${esc(w.receivedBy)}</span></div></div>
   </body></html>`;
   frame.onload = () => {
@@ -221,7 +222,7 @@ export function WaybillDialog({ open, onClose, order, suppliers = [], products: 
           return { ...r, productId: found.length === 1 ? found[0] : null };
         }));
       })
-      .catch((err: Error) => { if (!stale) toast({ title: "Mahsulotlar ro'yxati yuklanmadi", description: err.message, variant: "destructive" }); });
+      .catch((err: Error) => { if (!stale) toast({ title: tr("Mahsulotlar ro'yxati yuklanmadi"), description: err.message, variant: "destructive" }); });
     return () => { stale = true; };
   }, [open, order, portal, doc.venueId]);
 
@@ -241,7 +242,7 @@ export function WaybillDialog({ open, onClose, order, suppliers = [], products: 
         // Foydalanuvchi yozib ulgurgan maydonlar saqlanadi
         setDoc(prev => ({ ...prev, number: prev.number || d.number, toName: prev.toName || d.toName, receivedBy: prev.receivedBy || d.receivedBy }));
       })
-      .catch((err: Error) => { if (!stale) toast({ title: "Yuk xati ma'lumotlari yuklanmadi", description: err.message, variant: "destructive" }); });
+      .catch((err: Error) => { if (!stale) toast({ title: tr("Yuk xati ma'lumotlari yuklanmadi"), description: err.message, variant: "destructive" }); });
     return () => { stale = true; };
   }, [open, order]);
 
@@ -313,20 +314,20 @@ export function WaybillDialog({ open, onClose, order, suppliers = [], products: 
   const total = readOnly ? order.totalAmount : filled.reduce((s, r) => s + (toNumber(r.quantity) * toNumber(r.unitPrice) || 0), 0);
   const unlisted = rows.filter((r, i) => r.name.trim() && !r.productId && duplicateOf(rows, i) < 0).length;
   const errorOf = (i: number) => rowError(rows, i) ?? (!portal || isEmpty(rows[i]) ? null
-    : !rows[i].unit.trim() ? "birligini yozing" : !(toNumber(rows[i].unitPrice) > 0) ? "narxini yozing" : null);
+    : !rows[i].unit.trim() ? tr("birligini yozing") : !(toNumber(rows[i].unitPrice) > 0) ? tr("narxini yozing") : null);
   const badRow = rows.findIndex((_, i) => errorOf(i));
   const problem =
-    portal && !doc.venueId ? (doc.toName.trim() ? `"${doc.toName.trim()}" sizga ochilmagan: "Kimga" ro'yxatidan korxonani tanlang` : "\"Kimga\" maydonida korxonani tanlang") :
-    !doc.fromName.trim() ? "\"Kimdan\" maydonini to'ldiring" :
-    !doc.toName.trim() ? "\"Kimga\" maydonini to'ldiring" :
-    !doc.docDate ? "Sanani tanlang" :
-    badRow >= 0 ? `${badRow + 1}-qator: ${errorOf(badRow)}` :
-    filled.length === 0 ? "Kamida bitta mahsulot kiriting" : null;
+    portal && !doc.venueId ? (doc.toName.trim() ? tr("\"{0}\" sizga ochilmagan: \"Kimga\" ro'yxatidan korxonani tanlang", doc.toName.trim()) : tr("\"Kimga\" maydonida korxonani tanlang")) :
+    !doc.fromName.trim() ? tr("\"Kimdan\" maydonini to'ldiring") :
+    !doc.toName.trim() ? tr("\"Kimga\" maydonini to'ldiring") :
+    !doc.docDate ? tr("Sanani tanlang") :
+    badRow >= 0 ? tr("{0}-qator: {1}", badRow + 1, errorOf(badRow)) :
+    filled.length === 0 ? tr("Kamida bitta mahsulot kiriting") : null;
   const dirty = !readOnly && (filled.length > 0 || (!portal && !!doc.fromName.trim()));
 
   const requestClose = () => {
     if (saving) return;
-    if (dirty && !confirm(portal ? "Yuk xati yuborilmagan. Baribir yopilsinmi?" : "Yuk xati saqlanmagan. Baribir yopilsinmi?")) return;
+    if (dirty && !confirm(portal ? tr("Yuk xati yuborilmagan. Baribir yopilsinmi?") : tr("Yuk xati saqlanmagan. Baribir yopilsinmi?"))) return;
     onClose();
   };
 
@@ -334,9 +335,9 @@ export function WaybillDialog({ open, onClose, order, suppliers = [], products: 
     if (problem || saving) return;
     const mixed = filled.flatMap(r => {
       const other = mixedUnit(r, products.find(p => p.id === r.productId));
-      return other ? [`${r.name.trim()}: ${r.quantity} ${r.unit} × ${fmtNum(toNumber(r.unitPrice))} — bu 1 ${other} narxiga o'xshaydi`] : [];
+      return other ? [tr("{0}: {1} {2} × {3} — bu 1 {4} narxiga o'xshaydi", r.name.trim(), r.quantity, trv(r.unit), fmtNum(toNumber(r.unitPrice)), other)] : [];
     });
-    if (mixed.length && !confirm(`Birligini tekshiring:\n${mixed.join("\n")}\n\nHammasi to'g'rimi, baribir ${portal ? "yuborilsinmi" : "saqlansinmi"}?`)) return;
+    if (mixed.length && !confirm(tr("Birligini tekshiring:\n{0}\nHammasi to'g'rimi, baribir {1}?", mixed.join("\n"), portal ? tr("yuborilsinmi") : tr("saqlansinmi")))) return;
     setSaving(true);
     try {
       const created = await apiFetch<SupplierOrder>(portal ? `/api/supplier/venues/${doc.venueId}/waybills` : "/api/retail/waybills", {
@@ -359,11 +360,11 @@ export function WaybillDialog({ open, onClose, order, suppliers = [], products: 
         }),
       });
       toast(portal
-        ? { title: `Yuk xati № ${created.waybill?.number} yuborildi`, description: "Do'kon qabul qilsa, shu yerda ko'rinadi" }
-        : { title: `Yuk xati № ${created.waybill?.number} saqlandi` });
+        ? { title: tr("Yuk xati № {0} yuborildi", created.waybill?.number), description: tr("Do'kon qabul qilsa, shu yerda ko'rinadi") }
+        : { title: tr("Yuk xati № {0} saqlandi", created.waybill?.number) });
       onCreated(created);
     } catch (err: any) {
-      toast({ title: "Xato", description: typeof err.message === "string" ? err.message : "Ma'lumotlarni tekshiring", variant: "destructive" });
+      toast({ title: tr("Xato"), description: typeof err.message === "string" ? err.message : tr("Ma'lumotlarni tekshiring"), variant: "destructive" });
     } finally {
       setSaving(false);
     }
@@ -372,16 +373,18 @@ export function WaybillDialog({ open, onClose, order, suppliers = [], products: 
   const w = order?.waybill;
   const productOptions = products.map(p => ({
     key: String(p.id), label: p.name, product: p,
-    ...(portal ? { find: p.barcode ?? undefined } : { hint: [p.unit, p.barcode].filter(Boolean).join(" · ") }),
+    ...(portal ? { find: p.barcode ?? undefined } : { hint: [trv(p.unit), p.barcode].filter(Boolean).join(" · ") }),
   }));
   const supplierOptions = suppliers.map(s => ({ key: String(s.id), label: s.name, hint: [s.companyName, s.phone].filter(Boolean).join(" · ") || undefined, supplier: s }));
   const shopOptions = (shops ?? []).map(s => ({ key: String(s.venueId), label: s.name, hint: [s.address, s.phone].filter(Boolean).join(" · ") || undefined, shop: s }));
-  const unitOptions = UNITS.map(u => ({ key: u, label: u }));
+  /** Hujjatga birlik o'zbekcha yoziladi, boshqa tilda yonida tarjimasi ko'rinadi */
+  const unitHint = (u: string) => (trv(u) === u ? undefined : trv(u));
+  const unitOptions = UNITS.map(u => ({ key: u, label: u, hint: unitHint(u) }));
   /** Ta'minotchi hujjatidagi birliklar: avval mahsulotning o'ziniki va avvalgi yuk xatlaridagisi. */
   const unitsFor = (p?: Product) => {
     const own = p ? [p.unit, hasPack(p) ? p.packUnit! : "", ...(goods[p.id - 1]?.sent ?? []).map(s => s.unit ?? "")] : [];
     return [...new Set([...own, ...UNITS])].filter(Boolean).map(u => ({
-      key: u, label: u, hint: p && hasPack(p) && u === p.packUnit ? `${fmtNum(p.packSize ?? 1, 3)} ${p.unit}` : undefined,
+      key: u, label: u, hint: p && hasPack(p) && u === p.packUnit ? `${fmtNum(p.packSize ?? 1, 3)} ${trv(p.unit)}` : unitHint(u),
     }));
   };
   const line = "min-w-0 flex-1 border-b border-foreground";
@@ -398,7 +401,7 @@ export function WaybillDialog({ open, onClose, order, suppliers = [], products: 
         onEscapeKeyDown={e => { if (document.activeElement?.hasAttribute("data-combo-open")) e.preventDefault(); }}
       >
         <div className="border-b border-border bg-card px-4 py-3 pr-12">
-          <DialogTitle className="text-base">{readOnly ? "Yuk xati" : portal ? "Yangi yuk xati" : "Yangi buyurtma — yuk xati"}</DialogTitle>
+          <DialogTitle className="text-base">{readOnly ? tr("Yuk xati") : portal ? tr("Yangi yuk xati") : tr("Yangi buyurtma — yuk xati")}</DialogTitle>
         </div>
 
         <div className="min-h-0 flex-1 overflow-auto bg-muted p-2 sm:p-5">
@@ -406,23 +409,23 @@ export function WaybillDialog({ open, onClose, order, suppliers = [], products: 
             <div className="flex justify-end">
               {w ? <span>{ruDate(w.docDate)} г.</span> : (
                 <label className="flex items-center gap-1">
-                  <input type="date" aria-label="Sana" value={doc.docDate} onChange={e => set({ docDate: e.target.value })} className="border-b border-foreground bg-transparent px-1 outline-none focus:bg-primary/10" /> г.
+                  <input type="date" aria-label={tr("Sana")} value={doc.docDate} onChange={e => set({ docDate: e.target.value })} className="border-b border-foreground bg-transparent px-1 outline-none focus:bg-primary/10" /> г.
                 </label>
               )}
             </div>
             <div className="my-3 flex items-end justify-center gap-1 text-xl font-bold">
               <span>YUK XATI/НАКЛАДНАЯ №</span>
               {w ? <span className="min-w-16 border-b border-foreground px-2 text-center">{w.number}</span> : portal ? (
-                <span className="border-b border-foreground px-2 font-sans text-xs font-normal leading-6 text-muted-foreground">yuborilganda beriladi</span>
+                <span className="border-b border-foreground px-2 font-sans text-xs font-normal leading-6 text-muted-foreground">{tr("yuborilganda beriladi")}</span>
               ) : (
-                <input aria-label="Yuk xati raqami" maxLength={40} value={doc.number} onChange={e => set({ number: e.target.value })} className="w-28 border-b border-foreground bg-transparent px-1 text-center outline-none focus:bg-primary/10" />
+                <input aria-label={tr("Yuk xati raqami")} maxLength={40} value={doc.number} onChange={e => set({ number: e.target.value })} className="w-28 border-b border-foreground bg-transparent px-1 text-center outline-none focus:bg-primary/10" />
               )}
             </div>
             <div className="mb-2 flex items-end gap-2">
               <span className="shrink-0">Kimdan/От кого</span>
               <div className={line}>
                 {w ? <span className="px-1.5">{w.fromName}</span> : portal ? <span className="block min-h-7 px-1.5 leading-7">{doc.fromName || releasedBy}</span> : (
-                  <Combo label="Kimdan" autoFocus={!isNarrow()} value={doc.fromName} options={supplierOptions} placeholder="Nomi, firmasi yoki telefonini yozing" notFound="Ro'yxatda yo'q: yozilganicha saqlanadi" onChange={typeSupplier}
+                  <Combo label={tr("Kimdan")} autoFocus={!isNarrow()} value={doc.fromName} options={supplierOptions} placeholder={tr("Nomi, firmasi yoki telefonini yozing")} notFound={tr("Ro'yxatda yo'q: yozilganicha saqlanadi")} onChange={typeSupplier}
                     onPick={o => set({ fromName: o.label, supplierId: o.supplier.id })} />
                 )}
               </div>
@@ -431,9 +434,9 @@ export function WaybillDialog({ open, onClose, order, suppliers = [], products: 
               <span className="shrink-0">Kimga/Кому</span>
               <div className={line}>
                 {w ? <span className="px-1.5">{w.toName}</span> : portal ? (
-                  <Combo label="Kimga" autoFocus={!isNarrow() && !doc.venueId} value={doc.toName} options={shopOptions} strict placeholder="Do'kon nomini yozing yoki tanlang" notFound="Bunday do'kon topilmadi" onChange={typeShop} onPick={o => set(shopPatch(o.shop))} />
+                  <Combo label={tr("Kimga")} autoFocus={!isNarrow() && !doc.venueId} value={doc.toName} options={shopOptions} strict placeholder={tr("Do'kon nomini yozing yoki tanlang")} notFound={tr("Bunday do'kon topilmadi")} onChange={typeShop} onPick={o => set(shopPatch(o.shop))} />
                 ) : (
-                  <input aria-label="Kimga" maxLength={300} className={cellInput} value={doc.toName} onChange={e => set({ toName: e.target.value })} />
+                  <input aria-label={tr("Kimga")} maxLength={300} className={cellInput} value={doc.toName} onChange={e => set({ toName: e.target.value })} />
                 )}
               </div>
             </div>
@@ -442,7 +445,7 @@ export function WaybillDialog({ open, onClose, order, suppliers = [], products: 
               <colgroup><col className="w-[5%]" /><col className="w-[36%]" /><col className="w-[13%]" /><col className="w-[13%]" /><col className="w-[15%]" /><col className="w-[18%]" /></colgroup>
               <thead className="text-[13px] leading-tight">
                 <tr>
-                  {[["№"], ["Nomi", "Наименование"], ["Uch.bir", "Ед.изм."], ["Soni", "Кол-во"], ["Narxi", "Цена"], ["Summasi", "Сумма"]].map(h => (
+                  {[["№"], [tr("Nomi"), "Наименование"], [tr("Uch.bir"), "Ед.изм."], [tr("Soni"), "Кол-во"], [tr("Narxi"), "Цена"], [tr("Summasi"), "Сумма"]].map(h => (
                     <th key={h[0]} className="border border-foreground px-1 py-0.5 font-normal">{h[0]}{h[1] && <><br />{h[1]}</>}</th>
                   ))}
                 </tr>
@@ -452,7 +455,7 @@ export function WaybillDialog({ open, onClose, order, suppliers = [], products: 
                   <tr key={i}>
                     <td className={`${cell} text-center`}>{i + 1}</td>
                     <td className={`${cell} px-1.5 break-words`}>{it?.productName}</td>
-                    <td className={`${cell} text-center`}>{it?.unit}</td>
+                    <td className={`${cell} text-center`}>{trv(it?.unit)}</td>
                     <td className={`${cell} px-1.5 text-right`}>{it && fmtNum(it.quantity, 7)}</td>
                     <td className={`${cell} px-1.5 text-right`}>{it && fmtNum(it.unitPrice)}</td>
                     <td className={`${cell} px-1.5 text-right`}>{it && fmtNum(it.total)}</td>
@@ -466,29 +469,29 @@ export function WaybillDialog({ open, onClose, order, suppliers = [], products: 
                     <tr key={i}>
                       <td className={`${cell} text-center`}>{i + 1}</td>
                       <td className={`${cell} ${duplicateOf(rows, i) >= 0 ? "bg-red-100" : ""}`}>
-                        <Combo label={`${i + 1}-qator nomi`} value={r.name} options={productOptions.filter(o => !usedElsewhere(i, o.product.id))} onChange={v => typeName(i, v)} onPick={o => pickProduct(i, o.product)} />
+                        <Combo label={tr("{0}-qator nomi", i + 1)} value={r.name} options={productOptions.filter(o => !usedElsewhere(i, o.product.id))} onChange={v => typeName(i, v)} onPick={o => pickProduct(i, o.product)} />
                       </td>
                       <td className={cell}>
                         {portal ? (
-                          <Combo label={`${i + 1}-qator birligi`} value={r.unit} options={unitsFor(product)} onChange={v => setRow(i, { unit: v })} onPick={o => pickPortalUnit(i, o.key, product)} />
+                          <Combo label={tr("{0}-qator birligi", i + 1)} value={r.unit} options={unitsFor(product)} onChange={v => setRow(i, { unit: v })} onPick={o => pickPortalUnit(i, o.key, product)} />
                         ) : product ? (hasPack(product) ? (
-                          <select aria-label={`${i + 1}-qator birligi`} value={r.unit} className={cellInput}
+                          <select aria-label={tr("{0}-qator birligi", i + 1)} value={r.unit} className={cellInput}
                             onChange={e => changeUnit(i, product, e.target.value)}>
-                            <option value={product.unit}>{product.unit}</option>
-                            <option value={product.packUnit!}>{product.packUnit} ({product.packSize} {product.unit})</option>
+                            <option value={product.unit}>{trv(product.unit)}</option>
+                            <option value={product.packUnit!}>{trv(product.packUnit)} ({product.packSize} {trv(product.unit)})</option>
                           </select>
-                        ) : <div className="px-1.5 text-center">{r.unit}</div>) : (
-                          <Combo label={`${i + 1}-qator birligi`} value={r.unit} options={unitOptions} onChange={v => setRow(i, { unit: v })} onPick={o => setRow(i, { unit: o.label })} />
+                        ) : <div className="px-1.5 text-center">{trv(r.unit)}</div>) : (
+                          <Combo label={tr("{0}-qator birligi", i + 1)} value={r.unit} options={unitOptions} onChange={v => setRow(i, { unit: v })} onPick={o => setRow(i, { unit: o.label })} />
                         )}
                       </td>
-                      <td className={cell}><input inputMode="decimal" aria-label={`${i + 1}-qator soni`} onFocus={e => e.currentTarget.select()} className={`${cellInput} text-right`} value={r.quantity} onChange={e => setRow(i, { quantity: e.target.value.replace(/[^\d.,]/g, "") })} /></td>
+                      <td className={cell}><input inputMode="decimal" aria-label={tr("{0}-qator soni", i + 1)} onFocus={e => e.currentTarget.select()} className={`${cellInput} text-right`} value={r.quantity} onChange={e => setRow(i, { quantity: e.target.value.replace(/[^\d.,]/g, "") })} /></td>
                       <td className={cell}>
-                        <input inputMode="decimal" aria-label={`${i + 1}-qator narxi`} style={change || other ? { height: "auto" } : undefined} onFocus={e => e.currentTarget.select()} className={`${cellInput} text-right`} value={r.unitPrice} onChange={e => setRow(i, { unitPrice: e.target.value.replace(/[^\d.,]/g, "") })} />
-                        {other && <div className="px-1.5 pb-0.5 text-right font-sans text-[10px] font-semibold leading-tight text-red-700">1 {other} narxi emasmi?</div>}
+                        <input inputMode="decimal" aria-label={tr("{0}-qator narxi", i + 1)} style={change || other ? { height: "auto" } : undefined} onFocus={e => e.currentTarget.select()} className={`${cellInput} text-right`} value={r.unitPrice} onChange={e => setRow(i, { unitPrice: e.target.value.replace(/[^\d.,]/g, "") })} />
+                        {other && <div className="px-1.5 pb-0.5 text-right font-sans text-[10px] font-semibold leading-tight text-red-700">{tr("1 {0} narxi emasmi?", other)}</div>}
                         {change && (
                           <div className={`px-1.5 pb-0.5 text-right font-sans text-[10px] leading-tight ${change.diff > 0 || change.loss ? "text-red-700" : "text-green-700"}`}>
-                            {change.diff !== 0 && <div>oldin {fmtNum(change.old)} ({change.diff > 0 ? "+" : "−"}{fmtNum(Math.abs(change.diff))})</div>}
-                            {change.loss && <div>sotuv narxi: {fmtNum((product?.price ?? 0) * unitSize(product!, r.unit))}</div>}
+                            {change.diff !== 0 && <div>{tr("oldin {0} ({1}{2})", fmtNum(change.old), change.diff > 0 ? "+" : "−", fmtNum(Math.abs(change.diff)))}</div>}
+                            {change.loss && <div>{tr("sotuv narxi: {0}", fmtNum((product?.price ?? 0) * unitSize(product!, r.unit)))}</div>}
                           </div>
                         )}
                       </td>
@@ -500,13 +503,13 @@ export function WaybillDialog({ open, onClose, order, suppliers = [], products: 
               <tfoot className="text-[13px] font-bold">
                 <tr>
                   <td colSpan={5} className={`${cell} px-1.5 text-right`}>Jami/Итого</td>
-                  <td aria-label="Jami summa" className={`${cell} px-1.5 text-right`}>{fmtNum(total)}</td>
+                  <td aria-label={tr("Jami summa")} className={`${cell} px-1.5 text-right`}>{fmtNum(total)}</td>
                 </tr>
               </tfoot>
             </table>
             {!readOnly && rows.length < 200 && (
               <Button type="button" size="sm" variant="ghost" className="mt-1 font-sans" onClick={() => setRows(rs => [...rs, emptyRow()])}>
-                <Plus className="mr-1 h-3.5 w-3.5" /> Qator qo'shish
+                <Plus className="mr-1 h-3.5 w-3.5" />{" "}{tr("Qator qo'shish")}
               </Button>
             )}
 
@@ -515,7 +518,7 @@ export function WaybillDialog({ open, onClose, order, suppliers = [], products: 
                 <div key={key} className="flex items-end gap-2">
                   <span className="shrink-0">{label}</span>
                   <div className={line}>
-                    {w ? <span className="px-1.5">{w[key]}</span> : portal && key === "receivedBy" ? <span className="block min-h-7 px-1.5 font-sans text-xs leading-7 text-muted-foreground">do'kon qabul qilganda</span> : (
+                    {w ? <span className="px-1.5">{w[key]}</span> : portal && key === "receivedBy" ? <span className="block min-h-7 px-1.5 font-sans text-xs leading-7 text-muted-foreground">{tr("do'kon qabul qilganda")}</span> : (
                       <input aria-label={label} maxLength={200} className={cellInput} value={doc[key]} onChange={e => set({ [key]: e.target.value })} />
                     )}
                   </div>
@@ -527,16 +530,16 @@ export function WaybillDialog({ open, onClose, order, suppliers = [], products: 
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-card px-4 py-3">
           <div className="min-w-0 text-sm">
-            <div className="font-bold">Jami: {fmtNum(total)} so'm</div>
+            <div className="font-bold">{tr("Jami: {0} so'm", fmtNum(total))}</div>
             {!readOnly && dirty && problem && <div className="text-xs text-muted-foreground">{problem}</div>}
-            {!readOnly && !portal && unlisted > 0 && <div className="text-xs text-amber-500">{unlisted} ta nom mahsulotlar ro'yxatida yo'q: hujjatda bo'ladi, qoldiqqa qo'shilmaydi</div>}
+            {!readOnly && !portal && unlisted > 0 && <div className="text-xs text-amber-500">{tr("{0} ta nom mahsulotlar ro'yxatida yo'q: hujjatda bo'ladi, qoldiqqa qo'shilmaydi", unlisted)}</div>}
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={requestClose} disabled={saving}>{readOnly ? "Yopish" : "Bekor qilish"}</Button>
+            <Button variant="outline" onClick={requestClose} disabled={saving}>{readOnly ? tr("Yopish") : tr("Bekor qilish")}</Button>
             {order ? (
-              <Button onClick={() => printWaybill(order)}><Printer className="mr-1 h-4 w-4" /> Chop etish</Button>
+              <Button onClick={() => printWaybill(order)}><Printer className="mr-1 h-4 w-4" />{" "}{tr("Chop etish")}</Button>
             ) : (
-              <Button onClick={save} disabled={saving || !!problem}>{portal ? <Send className="mr-1 h-4 w-4" /> : <Save className="mr-1 h-4 w-4" />} {portal ? (saving ? "Yuborilmoqda..." : "Do'konga yuborish") : saving ? "Saqlanmoqda..." : "Saqlash"}</Button>
+              <Button onClick={save} disabled={saving || !!problem}>{portal ? <Send className="mr-1 h-4 w-4" /> : <Save className="mr-1 h-4 w-4" />} {portal ? (saving ? tr("Yuborilmoqda...") : tr("Do'konga yuborish")) : saving ? tr("Saqlanmoqda...") : tr("Saqlash")}</Button>
             )}
           </div>
         </div>

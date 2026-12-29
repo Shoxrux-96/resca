@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "resca",
+    "name": "resca.uz",
     "slug": "resca",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -12,29 +12,63 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#ffffff",
         "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "uz.resca.app"
+      "package": "uz.resca.app",
+      "versionCode": 3,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-secure-store",
+      "expo-font",
       [
         "expo-camera",
         {
-          "cameraPermission": "Shtrix-kodni skanerlash uchun kamera kerak.",
+          "cameraPermission": "Shtrix-kodni skanerlash va mahsulotni rasmga olish uchun kamera kerak.",
           "recordAudioAndroid": false,
           "microphonePermission": false
         }
       ],
-      "@react-native-community/datetimepicker"
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Mahsulot rasmini tanlash uchun galereya kerak.",
+          "cameraPermission": "Shtrix-kodni skanerlash va mahsulotni rasmga olish uchun kamera kerak.",
+          "microphonePermission": false
+        }
+      ],
+      "@react-native-community/datetimepicker",
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "backgroundColor": "#ffffff"
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#ff0000",
+          "defaultChannel": "orders"
+        }
+      ]
     ],
-    "scheme": "resca"
+    "scheme": "resca",
+    "experiments": {
+      "typedRoutes": true
+    }
   }
 }

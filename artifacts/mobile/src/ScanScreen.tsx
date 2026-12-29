@@ -11,6 +11,7 @@ import { ApiError, request, type Product, type Session } from "./api";
 import { useLive } from "./live";
 import { findByScan } from "./scan-code";
 import { Button, colors, styles } from "./ui";
+import { tr, trv } from "./i18n";
 
 // Saytdagi qoida bilan bir xil (server: permissions.py). Partiyalarda foyda ko'rinadi, shuning uchun hammaga ochilmaydi
 const BATCH_ROLES = ["admin", "shop_admin", "warehouse_manager"];
@@ -69,10 +70,10 @@ export function ScanScreen({ session, onBack, onExpired }: { session: Session; o
   if (!permission.granted) {
     return (
       <View style={[styles.screen, { justifyContent: "center" }]}>
-        <Text style={styles.title}>Kameraga ruxsat kerak</Text>
-        <Text style={styles.muted}>Shtrix-kodni skanerlash uchun kameradan foydalaniladi.</Text>
-        <Button title="Ruxsat berish" onPress={permission.canAskAgain ? askPermission : () => Linking.openSettings()} />
-        <Button title="Orqaga" secondary onPress={onBack} />
+        <Text style={styles.title}>{tr("Kameraga ruxsat kerak")}</Text>
+        <Text style={styles.muted}>{tr("Shtrix-kodni skanerlash uchun kameradan foydalaniladi.")}</Text>
+        <Button title={tr("Ruxsat berish")} onPress={permission.canAskAgain ? askPermission : () => Linking.openSettings()} />
+        <Button title={tr("Orqaga")} secondary onPress={onBack} />
       </View>
     );
   }
@@ -99,7 +100,7 @@ export function ScanScreen({ session, onBack, onExpired }: { session: Session; o
           onExpired={onExpired}
         />
       ) : null}
-      {panel === "batches" && p ? <Batches session={session} product={p} onClose={() => setPanel(null)} onExpired={onExpired} /> : null}
+      {panel === "batches" && p ? <Batches product={p} onClose={() => setPanel(null)} /> : null}
       <View style={{ flex: 1, borderRadius: 14, overflow: "hidden", backgroundColor: "#000" }}>
         <CameraView
           style={{ flex: 1 }}
@@ -110,32 +111,32 @@ export function ScanScreen({ session, onBack, onExpired }: { session: Session; o
       </View>
       <ScrollView style={{ flexGrow: 0, maxHeight: "50%" }} contentContainerStyle={styles.card}>
         {loading ? <ActivityIndicator color={colors.primary} />
-          : !result ? <Text style={styles.muted}>Kamerani shtrix-kodga yoki kvadrat kodga qarating</Text>
+          : !result ? <Text style={styles.muted}>{tr("Kamerani shtrix-kodga yoki kvadrat kodga qarating")}</Text>
           : result.error ? <Text style={styles.error}>{result.error}</Text>
           : p ? (
             <>
               <Text style={styles.title}>{p.name}</Text>
-              <Text style={{ fontSize: 22, fontWeight: "700", color: colors.primary }}>{fmt(p.price)} so'm</Text>
-              <Text style={{ color: colors.text }}>Qoldiq: {p.stock == null ? "yuritilmaydi" : `${fmt(p.stock, 7)} ${p.unit}`}</Text>
-              <Text style={styles.muted}>{[p.category, p.manufacturer, p.country].filter(Boolean).join(" · ")}</Text>
+              <Text style={{ fontSize: 22, fontWeight: "700", color: colors.primaryText }}>{tr("{0} so'm", fmt(p.price))}</Text>
+              <Text style={{ color: colors.text }}>{tr("Qoldiq: {0}", p.stock == null ? tr("yuritilmaydi") : `${fmt(p.stock, 7)} ${trv(p.unit)}`)}</Text>
+              <Text style={styles.muted}>{[trv(p.category), p.manufacturer, p.country].filter(Boolean).join(" · ")}</Text>
               <CodeInfo code={result.code} />
             </>
           ) : (
             <>
-              <Text style={styles.error}>Mahsulot topilmadi</Text>
+              <Text style={styles.error}>{tr("Mahsulot topilmadi")}</Text>
               <CodeInfo code={result.code} />
             </>
           )}
       </ScrollView>
       {p && canStock ? (
         <View style={{ flexDirection: "row", gap: 10 }}>
-          <View style={{ flex: 1 }}><Button title="Kirim" onPress={() => setPanel("receive")} /></View>
-          {BATCH_ROLES.includes(session.user.role) ? <View style={{ flex: 1 }}><Button title="Partiyalar" secondary onPress={() => setPanel("batches")} /></View> : null}
+          <View style={{ flex: 1 }}><Button title={tr("Kirim")} onPress={() => setPanel("receive")} /></View>
+          {BATCH_ROLES.includes(session.user.role) ? <View style={{ flex: 1 }}><Button title={tr("Partiyalar")} secondary onPress={() => setPanel("batches")} /></View> : null}
         </View>
       ) : null}
-      {result && !result.error && !p ? <Button title="Yangi mahsulot qo'shish" onPress={() => setAdding(true)} /> : null}
-      {result ? <Button title="Yana skanerlash" secondary onPress={again} /> : null}
-      <Button title="Orqaga" secondary onPress={onBack} />
+      {result && !result.error && !p ? <Button title={tr("Yangi mahsulot qo'shish")} onPress={() => setAdding(true)} /> : null}
+      {result ? <Button title={tr("Yana skanerlash")} secondary onPress={again} /> : null}
+      <Button title={tr("Orqaga")} secondary onPress={onBack} />
     </View>
   );
 }

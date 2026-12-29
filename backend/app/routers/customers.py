@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 
-from fastapi import Depends, HTTPException, Response, status
+from fastapi import Depends, HTTPException, Response, status, Query
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
+from ..i18n import tr
 from .. import auth, models, schemas
+from ..paging import Page, matches
 from ..routing import APIRouter
 from ..db import get_db
 from ..helpers import clean_phone, require_venue_access
@@ -23,18 +25,22 @@ router = APIRouter(tags=["Customers"])
 )
 async def list_customers(
     venueId: int,
+    search: str | None = Query(None, max_length=100),
+    page: Page = Depends(),
     db: Session = Depends(get_db),
     current_user: schemas.User = Depends(auth.get_current_user),
 ) -> list[schemas.Customer]:
     require_venue_access(current_user, venueId)
-    customers = db.scalars(select(models.Customer).where(models.Customer.venue_id == venueId)).all()
+    q = select(models.Customer).where(models.Customer.venue_id == venueId).order_by(models.Customer.id)
+    found = matches(search, models.Customer.name, models.Customer.phone)
+    if found is not None:
+        q = q.where(found)
+    customers = page.rows(db, q)
+    debt = models.Debt
+    owed = dict(db.execute(select(debt.customer_id, func.sum(debt.amount - debt.paid_amount))
+                           .where(debt.venue_id == venueId).group_by(debt.customer_id)).tuples().all())
     result: list[schemas.Customer] = []
     for c in customers:
-        debt_sum = db.scalar(
-            select(func.coalesce(func.sum(models.Debt.amount - models.Debt.paid_amount), 0)).where(
-                models.Debt.venue_id == venueId, models.Debt.customer_id == c.id
-            )
-        )
         result.append(
             schemas.Customer(
                 id=c.id,
@@ -43,7 +49,7 @@ async def list_customers(
                 phone=c.phone,
                 address=c.address,
                 notes=c.notes,
-                totalDebt=float(debt_sum or 0),
+                totalDebt=float(owed.get(c.id, 0)),
                 createdAt=c.created_at,
             )
         )
@@ -65,8 +71,13 @@ async def create_customer(
     current_user: schemas.User = Depends(auth.get_current_user),
 ) -> schemas.Customer:
     require_venue_access(current_user, venueId)
+    phone = clean_phone(payload.phone)
+    # Bitta odam ikki marta yozilsa, qarzi ham ikkiga bo'linib ketadi
+    if phone and (same := db.scalar(select(models.Customer).where(
+            models.Customer.venue_id == venueId, models.Customer.phone.in_([phone, phone.removeprefix("+998")])).limit(1))):
+        raise HTTPException(status_code=409, detail=tr("Bu raqam bilan mijoz bor: {0}. Uni ro'yxatdan tanlang", same.name))
     c = models.Customer(
-        venue_id=venueId, name=payload.name, phone=clean_phone(payload.phone),
+        venue_id=venueId, name=payload.name, phone=phone,
         address=payload.address or None, notes=payload.notes or None,
     )
     db.add(c)
@@ -100,7 +111,7 @@ async def get_customer(
     require_venue_access(current_user, venueId)
     c = db.get(models.Customer, id)
     if not c or c.venue_id != venueId:
-        raise HTTPException(status_code=404, detail="Customer not found")
+        raise HTTPException(status_code=404, detail=tr("Mijoz topilmadi"))
     debt_sum = db.scalar(
         select(func.coalesce(func.sum(models.Debt.amount - models.Debt.paid_amount), 0)).where(
             models.Debt.venue_id == venueId, models.Debt.customer_id == c.id
@@ -135,10 +146,10 @@ async def update_customer(
     require_venue_access(current_user, venueId)
     c = db.get(models.Customer, id)
     if not c or c.venue_id != venueId:
-        raise HTTPException(status_code=404, detail="Mijoz topilmadi")
+        raise HTTPException(status_code=404, detail=tr("Mijoz topilmadi"))
     name = payload.name.strip()
     if not name:
-        raise HTTPException(status_code=422, detail="Mijoz ismini kiriting")
+        raise HTTPException(status_code=422, detail=tr("Mijoz ismini kiriting"))
     c.name = name
     c.phone = clean_phone(payload.phone)
     c.address = payload.address or None
@@ -164,7 +175,7 @@ async def delete_customer(
     require_venue_access(current_user, venueId)
     c = db.get(models.Customer, id)
     if not c or c.venue_id != venueId:
-        raise HTTPException(status_code=404, detail="Mijoz topilmadi")
+        raise HTTPException(status_code=404, detail=tr("Mijoz topilmadi"))
     has_debt = db.scalar(
         select(models.Debt.id).where(
             models.Debt.venue_id == venueId,
@@ -173,7 +184,7 @@ async def delete_customer(
         ).limit(1)
     )
     if has_debt:
-        raise HTTPException(status_code=409, detail="Mijozning to'lanmagan qarzi bor. Avval qarzni yoping.")
+        raise HTTPException(status_code=409, detail=tr("Mijozning to'lanmagan qarzi bor. Avval qarzni yoping."))
     db.delete(c)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

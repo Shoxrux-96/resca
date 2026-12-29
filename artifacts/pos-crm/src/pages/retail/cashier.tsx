@@ -8,15 +8,16 @@ import { exactSum, formatMoney } from "@/lib/money";
 import { STATUS } from "./customer-orders";
 import type { Order } from "./order-receipt";
 import { PanelHeader, PanelState, Section, Stat } from "./panel-kit";
+import { tr } from "@/lib/i18n";
 
 type Sale = {
-  id: number; cashierId: number | null; customerName: string | null; debtCustomerName: string | null; totalAmount: number;
+  id: number; returnOf: number | null; cashierId: number | null; customerName: string | null; debtCustomerName: string | null; totalAmount: number;
   paymentType: string; cardAmount: number; transferAmount: number; debtAmount: number; createdAt: string;
 };
 type Collected = { userId: number | null; total: number; cash: number; card: number; transfer: number };
 type Data = { day: string; sales: Sale[]; collected: Collected[]; orders: Order[] };
 
-const PAY: Record<string, string> = { cash: "Naqd", card: "Karta", transfer: "O'tkazma", mixed: "Aralash", debt: "Qarz" };
+const PAY: Record<string, string> = { cash: tr("Naqd"), card: tr("Karta"), transfer: tr("O'tkazma"), mixed: tr("Aralash"), debt: tr("Qarz") };
 const time = (iso: string) => new Date(iso).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
 const minus = (n: number): number[] => [n, -1];
 
@@ -52,7 +53,7 @@ export default function CashierPanel() {
       apiFetch<Order[]>("/api/retail/customer-orders"),
     ])
       .then(([sales, debts, orders]) => { if (active) { setData({ day, sales, collected: debts.collectors, orders }); setError(""); } })
-      .catch((e: Error) => { if (active) setError(e.message || "Ma'lumotni yuklab bo'lmadi"); });
+      .catch((e: Error) => { if (active) setError(e.message || tr("Ma'lumotni yuklab bo'lmadi")); });
     return () => { active = false; };
   }, [venueId, live]);
 
@@ -62,7 +63,8 @@ export default function CashierPanel() {
     const parts = sales.map(split);
     const debts = data.collected.find(c => c.userId === user?.id) ?? { total: 0, cash: 0, card: 0, transfer: 0 };
     return {
-      sales, debts,
+      sales, debts, count: sales.filter(s => !s.returnOf).length,
+      returned: exactSum(sales.filter(s => s.returnOf).map(s => minus(s.totalAmount))),
       total: exactSum(sales.map(s => s.totalAmount)),
       cash: exactSum([...parts.map(p => p.cash), debts.cash]),
       bank: exactSum([...parts.map(p => p.bank), debts.card, debts.transfer]),
@@ -75,24 +77,24 @@ export default function CashierPanel() {
 
   return (
     <div className="space-y-6">
-      <PanelHeader title="Kassa paneli" icon={LayoutDashboard} actions={[
-        { href: "/retail/pos", label: "Sotish", icon: MonitorSmartphone },
-        { href: "/retail/customer-orders", label: "Mijoz buyurtmalari", icon: ClipboardList },
-        { href: "/retail/debts", label: "Mijozlar va qarz", icon: Users },
+      <PanelHeader title={tr("Kassa paneli")} icon={LayoutDashboard} actions={[
+        { href: "/retail/pos", label: tr("Sotish"), icon: MonitorSmartphone },
+        { href: "/retail/customer-orders", label: tr("Mijoz buyurtmalari"), icon: ClipboardList },
+        { href: "/retail/debts", label: tr("Mijozlar va qarz"), icon: Users },
       ]} />
       {error && <p className="text-sm text-red-500">{error}</p>}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Mening savdom" note={`${mine.sales.length} ta sotuv`}><Money value={mine.total} /></Stat>
-        <Stat label="Naqd tushgan pul" note="savdo va undirilgan qarz"><Money value={mine.cash} /></Stat>
-        <Stat label="Karta va o'tkazma" note="savdo va undirilgan qarz"><Money value={mine.bank} /></Stat>
-        <Stat label="Qarzga berganim" note={`Undirgan qarzim: ${formatMoney(mine.debts.total)}`}><Money value={mine.onDebt} /></Stat>
+        <Stat label={tr("Mening savdom")} note={tr("{0} ta sotuv{1}", mine.count, mine.returned !== "0" ? ` ${tr("· vozvrat {0}", formatMoney(mine.returned))}` : "")}><Money value={mine.total} /></Stat>
+        <Stat label={tr("Naqd tushgan pul")} note={tr("savdo va undirilgan qarz")}><Money value={mine.cash} /></Stat>
+        <Stat label={tr("Karta va o'tkazma")} note={tr("savdo va undirilgan qarz")}><Money value={mine.bank} /></Stat>
+        <Stat label={tr("Qarzga berganim")} note={tr("Undirgan qarzim: {0}", formatMoney(mine.debts.total))}><Money value={mine.onDebt} /></Stat>
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <Section title={`Kutayotgan mijoz buyurtmalari (${waiting.length})`} link={{ href: "/retail/customer-orders", label: "Hammasi" }}
-          empty={waiting.length ? null : "Kutayotgan buyurtma yo'q"}>
-          <thead><tr className="border-b bg-muted/50 text-left"><th className="p-3 font-medium">Mijoz</th><th className="p-3 font-medium">Telefon</th><th className="p-3 text-right font-medium">Summasi</th><th className="p-3 font-medium">Holati</th></tr></thead>
+        <Section title={tr("Kutayotgan mijoz buyurtmalari ({0})", waiting.length)} link={{ href: "/retail/customer-orders", label: tr("Hammasi") }}
+          empty={waiting.length ? null : tr("Kutayotgan buyurtma yo'q")}>
+          <thead><tr className="border-b bg-muted/50 text-left"><th className="p-3 font-medium">{tr("Mijoz")}</th><th className="p-3 font-medium">{tr("Telefon")}</th><th className="p-3 text-right font-medium">{tr("Summasi")}</th><th className="p-3 font-medium">{tr("Holati")}</th></tr></thead>
           <tbody>
             {waiting.slice(0, 8).map(o => (
               <tr key={o.id} className="border-b last:border-0">
@@ -104,16 +106,16 @@ export default function CashierPanel() {
             ))}
           </tbody>
         </Section>
-        <Section title="Oxirgi sotuvlarim" link={{ href: "/retail/daily-sales", label: "Kunlik sotuvlar" }}
-          empty={mine.sales.length ? null : "Bugun hali sotuv qilmadingiz"}>
-          <thead><tr className="border-b bg-muted/50 text-left"><th className="p-3 font-medium">Chek</th><th className="p-3 font-medium">Vaqti</th><th className="p-3 font-medium">Mijoz</th><th className="p-3 font-medium">To'lov</th><th className="p-3 text-right font-medium">Summasi</th></tr></thead>
+        <Section title={tr("Oxirgi sotuvlarim")} link={{ href: "/retail/daily-sales", label: tr("Kunlik sotuvlar") }}
+          empty={mine.sales.length ? null : tr("Bugun hali sotuv qilmadingiz")}>
+          <thead><tr className="border-b bg-muted/50 text-left"><th className="p-3 font-medium">{tr("Chek")}</th><th className="p-3 font-medium">{tr("Vaqti")}</th><th className="p-3 font-medium">{tr("Mijoz")}</th><th className="p-3 font-medium">{tr("To'lov")}</th><th className="p-3 text-right font-medium">{tr("Summasi")}</th></tr></thead>
           <tbody>
             {mine.sales.slice(0, 8).map(s => (
               <tr key={s.id} className="border-b last:border-0">
                 <td className="p-3 font-mono text-muted-foreground">{formatId(s.id)}</td>
                 <td className="p-3">{time(s.createdAt)}</td>
                 <td className="max-w-40 truncate p-3">{s.customerName || s.debtCustomerName || "—"}</td>
-                <td className="p-3">{PAY[s.paymentType] ?? s.paymentType}{s.debtAmount > 0 && s.paymentType !== "debt" ? " + qarz" : ""}</td>
+                <td className="p-3">{s.returnOf ? `${tr("Vozvrat ·")} ` : ""}{PAY[s.paymentType] ?? s.paymentType}{s.debtAmount > 0 && s.paymentType !== "debt" ? ` ${tr("+ qarz")}` : ""}</td>
                 <td className="p-3 text-right font-bold">{formatMoney(s.totalAmount)}</td>
               </tr>
             ))}

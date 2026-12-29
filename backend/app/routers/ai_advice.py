@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ..i18n import current, to_new_latin, tr
 from .. import ai_data, ai_report, auth, batches, gemini, models, schemas
 from ..db import get_db
 from ..helpers import now_utc
@@ -56,7 +57,7 @@ def _request(db: Session, venue_id: int, period: str, on: date | None) -> tuple[
     } for x in stock["orderSuggestions"]]
     if period == "inventory":
         if not purchase and not expiring:
-            raise HTTPException(400, "Hozircha sotib olish kerak bo'lgan mahsulot yo'q")
+            raise HTTPException(400, tr("Hozircha sotib olish kerak bo'lgan mahsulot yo'q"))
         return PURCHASE_TASK.format(kind=kind), {
             "sana": str(ai_data.today()), "xarid_royxati": purchase[:40], "mahsulot_soni": len(purchase),
             "bugun_olinadigan_soni": sum(x["qachon"] == "bugun" for x in purchase),
@@ -70,7 +71,7 @@ def _request(db: Session, venue_id: int, period: str, on: date | None) -> tuple[
     report, sales = ai_data.smart_report(db, venue_id, period, on), ai_data.sales_forecast(db, venue_id)
     m, c = report["metrics"], report["change"]
     if not m["totalOrders"]:
-        raise HTTPException(400, "Bu davrda sotuv yo'q, tahlil qilishga ma'lumot yetmaydi")
+        raise HTTPException(400, tr("Bu davrda sotuv yo'q, tahlil qilishga ma'lumot yetmaydi"))
     goods = lambda rows: [{
         "mahsulot": p["name"], "sotilgan": p["quantity"], "birlik": p["unit"], "tushum": p["revenue"],
         "foyda": p["profit"] if p["costKnown"] else None, "tushumdagi_ulushi_foiz": p["sharePct"],
@@ -108,9 +109,19 @@ def _slot(period: str, on: date | None) -> tuple[date, bool]:
     return ai_data.today() if current else following - timedelta(days=1), current
 
 
+def _written_in() -> str:
+    """Hisobot tili. Yangi alifbo uchun o'zbekchasi yozdiriladi va ko'rsatishda harflari almashadi."""
+    return current() if current() in ("ru", "en") else "uz"
+
+
+def _saved_as(period: str) -> str:
+    """Har til uchun alohida hisobot saqlanadi; o'zbekchasi avvalgidek davr nomi bilan."""
+    return period if _written_in() == "uz" else f"{period}:{_written_in()}"
+
+
 def _find(db: Session, venue_id: int, period: str, on: date | None):
     return db.scalar(select(models.AiAdvice).where(
-        models.AiAdvice.venue_id == venue_id, models.AiAdvice.period == period, models.AiAdvice.day == _slot(period, on)[0],
+        models.AiAdvice.venue_id == venue_id, models.AiAdvice.period == _saved_as(period), models.AiAdvice.day == _slot(period, on)[0],
     ))
 
 
@@ -120,6 +131,14 @@ def _fresh(row, period: str, on: date | None):
     return row if row and (current or row.created_at.astimezone(ai_data.TZ).date() > day) else None
 
 
+def _new_latin(value):
+    if isinstance(value, dict):
+        return {k: v if k in ("kind", "priority", "model") else _new_latin(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_new_latin(v) for v in value]
+    return to_new_latin(value) if isinstance(value, str) else value
+
+
 def _out(row) -> dict:
     report = None
     if row:
@@ -127,6 +146,8 @@ def _out(row) -> dict:
             body = json.loads(row.text)
         except ValueError:  # oldingi versiya oddiy matn saqlagan
             body = {"summary": row.text, "findings": [], "actions": []}
+        if current() == "uz-new":
+            body = _new_latin(body)
         report = {**body, "createdAt": row.created_at.isoformat(), "canRefresh": not row.text.startswith("{") or now_utc() - row.created_at >= REFRESH_AFTER}
     return {"configured": bool(gemini.api_key()), "report": report}
 
@@ -161,13 +182,13 @@ def create_advice(
     task, data = _request(db, venueId, period, on)
     db.commit()  # AI javobini kutish paytida tranzaksiya ochiq turmasin
     try:
-        text = json.dumps(ai_report.write(task, data), ensure_ascii=False)
+        text = json.dumps(ai_report.write(task, data, _written_in()), ensure_ascii=False)
     except gemini.AiError as e:
-        raise HTTPException(e.status, e.message)
+        raise HTTPException(e.status, tr(e.message))
 
     row = _find(db, venueId, period, on)
     if not row:
-        row = models.AiAdvice(venue_id=venueId, period=period, day=_slot(period, on)[0])
+        row = models.AiAdvice(venue_id=venueId, period=_saved_as(period), day=_slot(period, on)[0])
         db.add(row)
     row.text, row.created_at = text, now_utc()
     try:

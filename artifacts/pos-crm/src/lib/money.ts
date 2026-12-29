@@ -2,6 +2,8 @@
  * Pul va miqdorlarni aniq ko'rsatish: 999 milliard va undan katta summa ham, 7 xonali kasr ham.
  * JS sonida 15-16 ta raqam sig'adi, shuning uchun hisob BigInt'da, o'nlik matn ustida bajariladi.
  */
+import { tr } from "@/lib/i18n";
+
 export type Amount = number | string;
 const DIGITS = 7;
 
@@ -57,14 +59,17 @@ export function formatNumber(value: Amount): string {
   return int.replace(/\B(?=(\d{3})+$)/g, "\u00a0") + (frac ? `,${frac}` : "");
 }
 
-export const formatMoney = (value: Amount) => `${formatNumber(value)} so'm`;
+export const formatMoney = (value: Amount) => tr("{0} so'm", formatNumber(value));
 
 /** Grafik o'qi uchun qisqa yozuv: 1 200 000 → "1.2 mln". Kartalarda ishlatilmaydi. */
 const short = (n: number) => String(Number(n.toFixed(2)));
 export function compact(n: number) {
   const a = Math.abs(n);
-  if (a >= 1e9) return `${short(n / 1e9)} mlrd`;
-  if (a >= 1e6) return `${short(n / 1e6)} mln`;
-  if (a >= 1e4) return `${short(n / 1e3)} ming`;
+  if (a >= 1e9) return tr("{0} mlrd", short(n / 1e9));
+  if (a >= 1e6) return tr("{0} mln", short(n / 1e6));
+  if (a >= 1e4) return tr("{0} ming", short(n / 1e3));
   return short(n);
 }
+
+/** Tiyingacha yaxlitlash: serverdagi qator summasi bilan bir xil. */
+export const roundTiyin = (n: number) => Math.round(Number((n * 100).toFixed(4))) / 100;

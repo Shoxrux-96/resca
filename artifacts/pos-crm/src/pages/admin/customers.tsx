@@ -16,7 +16,9 @@ import { PhoneInput, phoneValid, PHONE_ERROR } from "@/components/phone-input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Plus, UsersRound, Phone } from "lucide-react";
+import { errorText } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
+import { tr } from "@/lib/i18n";
 
 const fmt = formatMoney;
 
@@ -53,9 +55,9 @@ export default function AdminCustomers() {
           qc.invalidateQueries({ queryKey: getListCustomersQueryKey(venueId) });
           setOpen(false);
           setForm({ name: "", phone: "" });
-          toast({ title: "Mijoz qo'shildi" });
+          toast({ title: tr("Mijoz qo'shildi") });
         },
-        onError: () => toast({ title: "Xatolik", variant: "destructive" }),
+        onError: (e) => toast({ title: tr("Xatolik"), description: errorText(e), variant: "destructive" }),
       }
     );
   };
@@ -64,29 +66,29 @@ export default function AdminCustomers() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Mijozlar</h1>
-          <p className="text-muted-foreground mt-1">{customers?.length ?? 0} ta mijoz</p>
+          <h1 className="text-2xl font-bold text-foreground">{tr("Mijozlar")}</h1>
+          <p className="text-muted-foreground mt-1">{tr("{0} ta mijoz", customers?.length ?? 0)}</p>
         </div>
         <Button onClick={() => setOpen(true)} className="bg-primary hover:bg-primary/90">
           <Plus className="h-4 w-4 mr-2" />
-          Yangi Mijoz
+          {tr("Yangi Mijoz")}
         </Button>
       </div>
 
       <Input
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        placeholder="Ism yoki telefon bo'yicha qidirish..."
+        placeholder={tr("Ism yoki telefon bo'yicha qidirish...")}
         className="bg-card border-border text-foreground"
       />
 
       {isLoading ? (
-        <div className="text-muted-foreground">Yuklanmoqda...</div>
+        <div className="text-muted-foreground">{tr("Yuklanmoqda...")}</div>
       ) : !filtered.length ? (
         <Card className="bg-card border-border">
           <CardContent className="py-16 text-center">
             <UsersRound className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-            <p className="text-muted-foreground">Mijoz topilmadi</p>
+            <p className="text-muted-foreground">{tr("Mijoz topilmadi")}</p>
           </CardContent>
         </Card>
       ) : (
@@ -111,11 +113,11 @@ export default function AdminCustomers() {
                   </div>
                   {debt > 0 ? (
                     <div className="text-right">
-                      <p className="text-xs text-muted-foreground">Qarz</p>
+                      <p className="text-xs text-muted-foreground">{tr("Qarz")}</p>
                       <p className="text-red-400 font-semibold">{fmt(debt)}</p>
                     </div>
                   ) : (
-                    <span className="text-xs text-green-400">Qarz yo'q</span>
+                    <span className="text-xs text-green-400">{tr("Qarz yo'q")}</span>
                   )}
                 </CardContent>
               </Card>
@@ -127,23 +129,23 @@ export default function AdminCustomers() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="bg-card border-border text-foreground">
           <DialogHeader>
-            <DialogTitle>Yangi Mijoz Qo'shish</DialogTitle>
+            <DialogTitle>{tr("Yangi Mijoz Qo'shish")}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div>
-              <Label>Ism</Label>
+              <Label>{tr("Ism")}</Label>
               <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="Mijoz ismi" className="bg-input border-input mt-1" />
+                placeholder={tr("Mijoz ismi")} className="bg-input border-input mt-1" />
             </div>
             <div>
-              <Label>Telefon (ixtiyoriy)</Label>
+              <Label>{tr("Telefon (ixtiyoriy)")}</Label>
               <div className="mt-1"><PhoneInput value={form.phone} onChange={(phone) => setForm({ ...form, phone })} /></div>
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setOpen(false)}>Bekor</Button>
+            <Button variant="ghost" onClick={() => setOpen(false)}>{tr("Bekor")}</Button>
             <Button onClick={handleCreate} disabled={!form.name || createCustomer.isPending} className="bg-primary hover:bg-primary/90">
-              {createCustomer.isPending ? "Saqlanmoqda..." : "Saqlash"}
+              {createCustomer.isPending ? tr("Saqlanmoqda...") : tr("Saqlash")}
             </Button>
           </DialogFooter>
         </DialogContent>

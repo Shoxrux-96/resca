@@ -16,4 +16,9 @@ export const UserInputRole = {
   waiter: 'waiter',
   oshpaz: 'oshpaz',
   dastavkachi: 'dastavkachi',
+  shop_admin: 'shop_admin',
+  shop_kassir: 'shop_kassir',
+  warehouse_manager: 'warehouse_manager',
+  warehouse_delivery: 'warehouse_delivery',
+  shop_worker: 'shop_worker',
 } as const;

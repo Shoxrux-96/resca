@@ -1,8 +1,11 @@
+import { formatNumber } from "@/lib/money";
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/hooks/use-auth";
+import { useVenueSettings } from "@/hooks/use-venue-settings";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Globe, Package, Clock, Check, Printer, Volume2, VolumeX } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { tr } from "@/lib/i18n";
 
 type OrderItemEx = {
   id: number;
@@ -48,19 +51,19 @@ type OnlineOrder = {
 };
 
 const BATCH_STATUS_META: Record<string, { label: string; color: string }> = {
-  sent: { label: "Yangi", color: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300" },
-  preparing: { label: "Tayyorlanmoqda", color: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300" },
-  ready: { label: "Tayyor", color: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" },
-  served: { label: "Yetkazildi", color: "bg-muted text-muted-foreground " },
+  sent: { label: tr("Yangi"), color: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300" },
+  preparing: { label: tr("Tayyorlanmoqda"), color: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300" },
+  ready: { label: tr("Tayyor"), color: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" },
+  served: { label: tr("Yetkazildi"), color: "bg-muted text-muted-foreground " },
 };
 
 const ONLINE_STATUS_META: Record<string, { label: string; color: string }> = {
-  preparing: { label: "Tayyorlanmoqda", color: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300" },
-  ready: { label: "Tayyor", color: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" },
+  preparing: { label: tr("Tayyorlanmoqda"), color: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300" },
+  ready: { label: tr("Tayyor"), color: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" },
 };
 
 function fmt(n: number) {
-  return new Intl.NumberFormat("uz-UZ", { maximumFractionDigits: 0 }).format(n);
+  return formatNumber(n);
 }
 
 function timeAgo(iso: string) {
@@ -115,7 +118,7 @@ function printReceiptHtml(
 
   return `<!DOCTYPE html>
 <html>
-<head><title>Oshxona #${order.id}</title>
+<head><title>${tr("Oshxona #")}${order.id}</title>
 <style>
   @page { margin:0; }
   *{margin:0;padding:0;box-sizing:border-box}
@@ -134,22 +137,22 @@ function printReceiptHtml(
 </style></head>
 <body>
   <div class="hdr">
-    <h1>🏪 OSHXONA</h1>
-    <div class="sub">Buyurtma #${order.id} · Batch #${batch.batchNumber}</div>
+    <h1>${tr("🏪 OSHXONA")}</h1>
+    <div class="sub">${tr("Buyurtma #")}${order.id} ${tr("· Batch #")}${batch.batchNumber}</div>
     <div style="font-size:15px;font-weight:700;margin-top:4px">${locationStr}</div>
   </div>
   <table class="info">
-    <tr><td>Vaqt:</td><td>${timeAgo(order.createdAt)}</td></tr>
-    ${order.waiterName ? `<tr><td>Afitsiant:</td><td>${order.waiterName}</td></tr>` : ""}
-    ${order.notes ? `<tr><td>Eslatma:</td><td>${order.notes}</td></tr>` : ""}
+    <tr><td>${tr("Vaqt:")}</td><td>${timeAgo(order.createdAt)}</td></tr>
+    ${order.waiterName ? `<tr><td>${tr("Afitsiant:")}</td><td>${order.waiterName}</td></tr>` : ""}
+    ${order.notes ? `<tr><td>${tr("Eslatma:")}</td><td>${order.notes}</td></tr>` : ""}
   </table>
   <table class="items">
-    <thead><tr><th style="text-align:left">Mahsulot</th><th style="text-align:center">Miqdor</th></tr></thead>
+    <thead><tr><th style="text-align:left">${tr("Mahsulot")}</th><th style="text-align:center">${tr("Miqdor")}</th></tr></thead>
     <tbody>${itemsHtml}</tbody>
   </table>
   <div class="ftr">
     <div>${new Date().toLocaleString("uz-UZ", { hour: "2-digit", minute: "2-digit", hour12: false })}</div>
-    <div class="urgent">TEZ VA ANIQ TAYYORLANG!</div>
+    <div class="urgent">${tr("TEZ VA ANIQ TAYYORLANG!")}</div>
   </div>
   <script>window.onload=function(){window.print();window.close()};<\/script>
 </body>
@@ -158,6 +161,7 @@ function printReceiptHtml(
 
 export default function OshpazOrders() {
   const { user, token } = useAuth();
+  const settings = useVenueSettings().data;
   const venueId = user?.venueId ?? 0;
   const role = user?.role;
   const qc = useQueryClient();
@@ -166,13 +170,13 @@ export default function OshpazOrders() {
   const [tab, setTab] = useState<"offline" | "online">("offline");
   const [autoPrint, setAutoPrint] = useState(() => localStorage.getItem("kitchen_auto_print") === "true");
   const [soundOn, setSoundOn] = useState(() => localStorage.getItem("kitchen_sound") !== "false");
-  const prevJson = useRef("");
+  const heard = useRef<Set<string> | null>(null);
   const printedKeys = useRef<Set<string>>(new Set());
 
   const { data: kitchenOrders = [], isLoading: loadingKitchen } = useQuery<KitchenOrder[]>({
     queryKey: ["kitchen-orders", venueId],
     enabled: !!venueId && !!token,
-    refetchInterval: 5_000,
+    refetchInterval: 60_000,
     queryFn: async () => {
       const r = await fetch(`/api/venues/${venueId}/open-orders?status_filter=all`, { headers });
       if (!r.ok) return [];
@@ -182,8 +186,8 @@ export default function OshpazOrders() {
 
   const { data: onlineOrders = [], isLoading: loadingOnline } = useQuery<OnlineOrder[]>({
     queryKey: ["online-orders-oshpaz", venueId],
-    enabled: !!venueId && !!token,
-    refetchInterval: 5_000,
+    enabled: !!venueId && !!token && !!settings?.onlineOrdersEnabled,
+    refetchInterval: 60_000,
     queryFn: async () => {
       const r = await fetch(`/api/venues/${venueId}/online-orders?status_filter=all`, { headers });
       if (!r.ok) return [];
@@ -198,11 +202,11 @@ export default function OshpazOrders() {
       const r = await fetch(`/api/venues/${venueId}/open-orders/${orderId}/batch/${batchNumber}/status`, {
         method: "PATCH", headers, body: JSON.stringify({ status }),
       });
-      if (!r.ok) throw new Error("Failed");
+      if (!r.ok) throw new Error(tr("Failed"));
       return r.json();
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["kitchen-orders", venueId] }),
-    onError: () => toast({ title: "Xatolik", variant: "destructive" }),
+    onError: () => toast({ title: tr("Xatolik"), variant: "destructive" }),
   });
 
   const updateOnlineStatus = useMutation({
@@ -210,28 +214,23 @@ export default function OshpazOrders() {
       const r = await fetch(`/api/venues/${venueId}/online-orders/${id}/status`, {
         method: "PATCH", headers, body: JSON.stringify({ status }),
       });
-      if (!r.ok) throw new Error("Failed");
+      if (!r.ok) throw new Error(tr("Failed"));
       return r.json();
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["online-orders-oshpaz", venueId] }),
-    onError: () => toast({ title: "Xatolik", variant: "destructive" }),
+    onError: () => toast({ title: tr("Xatolik"), variant: "destructive" }),
   });
 
   const isOshpaz = role === "oshpaz" || role === "admin" || role === "owner";
 
   /* ── Sound on new batch ────────────────────────────────── */
   useEffect(() => {
-    const cur = JSON.stringify(
-      kitchenOrders.map((o) => ({
-        id: o.id,
-        batches: o.items.filter((i) => i.batchNumber != null && i.itemStatus === "sent").map((i) => i.batchNumber),
-      }))
-    );
-    if (prevJson.current && prevJson.current !== cur && soundOn) {
-      playNotificationSound();
-    }
-    prevJson.current = cur;
-  }, [kitchenOrders, soundOn]);
+    if (loadingKitchen) return;
+    // Faqat yangi kelgan tur uchun: oshpazning o'zi "tayyorlash"ni bossa ovoz chiqmasin
+    const sent = new Set(kitchenOrders.flatMap((o) => o.items.filter((i) => i.batchNumber != null && i.itemStatus === "sent").map((i) => `${o.id}-${i.batchNumber}`)));
+    if (heard.current && soundOn && [...sent].some((key) => !heard.current!.has(key))) playNotificationSound();
+    heard.current = sent;
+  }, [kitchenOrders, loadingKitchen, soundOn]);
 
   /* ── Auto-print new sent batches ───────────────────────── */
   useEffect(() => {
@@ -255,7 +254,7 @@ export default function OshpazOrders() {
         if (printedKeys.current.has(key)) continue;
         printedKeys.current.add(key);
 
-        const loc = [order.roomName, order.tableNumber ? `Stol ${order.tableNumber}` : ""]
+        const loc = [order.roomName, order.tableNumber ? tr("Stol {0}", order.tableNumber) : ""]
           .filter(Boolean)
           .join(" / ");
         const meta = BATCH_STATUS_META.sent;
@@ -272,7 +271,7 @@ export default function OshpazOrders() {
 
   /* ── Manual print handler ──────────────────────────────── */
   const handlePrint = (order: KitchenOrder, batch: BatchGroup) => {
-    const loc = [order.roomName, order.tableNumber ? `Stol ${order.tableNumber}` : ""]
+    const loc = [order.roomName, order.tableNumber ? tr("Stol {0}", order.tableNumber) : ""]
       .filter(Boolean)
       .join(" / ");
     const meta = BATCH_STATUS_META[batch.status] || BATCH_STATUS_META.sent;
@@ -290,7 +289,7 @@ export default function OshpazOrders() {
     setAutoPrint(next);
     localStorage.setItem("kitchen_auto_print", String(next));
     if (next) printedKeys.current.clear();
-    toast({ title: next ? "Avtomatik chop etish yoqildi" : "Avtomatik chop etish o'chirildi" });
+    toast({ title: next ? tr("Avtomatik chop etish yoqildi") : tr("Avtomatik chop etish o'chirildi") });
   };
 
   const toggleSound = () => {
@@ -317,12 +316,12 @@ export default function OshpazOrders() {
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-4">
+    <div className="space-y-4">
       {/* ── Header ────────────────────────────────────────── */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-foreground">Oshpaz — Oshxona</h1>
-          <p className="text-muted-foreground text-sm mt-1">Xush kelibsiz, {user?.name || user?.username}</p>
+          <h1 className="text-xl sm:text-2xl font-bold text-foreground">{tr("Oshpaz — Oshxona")}</h1>
+          <p className="text-muted-foreground text-sm mt-1">{tr("Xush kelibsiz, {0}", user?.name || user?.phone)}</p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -332,7 +331,7 @@ export default function OshpazOrders() {
                 ? "bg-green-50 border-green-200 text-green-700 dark:bg-green-900/20 dark:border-green-700/30 dark:text-green-400"
                 : "bg-muted border-border text-muted-foreground"
             }`}
-            title={soundOn ? "Ovoz o'chirish" : "Ovoz yoqish"}
+            title={soundOn ? tr("Ovoz o'chirish") : tr("Ovoz yoqish")}
           >
             {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
           </button>
@@ -343,10 +342,10 @@ export default function OshpazOrders() {
                 ? "bg-primary/10 border-primary/30 text-primary "
                 : "bg-muted border-border text-muted-foreground"
             }`}
-            title={autoPrint ? "Avtomatik chop etish yoqilgan" : "Avtomatik chop etish o'chirilgan"}
+            title={autoPrint ? tr("Avtomatik chop etish yoqilgan") : tr("Avtomatik chop etish o'chirilgan")}
           >
             <Printer className="h-4 w-4" />
-            {autoPrint ? "Avto-chop" : "Chop etish"}
+            {autoPrint ? tr("Avto-chop") : tr("Chop etish")}
           </button>
         </div>
       </div>
@@ -360,7 +359,7 @@ export default function OshpazOrders() {
           }`}
         >
           <Package className="h-4 w-4" />
-          Oflayn buyurtmalar
+          {tr("Oflayn buyurtmalar")}
           <span className="ml-1 text-xs opacity-80">({kitchenOrders.length})</span>
         </button>
         <button
@@ -370,7 +369,7 @@ export default function OshpazOrders() {
           }`}
         >
           <Globe className="h-4 w-4" />
-          Onlayn buyurtmalar
+          {tr("Onlayn buyurtmalar")}
           <span className="ml-1 text-xs opacity-80">({onlineFiltered.length})</span>
         </button>
       </div>
@@ -379,12 +378,12 @@ export default function OshpazOrders() {
       {tab === "offline" && (
         <>
           {loadingKitchen ? (
-            <p className="text-center text-muted-foreground py-12">Yuklanmoqda...</p>
+            <p className="text-center text-muted-foreground py-12">{tr("Yuklanmoqda...")}</p>
           ) : kitchenOrders.length === 0 ? (
             <div className="border border-dashed border-border rounded-2xl p-12 text-center text-muted-foreground">
               <Package className="h-12 w-12 mx-auto mb-3 opacity-30" />
-              <p className="font-medium">Oflayn buyurtmalar yo'q</p>
-              <p className="text-sm mt-1">Afitsiantlar tomonidan yuborilgan buyurtmalar bu yerda ko'rinadi</p>
+              <p className="font-medium">{tr("Oflayn buyurtmalar yo'q")}</p>
+              <p className="text-sm mt-1">{tr("Afitsiantlar tomonidan yuborilgan buyurtmalar bu yerda ko'rinadi")}</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -395,13 +394,13 @@ export default function OshpazOrders() {
                     {/* Order header */}
                     <div className="bg-muted text-foreground px-4 py-3">
                       <div className="flex items-center justify-between">
-                        <span className="text-lg font-bold tracking-wider">BUYURTMA #{o.id}</span>
+                        <span className="text-lg font-bold tracking-wider">{tr("BUYURTMA #{0}", o.id)}</span>
                         <span className="text-xs opacity-70">{timeAgo(o.createdAt)}</span>
                       </div>
                       <div className="flex items-center gap-2 mt-1">
                         {o.roomName && (
                           <span className="text-sm font-medium opacity-90">
-                            {o.roomName}{o.tableNumber ? ` / Stol ${o.tableNumber}` : ""}
+                            {o.roomName}{o.tableNumber ? ` ${tr("/ Stol {0}", o.tableNumber)}` : ""}
                           </span>
                         )}
                         {o.waiterName && (
@@ -425,7 +424,7 @@ export default function OshpazOrders() {
                             <div className="flex items-center justify-between px-4 py-2 bg-muted/30 border-b border-border/40">
                               <div className="flex items-center gap-2">
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                                  Partiya #{batch.batchNumber}
+                                  {tr("Partiya #{0}", batch.batchNumber)}
                                 </span>
                                 <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${meta.color}`}>
                                   {meta.label}
@@ -435,7 +434,7 @@ export default function OshpazOrders() {
                                 <button
                                   onClick={() => handlePrint(o, batch)}
                                   className="p-1.5 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-                                  title="Chekni chop etish"
+                                  title={tr("Chekni chop etish")}
                                 >
                                   <Printer className="h-3.5 w-3.5" />
                                 </button>
@@ -452,7 +451,7 @@ export default function OshpazOrders() {
                                     className="text-xs px-2.5 py-1 rounded-lg bg-primary text-primary-foreground hover:bg-primary disabled:opacity-50 flex items-center gap-1"
                                   >
                                     <Clock className="h-3 w-3" />
-                                    Boshlash
+                                    {tr("Boshlash")}
                                   </button>
                                 )}
                                 {batch.status === "preparing" && isOshpaz && (
@@ -468,18 +467,18 @@ export default function OshpazOrders() {
                                     className="text-xs px-2.5 py-1 rounded-lg bg-green-500 text-white hover:bg-green-600 disabled:opacity-50 flex items-center gap-1"
                                   >
                                     <Check className="h-3 w-3" />
-                                    Tayyor
+                                    {tr("Tayyor")}
                                   </button>
                                 )}
                                 {batch.status === "ready" && (
                                   <span className="text-xs px-2.5 py-1 rounded-lg bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300 font-medium flex items-center gap-1">
                                     <Check className="h-3 w-3" />
-                                    Tayyor
+                                    {tr("Tayyor")}
                                   </span>
                                 )}
                                 {batch.status === "served" && (
                                   <span className="text-xs px-2.5 py-1 rounded-lg bg-muted text-muted-foreground font-medium">
-                                    Yetkazildi
+                                    {tr("Yetkazildi")}
                                   </span>
                                 )}
                               </div>
@@ -508,8 +507,8 @@ export default function OshpazOrders() {
 
                     {/* Order footer */}
                     <div className="px-4 py-2.5 border-t border-border bg-muted/20 flex items-center justify-between">
-                      <span className="text-sm font-bold text-foreground">Jami: {fmt(o.totalAmount)} so'm</span>
-                      <span className="text-xs text-muted-foreground">{o.items.length} ta mahsulot</span>
+                      <span className="text-sm font-bold text-foreground">{tr("Jami: {0} so'm", fmt(o.totalAmount))}</span>
+                      <span className="text-xs text-muted-foreground">{tr("{0} ta mahsulot", o.items.length)}</span>
                     </div>
                   </div>
                 );
@@ -523,12 +522,12 @@ export default function OshpazOrders() {
       {tab === "online" && (
         <>
           {loadingOnline ? (
-            <p className="text-center text-muted-foreground py-12">Yuklanmoqda...</p>
+            <p className="text-center text-muted-foreground py-12">{tr("Yuklanmoqda...")}</p>
           ) : onlineFiltered.length === 0 ? (
             <div className="border border-dashed border-border rounded-2xl p-12 text-center text-muted-foreground">
               <Globe className="h-12 w-12 mx-auto mb-3 opacity-30" />
-              <p className="font-medium">Onlayn buyurtmalar yo'q</p>
-              <p className="text-sm mt-1">Telegram WebApp orqali kelgan buyurtmalar bu yerda ko'rinadi</p>
+              <p className="font-medium">{tr("Onlayn buyurtmalar yo'q")}</p>
+              <p className="text-sm mt-1">{tr("Mijozlarning onlayn buyurtmalari bu yerda ko'rinadi")}</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -539,7 +538,7 @@ export default function OshpazOrders() {
                     {/* Online order header */}
                     <div className="bg-purple-900 text-white px-4 py-3">
                       <div className="flex items-center justify-between">
-                        <span className="text-lg font-bold tracking-wider">ONLINE #{o.id}</span>
+                        <span className="text-lg font-bold tracking-wider">{tr("ONLINE #{0}", o.id)}</span>
                         <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${meta?.color || ""}`}>
                           {meta?.label || o.status}
                         </span>
@@ -548,11 +547,11 @@ export default function OshpazOrders() {
                         <span className="text-sm font-medium">{o.customerName}</span>
                         {o.deliveryType === "delivery" ? (
                           <span className="text-xs bg-purple-400/20 text-purple-400 px-1.5 py-0.5 rounded">
-                            Yetkazish
+                            {tr("Yetkazish")}
                           </span>
                         ) : (
                           <span className="text-xs bg-primary/20 text-primary px-1.5 py-0.5 rounded">
-                            Olib ketish
+                            {tr("Olib ketish")}
                           </span>
                         )}
                       </div>
@@ -583,7 +582,7 @@ export default function OshpazOrders() {
 
                     {/* Actions */}
                     <div className="px-4 py-2.5 border-t border-border bg-muted/20 flex items-center justify-between">
-                      <span className="font-bold text-foreground">{fmt(o.totalAmount)} so'm</span>
+                      <span className="font-bold text-foreground">{tr("{0} so'm", fmt(o.totalAmount))}</span>
                       <div className="flex gap-1.5">
                         {o.status === "preparing" && isOshpaz && (
                           <button
@@ -592,13 +591,13 @@ export default function OshpazOrders() {
                             className="text-xs px-3 py-1.5 rounded-lg bg-green-500 text-white hover:bg-green-600 disabled:opacity-50 flex items-center gap-1"
                           >
                             <Check className="h-3.5 w-3.5" />
-                            Tayyor
+                            {tr("Tayyor")}
                           </button>
                         )}
                         {o.status === "ready" && (
                           <span className="text-xs px-3 py-1.5 rounded-lg bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300 font-medium flex items-center gap-1">
                             <Check className="h-3.5 w-3.5" />
-                            Tayyor
+                            {tr("Tayyor")}
                           </span>
                         )}
                       </div>
